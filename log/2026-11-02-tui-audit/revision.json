@@ -1,0 +1,21 @@
+{
+  "baseline": "987833e2cc9e9a18eed47b85f844e7494f9d3f85",
+  "committed": false,
+  "files": {
+    "agentnexus/agents/output_stream.py": "8c5801e9b40e00a0a043cb11e384bea8106a84832a949d44535a9e0b2273b4d1",
+    "agentnexus/services/chat.py": "30db89f140e4d365a2a521df836b79d38ffc4c63821ca8c62ae9d497fcc3c71e",
+    "agentnexus/tui/execution.py": "cb1da11599019900c41b087f072aaa1ca2a6a6a095f1c670ce434121c2002230",
+    "agentnexus/tui/presentation.py": "ee96ff9baeffb2169d12b97518b51e564381c179722806de837e9524e5401057",
+    "agentnexus/tui/screens/chat.py": "7a6e81a4f2c34402ae263213f246870a584761ec38ef9e797fdb971c097ee2fd",
+    "agentnexus/tui/screens/inspector.py": "a504e49865c0a17d68997c6b2e72ba19ab8cc8a780a5af2167f9f26db0e85d39",
+    "agentnexus/tui/screens/interactions.py": "9a7f129f84226fb565fa646af532bc3fc1cf86a77e918d3b0cd2cd2d375b81dc",
+    "agentnexus/tui/widgets/activity.py": "1c9efbcac6da660cb691a979fa4b50d7ee9f2cc330201772d19edca5b5994406",
+    "agentnexus/tui/widgets/collaboration.py": "acb04cbd2e858975b059833e190344ce687524cf93e9d044be32bed85548264e",
+    "agentnexus/tui/widgets/message.py": "5c7fcc8370796cc3be05881b546d55b848bf9d5797baa6ab79d921452f0e2002",
+    "agentnexus/tui/workspace.py": "9f5021802d19a2c9c231c9688b3919ac6909abafe1a10f76bc265b176475f691",
+    "tests/unit/test_protocol_output.py": "cf2e1d72dae2a71a8a3f0dc597e60eb22b5d3c98d2fc04fdcecdfcbf2d9d1ce3",
+    "tests/unit/test_tui_layout.py": "aab49dbc868eaa12c7aaf02209fe4552196a444fc1c36298e902be743f3bbfa4",
+    "tests/unit/test_tui_presentation.py": "752ebc2c796b85bb90a9557f4e86a7e35f7526f294b89c2aa4b4f7f513ad92ae",
+    "tests/unit/test_tui_removed_agent.py": "88473b6741ce307e63808e2a9a8d2b74891143ab10be8cc8ef050882e879e9b7"
+  }
+}

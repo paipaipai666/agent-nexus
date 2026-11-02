@@ -86,11 +86,11 @@ async def test_task_details_keep_a_single_column(workspace_runtime, width):
     app = AgentNexusTUI(runtime=runtime)
     async with app.run_test(size=(width, 32)) as pilot:
         await pilot.press("f3")
-        tasks, detail = app.screen.query_one("#child-list"), app.screen.query_one("#child-detail")
+        tasks, detail = app.screen.query_one("#child-list"), app.screen.query_one("#child-reading")
         assert tasks.region.x == detail.region.x
         assert tasks.region.width == detail.region.width
         assert tasks.region.bottom <= detail.region.y
-        assert "完整任务说明" in detail.text
+        assert "完整任务说明" in app.screen.query_one("#child-markdown").source
 
 
 @pytest.mark.asyncio
@@ -124,18 +124,24 @@ async def test_compact_controls_keep_a_visible_content_row(workspace_runtime):
 
 
 @pytest.mark.asyncio
-async def test_task_updates_preserve_the_readers_position(workspace_runtime):
+@pytest.mark.parametrize("raw", [False, True])
+async def test_task_updates_preserve_the_readers_position(workspace_runtime, raw):
     runtime, _ = workspace_runtime
     child = runtime.chat._subagents.register("workspace", "parent", "检查日志", "reviewer", "任务详情\n" * 80)
     runtime.chat._subagents.update(child, status="thinking", latest_progress="初始进度")
     app = AgentNexusTUI(runtime=runtime)
     async with app.run_test(size=(80, 24)) as pilot:
-        await pilot.press("f3", "tab", "pagedown", "pagedown")
-        detail = app.screen.query_one("#child-detail")
+        await pilot.press("f3")
+        if raw:
+            await pilot.press("v")
+        else:
+            await pilot.press("tab")
+        await pilot.press("pagedown", "pagedown")
+        detail = app.screen.query_one("#child-detail" if raw else "#child-reading")
         before = detail.scroll_y
         assert before > 0
         runtime.chat._subagents.update(child, latest_progress="后续进度")
-        await settle(pilot, lambda: "后续进度" in detail.text)
+        await settle(pilot, lambda: "后续进度" in app.screen.query_one("#child-markdown").source)
         await pilot.pause()
         assert detail.scroll_y == before
 

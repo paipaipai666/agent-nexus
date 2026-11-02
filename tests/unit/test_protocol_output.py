@@ -289,3 +289,56 @@ def test_ordinary_native_text_is_published_before_model_response_finishes():
 
     agent, _, events = make_agent(StreamingModel(["Live answer"], capabilities_for("native")))
     assert agent.run("Answer this").answer == "Live answer"
+
+
+@pytest.mark.parametrize(("protocol", "response", "expected"), [
+    ("native", "请查看 `app.py`，然后继续。", "请查看 `app.py`，然后继续。"),
+    ("native", "```python\nprint('hello')\n```\n说明。", "```python\nprint('hello')\n```\n说明。"),
+    ("native", '{"count":3,"name":"model"}', '{"count":3,"name":"model"}'),
+    ("native", '{"answer":"逐步显示回答"}', "逐步显示回答"),
+    ("json", '{"answer":"逐步显示回答"}', "逐步显示回答"),
+    ("prompt", '{"answer":"逐步显示回答"}', "逐步显示回答"),
+])
+def test_answer_content_streams_before_model_returns(protocol, response, expected):
+    events = []
+
+    class StreamingModel(ScriptedModel):
+        def think(self, **kwargs):
+            text = super().think(**kwargs)
+            visible = "".join(event.payload["token"] for event in events if event.type.name == "STREAM_TOKEN")
+            assert visible == expected
+            assert len([event for event in events if event.type.name == "STREAM_TOKEN"]) > 1
+            return text
+
+    agent, _, events = make_agent(StreamingModel([response], capabilities_for(protocol)))
+    assert agent.run("Show the answer").answer == expected
+    assert "".join(event.payload["token"] for event in events if event.type.name == "STREAM_TOKEN") == expected
+
+
+@pytest.mark.parametrize("protocol", ["native", "json", "prompt"])
+def test_streamed_answer_decodes_split_escapes_without_publishing_metadata(protocol):
+    expected = 'line\n"quote" \\ 你好 😀'
+    response = r'{"thought":"hidden","answer":"line\n\"quote\" \\ \u4f60\u597d \ud83d\ude00"}'
+    events = []
+
+    class StreamingModel(ScriptedModel):
+        def think(self, **kwargs):
+            text = super().think(**kwargs)
+            assert "".join(event.payload["token"] for event in events if event.type.name == "STREAM_TOKEN") == expected
+            return text
+
+    agent, _, events = make_agent(StreamingModel([response], capabilities_for(protocol)))
+    assert agent.run("Show the answer").answer == expected
+    assert "".join(event.payload["token"] for event in events if event.type.name == "STREAM_TOKEN") == expected
+
+
+@pytest.mark.parametrize("protocol", ["native", "json", "prompt"])
+def test_fenced_control_objects_do_not_leak_while_streaming(protocol):
+    model = ScriptedModel([
+        '```json\n{"thought":"Reading source","tool":"inspect_source","params":{"path":"script.py"}}\n```',
+        '{"answer":"Project summary"}',
+    ], capabilities_for(protocol))
+    agent, inspected, events = make_agent(model)
+    assert agent.run("Describe the project").answer == "Project summary"
+    assert inspected == ["script.py"]
+    assert "".join(event.payload["token"] for event in events if event.type.name == "STREAM_TOKEN") == "Project summary"

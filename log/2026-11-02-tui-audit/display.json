@@ -1,0 +1,62 @@
+{
+  "generic_command_count": 30,
+  "generic_commands": [
+    "/session",
+    "/plan",
+    "/think",
+    "/attach",
+    "/draft",
+    "/stop",
+    "/todo",
+    "/subagents",
+    "/timeline",
+    "/context",
+    "/recover",
+    "/undo",
+    "/redo",
+    "/reset",
+    "/compact",
+    "/settings",
+    "/providers",
+    "/model",
+    "/persona",
+    "/plugin",
+    "/memory",
+    "/kb",
+    "/wiki",
+    "/stats",
+    "/logs",
+    "/trace",
+    "/health",
+    "/alerts",
+    "/audit",
+    "/eval"
+  ],
+  "rendered_command_content": [
+    "{\n  \"plan_mode\": false\n}",
+    "{\n  \"thinking_effort\": null\n}",
+    "[]"
+  ],
+  "reasoning_plain_text": "**检查源码**\n\n- 使用 `app.py` 验证显示。",
+  "tools": [
+    {
+      "name": "file_write",
+      "heading": "▾ 写入文件 · app.py · 10ms",
+      "detail": "app.py",
+      "displayed": "{'message': '已修改 app.py', 'preview': {'text': '--- app.py\\n+++ app.py\\n@@ -1 +1 @@\\n-old\\n+new'}}",
+      "raw": "{'message': '已修改 app.py', 'preview': {'text': '--- app.py\\n+++ app.py\\n@@ -1 +1 @@\\n-old\\n+new'}}"
+    },
+    {
+      "name": "shell_exec",
+      "heading": "▾ 运行命令 · 5ms",
+      "detail": "",
+      "displayed": "[退出码] 1\n[stderr]\nValueError: invalid input",
+      "raw": "[退出码] 1\n[stderr]\nValueError: invalid input"
+    }
+  ],
+  "full_output_text": "{'message': '已修改 app.py', 'preview': {'text': '--- app.py\\n+++ app.py\\n@@ -1 +1 @@\\n-old\\n+new'}}",
+  "restored_tool": {
+    "name": "file_read",
+    "displayed": "[文件] app.py (2 行)\n1 | old\n2 | new"
+  }
+}

@@ -1209,6 +1209,7 @@ class ChatService:
                         "arguments": payload.get("arguments", {}),
                         "result": collapse_and_truncate(payload.get("result", ""), 300),
                         "raw_result": str(payload.get("result", "")),
+                        "structured_result": payload.get("result") if isinstance(payload.get("result"), (dict, list)) else None,
                         "id": payload.get("id", ""),
                         "duration_ms": payload.get("duration_ms", 0),
                         "risk_level": payload.get("risk_level", ""),

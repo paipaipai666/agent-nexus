@@ -1,5 +1,7 @@
 """Conversation messages, model reasoning and inspectable tool results."""
 
+import re
+
 from rich.markdown import Markdown
 from rich.text import Text
 from textual.app import ComposeResult
@@ -9,6 +11,7 @@ from textual.widget import Widget
 from textual.widgets import Label, Static
 
 from agentnexus.tui.activity import tool_label
+from agentnexus.tui.presentation import tool_presentation
 
 
 def _safe(text: str) -> Text:
@@ -38,19 +41,65 @@ def render_diff_with_colors(diff_text: str) -> str:
     return '\n'.join(colored_lines)
 
 
+class MarkdownBody(Static):
+    """Coalesce model fragments into readable, theme-aware terminal frames."""
+
+    class Updated(Message):
+        """The displayed content changed and may need transcript scrolling."""
+
+    def __init__(self, source="", **kwargs):
+        super().__init__(_safe(source), **kwargs)
+        self.source = source
+        self._update_pending = False
+        self._displayed = None
+
+    def on_mount(self):
+        self.watch(self.app, "theme", self._flush, init=False)
+        self.call_after_refresh(self._flush)
+
+    def set_source(self, source, *, immediate=False):
+        self.source = source
+        if not self.is_mounted or not self.is_attached:
+            return
+        if immediate:
+            self._flush()
+        elif not self._update_pending:
+            self._update_pending = True
+            self.call_after_refresh(self._flush)
+
+    def _flush(self):
+        self._update_pending = False
+        if not self.is_mounted or not self.is_attached:
+            return
+        dark = self.app.current_theme.dark
+        identity = (self.source, dark)
+        if identity == self._displayed:
+            return
+        self._displayed = identity
+        if re.search(r"[*_`]|^\s*(?:#{1,6} |[-+>] |\d+\. )|\[[^\]]+\]\(", self.source, re.MULTILINE):
+            self.update(Markdown(self.source, code_theme="ansi_dark" if dark else "ansi_light"))
+        else:
+            self.update(_safe(self.source))
+        self.post_message(self.Updated())
+
+
 class ChatMessage(Widget):
     """Message content with role-specific styling."""
 
-    def __init__(self, role: str, content: str, *, markup: bool = False, **kwargs):
+    def __init__(self, role: str, content: str, *, markup: bool = False, markdown: bool = False, raw_content: str | None = None, **kwargs):
         super().__init__(classes=role, **kwargs)
         self.content = content
         self._rich_markup = markup
+        self._markdown = markdown
+        self.raw_content = content if raw_content is None else raw_content
+        self._body = None
 
     def compose(self) -> ComposeResult:
         if self._rich_markup:
             yield Static(self.content, id="msg-content")
-        elif "assistant" in self.classes:
-            yield Static(Markdown(self.content, code_theme="ansi_dark"), id="msg-content")
+        elif "assistant" in self.classes or self._markdown:
+            self._body = MarkdownBody(self.content, id="msg-content")
+            yield self._body
         elif "user" in self.classes:
             with Horizontal(classes="request-line"):
                 yield Static("›", classes="request-marker")
@@ -59,12 +108,20 @@ class ChatMessage(Widget):
             yield Static(_safe(self.content), id="msg-content")
 
     def on_mount(self):
-        if "assistant" in self.classes and "```" in self.content:
-            self._render_code_blocks()
+        if self._body is not None:
+            self.call_after_refresh(lambda: self._body.set_source(self.content, immediate=True))
 
-    def _render_code_blocks(self):
-        """Render Markdown without replacing the streaming message target."""
-        self.query_one("#msg-content", Static).update(Markdown(self.content, code_theme="ansi_dark"))
+    def append_token(self, token):
+        self.content += token
+        if self._body is not None:
+            self._body.set_source(self.content)
+
+    def finish(self, content=None):
+        if content is not None:
+            self.content = content
+        self.raw_content = self.content
+        if self._body is not None:
+            self._body.set_source(self.content, immediate=True)
 
     def attach_reaction(self, emoji: str, comment: str = ""):
         """Mount a small emoji reaction row under this message (user bubbles).
@@ -98,7 +155,6 @@ class ReasoningBlock(Widget, can_focus=True):
         self.content = content
         self.active = active
         self.expanded = True
-        self._update_pending = False
         self.set_class(active, "reasoning-active")
 
     def _heading(self):
@@ -108,25 +164,27 @@ class ReasoningBlock(Widget, can_focus=True):
 
     def compose(self):
         yield Label(self._heading(), classes="reasoning-heading")
-        yield Static(Text(self.content), classes="reasoning-content")
+        yield MarkdownBody(self.content, classes="reasoning-content")
+
+    def on_mount(self):
+        self.call_after_refresh(self._sync_content)
+
+    def _sync_content(self):
+        if not self.is_attached:
+            return
+        self.query_one(".reasoning-heading", Label).update(self._heading())
+        self.query_one(MarkdownBody).set_source(self.content, immediate=True)
 
     def append_token(self, token):
         self.content += token
-        if not self._update_pending:
-            self._update_pending = True
-            self.set_timer(0.05, self._flush)
-
-    def _flush(self):
-        self._update_pending = False
         if self.is_mounted:
-            self.set_class(self.active, "reasoning-active")
-            self.query_one(".reasoning-heading", Label).update(self._heading())
-            self.query_one(".reasoning-content", Static).update(Text(self.content))
-            self.post_message(self.Updated())
+            self.query_one(MarkdownBody).set_source(self.content)
 
     def finish(self):
         self.active = False
-        self._flush()
+        self.set_class(False, "reasoning-active")
+        if self.is_mounted:
+            self._sync_content()
 
     def action_toggle_details(self):
         self.expanded = not self.expanded
@@ -152,27 +210,39 @@ class ToolCall(Widget, can_focus=True):
     def __init__(self, tool_name: str, result: str = "", duration_ms: float = 0, *, raw_result: str | None = None, detail: str = "", **kwargs):
         super().__init__(**kwargs)
         self.tool_name = tool_name
-        self.result = result
+        self._presentation = tool_presentation(tool_name, result)
+        self._tool_running = result == "executing..."
+        self.result = "executing..." if result == "executing..." else self._presentation.text
         self.duration_ms = duration_ms
-        self.raw_result = result if raw_result is None else raw_result
+        self.raw_result = str(result) if raw_result is None else raw_result
         self.detail = detail
         self.expanded = False
+        self._name_widget = None
+        self._result_widget = None
 
     def _header(self):
         marker = "▾" if self.expanded else "▸"
-        state = " · 执行中" if self.result == "executing..." else ""
+        state = " · 执行中" if self._tool_running else " · 失败" if self._presentation.failed else " · 已完成"
         duration = f" · {self.duration_ms:.0f}ms" if self.duration_ms else ""
         detail = f" · {self.detail}" if self.detail else ""
         return Text(f"{marker} {tool_label(self.tool_name)}{detail}{state}{duration}")
 
     def compose(self) -> ComposeResult:
-        yield Label(self._header(), id="tool-name")
-        result = Static(_safe(str(self.result) if self.result else ""), id="tool-result")
-        result.display = self.expanded
-        yield result
+        self._name_widget = Label(self._header(), id="tool-name")
+        self._result_widget = Static(self._presentation.visual, id="tool-result")
+        self._result_widget.display = self.expanded
+        yield self._name_widget
+        yield self._result_widget
 
     def on_mount(self):
-        self.query_one("#tool-result", Static).styles.height = "auto"
+        self.call_after_refresh(self._sync_result)
+
+    def _sync_result(self):
+        if not self.is_attached or self._result_widget is None:
+            return
+        self._name_widget.update(self._header())
+        self._result_widget.update(self._presentation.visual)
+        self._result_widget.styles.height = "auto"
 
     def action_toggle_details(self):
         self.expanded = not self.expanded
@@ -187,16 +257,16 @@ class ToolCall(Widget, can_focus=True):
     def action_full_output(self):
         from agentnexus.tui.screens.interactions import RecordScreen
 
-        self.app.push_screen(RecordScreen(self.tool_name + " · 完整输出", self.raw_result))
+        self.app.push_screen(RecordScreen(tool_label(self.tool_name) + " · 完整输出", self.raw_result))
 
-    def update_result(self, result: str, duration_ms: float = 0, *, markup: bool = False, raw_result: str | None = None):
-        self.result = result
-        self.raw_result = result if raw_result is None else raw_result
+    def update_result(self, result: str, duration_ms: float = 0, *, markup: bool = False, raw_result: str | None = None, error=False):
+        self._presentation = tool_presentation(self.tool_name, result, failed=error)
+        self._tool_running = False
+        self.result = self._presentation.text
+        self.raw_result = str(result) if raw_result is None else raw_result
         self.duration_ms = duration_ms
-        self.query_one("#tool-name", Label).update(self._header())
-        widget = self.query_one("#tool-result", Static)
         if markup:
-            widget.update(result or "")
-        else:
-            widget.update(_safe(result or ""))
-        widget.styles.height = "auto"
+            from dataclasses import replace
+
+            self._presentation = replace(self._presentation, visual=Text.from_markup(result or ""))
+        self._sync_result()

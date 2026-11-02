@@ -25,12 +25,15 @@ class ActivityStatus(Static):
         self.update_activity(self.activity)
 
     def update_activity(self, activity):
+        if self.activity == activity and self.content:
+            return False
         self.activity = activity
         self.set_classes(activity.mode)
         self.tooltip = Text(activity.label())
         if self.is_mounted:
             self._timer.resume() if activity.mode == "working" else self._timer.pause()
         self.update(Text(activity.label(self.frame)))
+        return True
 
     def _tick(self):
         self.frame = (self.frame + 1) % 4

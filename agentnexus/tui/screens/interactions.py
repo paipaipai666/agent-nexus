@@ -5,13 +5,15 @@ from typing import TypeVar
 
 from rich.text import Text
 from textual import on
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, Label, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
 from agentnexus.tui.actions import ACTIONS as WORKSPACE_ACTIONS
 from agentnexus.tui.actions import ActionState, ContextFooter, TerminalAction, describe_actions
+from agentnexus.tui.presentation import readable_value, structured_value
+from agentnexus.tui.widgets.message import MarkdownBody
 
 ResultT = TypeVar("ResultT")
 
@@ -260,32 +262,46 @@ class MessageEditor(ActionScreen[tuple[str, str]]):
 class RecordScreen(ActionScreen[None]):
     """Inspect actual task evidence in a scrollable, selectable text buffer."""
 
-    ACTIONS = (TerminalAction("close", "返回", "escape", "close", key_display="Esc"),)
+    ACTIONS = (TerminalAction("raw", "原文 / 阅读", "r", "toggle_raw"), TerminalAction("close", "返回", "escape", "close", key_display="Esc"))
     BINDINGS = [action.binding() for action in ACTIONS]
     DEFAULT_CSS = """
     RecordScreen { align: center middle; background: $background; }
     RecordScreen > Vertical { width: 100%; height: 100%; background: $background; border: none; padding: 0 2; }
     RecordScreen Label { height: 1; color: $text-muted; }
     RecordScreen #record-content { height: 1fr; padding: 0; border: none; background: transparent; }
+    RecordScreen #record-reading { height: 1fr; }
+    RecordScreen MarkdownBody { height: auto; }
     RecordScreen ContextFooter { height: 1; color: $text-muted; }
     """
 
-    def __init__(self, title, text):
+    def __init__(self, title, text, *, reading=None):
         super().__init__()
         self.heading, self.text = title, text
+        self.reading = readable_value(structured_value(text)) if reading is None else reading
+        self.show_raw = False
 
     def compose(self):
         with Vertical():
             yield Label(Text(self.heading))
-            yield TextArea(self.text, id="record-content", read_only=True, soft_wrap=True)
+            with VerticalScroll(id="record-reading", can_focus=True):
+                yield MarkdownBody(self.reading)
+            raw = TextArea(self.text, id="record-content", read_only=True, soft_wrap=True)
+            raw.display = False
+            yield raw
             yield ContextFooter(id="record-actions")
 
     def on_mount(self):
-        self.query_one(TextArea).focus()
-        self.query_one(ContextFooter).show_actions(self.action_states(), prefix="↑↓ / PgUp / PgDn 浏览 · Ctrl+C 复制")
+        self.query_one("#record-reading").focus()
+        self.query_one(ContextFooter).show_actions(self.action_states(), prefix="↑↓ / PgUp / PgDn 浏览 · 原文可选择复制")
+
+    def action_toggle_raw(self):
+        self.show_raw = not self.show_raw
+        self.query_one("#record-content").display = self.show_raw
+        self.query_one("#record-reading").display = not self.show_raw
+        self.query_one("#record-content" if self.show_raw else "#record-reading").focus()
 
     def help_text(self):
-        return "方向键与 PageUp/PageDown 浏览；Shift+方向键选择文字，Ctrl+C 复制。\n\n" + super().help_text()
+        return "方向键与 PageUp/PageDown 浏览；R 切换阅读与原文。在原文中使用 Shift+方向键选择文字，Ctrl+C 复制。\n\n" + super().help_text()
 
     def action_close(self):
         self.dismiss(None)

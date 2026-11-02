@@ -1,10 +1,7 @@
 """Compact collaboration summaries from the shared child-task registry."""
 
-
-STATUS_LABELS = {
-    "thinking": "运行中", "tool_calling": "调用工具", "waiting": "待答复",
-    "cancelling": "停止中", "interrupted": "已中断", "completed": "已完成", "failed": "失败",
-}
+from agentnexus.tui.activity import tool_label
+from agentnexus.tui.presentation import STATUS_LABELS
 
 
 def child_label(child, *, include_progress=True):
@@ -13,5 +10,5 @@ def child_label(child, *, include_progress=True):
     waiting = child.get("waiting_questions", 0)
     if waiting:
         state = f"待答复 {waiting}"
-    detail = str(child.get("current_tool") or child.get("latest_progress") or "").replace("\n", " ") if include_progress else ""
+    detail = str(tool_label(child["current_tool"]) if child.get("current_tool") else child.get("latest_progress") or "").replace("\n", " ") if include_progress else ""
     return f"{child.get('name', child['subagent_id'])} · {state}" + (f" · {detail}" if detail else "")

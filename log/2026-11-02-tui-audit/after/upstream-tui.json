@@ -1,0 +1,32 @@
+[
+  {
+    "case": "plain",
+    "model_paused_after_chars": 10,
+    "interim_ui": [
+      "这是一段普通回答，应"
+    ],
+    "final_ui": [
+      "这是一段普通回答，应该持续显示到最后。"
+    ]
+  },
+  {
+    "case": "code",
+    "model_paused_after_chars": 20,
+    "interim_ui": [
+      "```python\nprint('hel"
+    ],
+    "final_ui": [
+      "```python\nprint('hello')\n```\n代码之后还有解释。"
+    ]
+  },
+  {
+    "case": "json",
+    "model_paused_after_chars": 15,
+    "interim_ui": [
+      "这是一段"
+    ],
+    "final_ui": [
+      "这是一段应该逐步显示的最终回答。"
+    ]
+  }
+]

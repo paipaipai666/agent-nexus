@@ -7,13 +7,15 @@ from sqlite3 import Error as StorageError
 
 from rich.text import Text
 from textual import on, work
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Label, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
 from agentnexus.tui.actions import ActionState, ContextFooter, TerminalAction
+from agentnexus.tui.presentation import message_label, status_label
 from agentnexus.tui.screens.interactions import ActionScreen, Choice, ChoiceScreen, MessageEditor, RecordScreen
 from agentnexus.tui.widgets.collaboration import child_label
+from agentnexus.tui.widgets.message import MarkdownBody
 
 
 def task_summary(recovery):
@@ -33,6 +35,7 @@ class InspectorScreen(ActionScreen[None]):
         TerminalAction("reply", "回复", "r", "reply"),
         TerminalAction("instruct", "补充", "i", "instruct"),
         TerminalAction("record", "记录", "l", "show_record"),
+        TerminalAction("view", "原文 / 阅读", "v", "toggle_view"),
         TerminalAction("stop", "停止", "x", "stop_child"),
         TerminalAction("region", "切换区域", "tab,shift+tab", "cycle_region", key_display="Tab"),
         TerminalAction("close", "返回", "escape", "close", key_display="Esc"),
@@ -50,6 +53,8 @@ class InspectorScreen(ActionScreen[None]):
     InspectorScreen OptionList { width: 100%; height: auto; max-height: 5; min-height: 1; border: none; background: transparent; }
     InspectorScreen #child-list > .option-list--option-highlighted { color: $foreground; background: transparent; text-style: bold; }
     InspectorScreen #child-detail { height: 1fr; padding: 0; border: none; background: transparent; }
+    InspectorScreen #child-reading { height: 1fr; }
+    InspectorScreen MarkdownBody { height: auto; }
     InspectorScreen #task-controls { height: 1; margin-top: 1; }
     InspectorScreen #task-controls Button { width: 1fr; height: 1; min-height: 1; min-width: 8; padding: 0; border: none; background: transparent; text-style: none; }
     InspectorScreen #task-controls Button:focus, InspectorScreen #task-controls Button:hover { color: $primary; background: transparent; text-style: reverse; }
@@ -66,6 +71,8 @@ class InspectorScreen(ActionScreen[None]):
         self._disabled_reasons = {}
         self._recovery = None
         self._detail_identity = None
+        self._raw_view = False
+        self._reading_follow = False
 
     def compose(self):
         with Vertical():
@@ -74,7 +81,11 @@ class InspectorScreen(ActionScreen[None]):
             yield Static("", id="task-todos")
             with Vertical(id="task-content"):
                 yield OptionList(id="child-list", compact=True)
-                yield TextArea("", id="child-detail", read_only=True, soft_wrap=True)
+                with VerticalScroll(id="child-reading", can_focus=True):
+                    yield MarkdownBody("", id="child-markdown")
+                detail = TextArea("", id="child-detail", read_only=True, soft_wrap=True)
+                detail.display = False
+                yield detail
             with Horizontal(id="task-controls"):
                 actions = {action.id: action for action in self.ACTIONS}
                 for control, action_id in self.CONTROLS.items():
@@ -84,7 +95,7 @@ class InspectorScreen(ActionScreen[None]):
 
     def on_mount(self):
         self.refresh_data()
-        self.query_one("#child-list" if self.children_by_id else "#child-detail").focus()
+        self.query_one("#child-list" if self.children_by_id else "#child-reading").focus()
         self.set_interval(1, self.refresh_data)
 
     def refresh_data(self):
@@ -103,7 +114,7 @@ class InspectorScreen(ActionScreen[None]):
         self.query_one("#task-detail", Static).update(Text(f"待答复 {waiting} · 子任务 {len(children)} · ") + task_summary(self._recovery))
         todo = getattr(self.chat.session_agent(self.sid, required=False), "todo_list", None)
         items = todo.list_items() if todo is not None else []
-        self.query_one("#task-todos", Static).update(Text("\n".join(f"{item.status} · {item.description}" for item in items)))
+        self.query_one("#task-todos", Static).update(Text("\n".join(f"{status_label(item.status)} · {item.description}" for item in items)))
         self.query_one("#task-todos").display = bool(items)
         options = self.query_one("#child-list", OptionList)
         options.display = bool(children)
@@ -148,8 +159,7 @@ class InspectorScreen(ActionScreen[None]):
                 lines.extend(["", child["error"]])
             for message in messages:
                 state = message.get("question_state") or message.get("delivery", "")
-                labels = {"question": "问题", "reply": "回复", "instruction": "补充指令", "progress": "进度", "open": "待回复", "answered": "已回复", "closed": "已关闭", "stale": "已失效", "queued": "待送达", "delivered": "已送达", "rejected": "已拒绝"}
-                lines.extend(["", f"{labels.get(message['kind'], message['kind'])} #{message['id']} · {labels.get(state, state)}", message["content"]])
+                lines.extend(["", f"### {message_label(message['kind'])} · {status_label(state)}", message["content"]])
             content = "\n".join(lines)
         else:
             recovery = self._recovery
@@ -160,6 +170,11 @@ class InspectorScreen(ActionScreen[None]):
             selection, offset = detail.selection, detail.scroll_offset
             following = detail.scroll_y >= detail.max_scroll_y
             detail.load_text(content)
+            reading = self.query_one("#child-reading")
+            self._reading_follow = identity == self._detail_identity and reading.scroll_y >= reading.max_scroll_y
+            if identity != self._detail_identity:
+                reading.scroll_home(animate=False)
+            self.query_one("#child-markdown", MarkdownBody).set_source(content)
             if identity == self._detail_identity:
                 detail.selection = selection
                 if following:
@@ -167,6 +182,10 @@ class InspectorScreen(ActionScreen[None]):
                 else:
                     detail.call_after_refresh(lambda: detail.scroll_to(x=offset.x, y=offset.y, animate=False))
             self._detail_identity = identity
+
+    def on_markdown_body_updated(self):
+        if self._reading_follow:
+            self.query_one("#child-reading").call_after_refresh(lambda: self.query_one("#child-reading").scroll_end(animate=False))
 
     def action_states(self):
         return [ActionState(state.action, self._disabled_reasons.get(state.action.id, "")) for state in super().action_states()]
@@ -178,14 +197,21 @@ class InspectorScreen(ActionScreen[None]):
             reason = states[action_id].disabled_reason
             control.disabled = bool(reason)
             control.tooltip = Text(reason) if reason else None
-        self.query_one(ContextFooter).show_actions([states[key] for key in ("region", "close", "help")], prefix="↑↓ 选择子任务")
+        self.query_one(ContextFooter).show_actions([states[key] for key in ("view", "region", "close", "help")], prefix="↑↓ 选择子任务")
 
     async def action_perform(self, action_id):
         self.refresh_data()
         await super().action_perform(action_id)
 
     def action_cycle_region(self):
-        self.query_one("#child-list" if self.query_one("#child-detail").has_focus and self.children_by_id else "#child-detail").focus()
+        target = "#child-detail" if self._raw_view else "#child-reading"
+        self.query_one("#child-list" if self.query_one(target).has_focus and self.children_by_id else target).focus()
+
+    def action_toggle_view(self):
+        self._raw_view = not self._raw_view
+        self.query_one("#child-detail").display = self._raw_view
+        self.query_one("#child-reading").display = not self._raw_view
+        self.query_one("#child-detail" if self._raw_view else "#child-reading").focus()
 
     def action_reply(self):
         self.message_child(dict(self.children_by_id[self.selected_id]), reply=True)
@@ -224,7 +250,7 @@ class InspectorScreen(ActionScreen[None]):
             receipt = await asyncio.to_thread(self.chat.send_subagent_message, self.sid, child["subagent_id"], content, request_id, child["child_run_id"], identity[-1])
             self._requests.pop((*identity, content), None)
             self._drafts.pop(identity, None)
-            self.app.notify(f"消息 #{receipt['id']} · {receipt['delivery']}")
+            self.app.notify(f"消息{status_label(receipt['delivery'])}")
             self.refresh_data()
         except Exception as exc:
             self.app.notify(f"发送失败，内容已保留: {exc}", severity="error")

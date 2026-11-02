@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import replace
 from sqlite3 import Error as StorageError
 
+from rich.text import Text
 from textual import work
 
 from agentnexus.tui.activity import session_activity
@@ -216,10 +217,11 @@ class ChatWorkspace:
         )
         activity = replace(activity, queued=len(self._queued_messages.get(sid, ())))
         indicator = self.query_one("#agent-activity")
-        indicator.update_activity(activity)
+        changed = indicator.update_activity(activity)
         if getattr(self, "_activity_failure", ""):
-            indicator.tooltip += " · " + self._activity_failure
-        self._chat_input.fit_footer()
+            indicator.tooltip = Text(activity.label() + " · " + self._activity_failure)
+        if changed:
+            self._chat_input.fit_footer()
 
     def action_task_record(self):
         sid = self._chat_session.id

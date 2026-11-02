@@ -97,6 +97,7 @@ class ChatArea(Widget, can_focus=True):
         super().__init__(*args, **kwargs)
         self.following_output = True
         self.selected_record = None
+        self._follow_pending = False
 
     def select_record(self, record):
         if self.selected_record is not None:
@@ -146,7 +147,7 @@ class ChatArea(Widget, can_focus=True):
             from agentnexus.tui.screens.interactions import RecordScreen
 
             record = self.selected_record
-            content = record.raw_result if isinstance(record, ToolCall) else record.content
+            content = record.raw_result if isinstance(record, ToolCall) else record.raw_content if isinstance(record, ChatMessage) else record.content
             self.app.push_screen(RecordScreen("记录全文", content), lambda _: self.focus())
 
     def compose(self):
@@ -161,11 +162,21 @@ class ChatArea(Widget, can_focus=True):
 
     def follow_output(self):
         if self.following_output:
-            self.call_after_refresh(lambda: self.scroll_end(animate=False) if self.following_output else None)
+            if not self._follow_pending:
+                self._follow_pending = True
+                self.call_after_refresh(self._follow_scroll)
         else:
             self.post_message(self.OutputPending())
 
+    def _follow_scroll(self):
+        self._follow_pending = False
+        if self.following_output and self.is_attached:
+            self.scroll_end(animate=False)
+
     def on_reasoning_block_updated(self):
+        self.follow_output()
+
+    def on_markdown_body_updated(self):
         self.follow_output()
 
     def resume_output(self):
@@ -179,10 +190,10 @@ class ChatArea(Widget, can_focus=True):
     def dismiss_welcome(self):
         self.query_one("#welcome").display = False
 
-    def add_message(self, role: str, content: str):
+    def add_message(self, role: str, content: str, **kwargs):
         if self.is_mounted:
             self.dismiss_welcome()
-        widget = ChatMessage(role, content)
+        widget = ChatMessage(role, content, **kwargs)
         self.mount(widget)
         self.follow_output()
         return widget
@@ -732,8 +743,9 @@ class ChatScreen(ChatWorkspace, ChatExecution, Screen):
                     self._chat_area.add_message("system", "操作已取消")
                     return
             result = await asyncio.to_thread(self._terminal.run, command, args, sid)
-            rendered = json.dumps(result.value, ensure_ascii=False, indent=2, default=str)
-            self._command_results.setdefault(sid, []).append(rendered)
+            from agentnexus.tui.presentation import command_presentation
+
+            rendered = command_presentation(command, args, result.value)
             if result.draft is not None:
                 self._save_input_draft(result.draft, session_id=sid)
             if result.submission is not None:
@@ -742,6 +754,7 @@ class ChatScreen(ChatWorkspace, ChatExecution, Screen):
                     self._chat_area.add_message("user", submission["text"])
                 self._submit_session_message(submission, sid)
             if sid != self._chat_session.id:
+                self._command_results.setdefault(sid, []).append(rendered)
                 self.app.notify(f"会话 {sid} 的 {command} 已完成")
                 return
             if command in {"/undo", "/redo", "/reset"}:
@@ -759,9 +772,9 @@ class ChatScreen(ChatWorkspace, ChatExecution, Screen):
                 if changed:
                     self.app.notify(f"{command} 已完成")
                 else:
-                    self.app.push_screen(RecordScreen(command + " · 操作结果", rendered), lambda _: self.action_focus_input())
+                    self.app.push_screen(RecordScreen(rendered.title, rendered.raw, reading=rendered.text), lambda _: self.action_focus_input())
             else:
-                self._chat_area.add_message("system", rendered)
+                self._chat_area.add_message("system", rendered.text, markdown=True, raw_content=rendered.raw)
             if result.session_id is not None:
                 self._activate_session(result.session_id)
             if result.draft is not None:
@@ -769,9 +782,11 @@ class ChatScreen(ChatWorkspace, ChatExecution, Screen):
             self._refresh_model_panel()
             self._refresh_workspace()
         except Exception as exc:
-            failure = f"{command} 失败: {exc}"
+            from agentnexus.tui.presentation import failure_text
+
+            failure = f"{command} 未完成\n\n{failure_text(exc)}"
             if sid == self._chat_session.id:
-                self._chat_area.add_message("system", failure)
+                self._chat_area.add_message("system", failure, raw_content=str(exc))
             else:
                 self._command_results.setdefault(sid, []).append(failure)
                 self.app.notify(f"会话 {sid} 的 {command} 失败")
@@ -818,7 +833,10 @@ class ChatScreen(ChatWorkspace, ChatExecution, Screen):
         self._refresh_todo_panel()
         self._refresh_session_metrics()
         for output in self._command_results.pop(session_id, []):
-            self._chat_area.add_message("system", output)
+            if isinstance(output, str):
+                self._chat_area.add_message("system", output)
+            else:
+                self._chat_area.add_message("system", output.text, markdown=True, raw_content=output.raw)
         self._refresh_workspace()
 
     def _update_command_suggestions(self, text: str):

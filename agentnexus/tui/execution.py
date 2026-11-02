@@ -7,22 +7,12 @@ import logging
 import threading
 import uuid
 
-from rich.markdown import Markdown
-from rich.text import Text
 from textual import work
-from textual.widgets import Static
 
-from agentnexus.tools.result_format import (
-    condense_fetch_result,
-    condense_file_result,
-    condense_search_result,
-    extract_diff_parts,
-    format_subagent_result,
-    summarize_tool_result,
-)
 from agentnexus.tui.activity import RunActivity
+from agentnexus.tui.presentation import failure_text, message_label, progress_notice, status_label
 from agentnexus.tui.widgets.confirm_dialog import ConfirmDialog
-from agentnexus.tui.widgets.message import ChatMessage, ReasoningBlock, ToolCall, render_diff_with_colors
+from agentnexus.tui.widgets.message import ChatMessage, ReasoningBlock, ToolCall
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +113,7 @@ class ChatExecution:
             raise
         except Exception as exc:
             if sid == self._chat_session.id and not self._closing:
-                self._chat_area.add_message("system", f"请求未能开始: {exc}。原请求已保留，可用 /recover 查看。")
+                self._chat_area.add_message("system", failure_text(exc), raw_content=str(exc))
         finally:
             waiting.cancel()
             self._running_sessions.discard(sid)
@@ -182,12 +172,13 @@ class ChatExecution:
     def _finish_streaming_message(self):
         if self._streaming_msg_widget is not None:
             widget = self._streaming_msg_widget
-            widget.content = self._streaming_buffer
-            self.call_after_refresh(lambda: widget.query_one("#msg-content", Static).update(Markdown(widget.content, code_theme="ansi_dark")) if widget.is_mounted else None)
+            widget.finish(self._streaming_buffer)
             self._streaming_msg_widget = None
             self._streaming_buffer = ""
 
     def _apply_service_event(self, event, *, replay=False):
+        if event.type == "subagent_event" and event.payload.get("kind") in {"token", "reasoning", "stream_token", "stream_reasoning"}:
+            return
         if not replay and event.session_id in self._activity_runs:
             self._activity_runs[event.session_id].observe(event)
         if not replay and event.session_id in self._running_sessions:
@@ -196,17 +187,19 @@ class ChatExecution:
             return
         payload = event.payload
         kind = event.type
-        if not replay and kind in {"stream_token", "stream_reasoning"}:
-            self._refresh_activity()
         if kind == "stream_token":
             self._finish_reasoning()
             if self._streaming_msg_widget is None:
                 self._streaming_msg_widget = ChatMessage("assistant", "")
                 self._chat_area.mount(self._streaming_msg_widget)
                 self._streaming_buffer = ""
+                if not replay:
+                    self._refresh_activity()
             self._streaming_buffer += payload.get("token", "")
-            widget, content = self._streaming_msg_widget, self._streaming_buffer
-            self.call_after_refresh(lambda: widget.query_one("#msg-content", Static).update(Text(content)) if widget.is_mounted else None)
+            self._streaming_msg_widget.append_token(payload.get("token", ""))
+            if not self._chat_area.following_output:
+                self._chat_area.follow_output()
+            return
         elif kind == "tool_start":
             self._finish_reasoning()
             name = payload.get("name", "tool")
@@ -221,7 +214,7 @@ class ChatExecution:
             arguments = payload.get("arguments", {})
             detail = ""
             if isinstance(arguments, dict):
-                detail = str(next((arguments[key] for key in ("path", "file_path", "query", "url", "namespace") if arguments.get(key)), "")).replace("\n", " ")
+                detail = str(next((arguments[key] for key in ("path", "file_path", "command", "query", "url", "namespace", "task") if arguments.get(key)), "")).replace("\n", " ")
             widget = ToolCall(name, "executing...", detail=detail)
             self._tool_widgets[(event.run_id, payload.get("id") or name)] = widget
             self._chat_area.mount(widget)
@@ -230,28 +223,12 @@ class ChatExecution:
             name = payload.get("name", "tool")
             widget = self._tool_widgets.pop((event.run_id, payload.get("id") or name), None)
             if widget is not None:
-                result = str(payload.get("raw_result", payload.get("result", "")))
-                widget.raw_result = result
-                raw_result = result
-                formatter = {"web_search": condense_search_result, "web_fetch": condense_fetch_result,
-                             "file_read": condense_file_result, "subagent_run": format_subagent_result}.get(name.strip().lower())
-                markup = False
-                if formatter is not None:
-                    result = formatter(result)
-                else:
-                    diff = extract_diff_parts(result)
-                    if diff:
-                        title, text = diff
-                        result = f"{title}\n\n[dim]Diff preview:[/]\n{render_diff_with_colors(text)}"
-                        markup = True
-                    else:
-                        result = summarize_tool_result(result)
+                raw_result = str(payload.get("raw_result", payload.get("result", "")))
+                result = payload.get("structured_result")
+                if result is None:
+                    result = raw_result
                 duration = payload.get("duration_ms", 0)
-                widget.result, widget.duration_ms = result, duration
-                if widget.is_mounted:
-                    widget.update_result(result, duration, markup=markup, raw_result=raw_result)
-                else:
-                    self.call_after_refresh(lambda: widget.update_result(result, duration, markup=markup, raw_result=raw_result) if widget.is_mounted else None)
+                widget.update_result(result, duration, raw_result=raw_result, error=bool(payload.get("error")))
         elif kind == "turn_journal":
             thought = payload.get("thought")
             if thought:
@@ -260,7 +237,7 @@ class ChatExecution:
                 self._chat_area.mount(ReasoningBlock(str(thought)))
                 self._turn_thought_count += 1
             elif payload.get("event") in {"DEGRADED", "RETRIES_LEFT", "FAULT"}:
-                self._chat_area.add_message("system", str(payload.get("reason") or payload.get("strategy") or payload.get("event")))
+                self._chat_area.add_message("system", progress_notice(payload), raw_content=str(payload))
         elif kind == "stream_reasoning":
             token = payload.get("token", "")
             if token:
@@ -269,7 +246,12 @@ class ChatExecution:
                     self._reasoning_widget = ReasoningBlock(active=True)
                     self._chat_area.mount(self._reasoning_widget)
                     self._turn_thought_count += 1
+                    if not replay:
+                        self._refresh_activity()
                 self._reasoning_widget.append_token(token)
+                if not self._chat_area.following_output:
+                    self._chat_area.follow_output()
+            return
         elif kind in {"workflow_step", "skill_auto_selected"}:
             self._side_panel.add_timeline_event("run", str(payload.get("summary") or payload.get("skill") or payload.get("status") or kind))
         elif kind == "subagent_event":
@@ -284,9 +266,10 @@ class ChatExecution:
                         continue
                     self._seen_collaboration_messages.add(identity)
                     if message.get("kind") in {"question", "result", "reply"}:
-                        self._chat_area.add_message("system", f"子代理 {child} {message.get('kind', '')} #{message.get('id', '')} ({delivery}): {message.get('content', '')}")
+                        name = payload.get("name") or child
+                        self._chat_area.add_message("system", f"{name} · {message_label(message.get('kind', ''))} · {status_label(delivery)}\n\n{message.get('content', '')}", markdown=True)
                 if not messages:
-                    self._side_panel.add_timeline_event("run", f"{child}: {state} {payload.get('status', '')}")
+                    self._side_panel.add_timeline_event("run", f"{payload.get('name') or child} · {message_label(state)} · {status_label(payload.get('status', ''))}")
         elif kind == "todo_change":
             self._refresh_todo_panel()
         elif kind in {"run_finished", "run_failed", "run_interrupted"}:
@@ -296,12 +279,13 @@ class ChatExecution:
             if self._streaming_msg_widget is not None:
                 widget = self._streaming_msg_widget
                 self._streaming_msg_widget = None
-                widget.content = answer
-                self.call_after_refresh(lambda: widget.query_one("#msg-content", Static).update(Markdown(answer, code_theme="ansi_dark")) if widget.is_mounted else None)
+                widget.finish(answer)
             elif answer:
                 self._chat_area.add_message("assistant", answer)
             if kind != "run_finished" or payload.get("error"):
-                self._chat_area.add_message("system", str(payload.get("reason") or payload.get("error") or kind))
+                raw = str(payload.get("error") or payload.get("detail") or payload.get("reason") or kind)
+                text = "任务已停止，已完成的输出已保留。可用 /recover 查看。" if kind == "run_interrupted" else failure_text(str(payload.get("reason", "")) + "\n" + raw)
+                self._chat_area.add_message("system", text, raw_content=raw)
             self._record_turn_summary(payload.get("question", ""), answer)
         elif kind == "run_save_failed":
             self._chat_area.add_message("system", f"结果尚未保存: {payload.get('save_error', '')}。使用 /recover save 重试保存。")

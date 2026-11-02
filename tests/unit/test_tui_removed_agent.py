@@ -78,7 +78,7 @@ async def exercise():
             composer = app.screen.query_one(Composer)
             composer.value = "/todo"
             await pilot.press("enter")
-            await until(lambda: list(app.screen.query(ChatMessage))[-1].content == "[]")
+            await until(lambda: list(app.screen.query(ChatMessage))[-1].content == "暂无待办任务")
             composer.value = "/session switch " + other.id
             await pilot.press("enter")
             await until(lambda: "another saved answer" in transcript())
@@ -92,9 +92,10 @@ async def exercise():
                 recovery = runtime.chat.get_session_recovery(other.id)
                 assert recovery["persisted"] is True
             else:
-                await until(lambda: "请求未能开始" in transcript())
+                await until(lambda: "任务执行失败" in transcript())
                 reason = "disabled" if sys.argv[1] == "disabled" else "unavailable"
-                assert "agent" in transcript() and reason in transcript()
+                evidence = "\\n".join(item.raw_content for item in app.screen.query(ChatMessage))
+                assert "agent" in evidence and reason in evidence
             await pilot.press("ctrl+p")
             assert app.screen.query_one("#palette-search").has_focus
             await pilot.press("escape")
