@@ -4,12 +4,12 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**A production-grade, fully local AI agent with FSM-driven safety and 329 test files.**
+**A production-grade, fully local AI agent with FSM-driven safety and 384 test files.**
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
-[![Tests](https://img.shields.io/badge/Tests-329%20files-00C853)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-384%20files-00C853)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/AgentNexus/AgentNexus)
 
 AgentNexus is a **ReAct (Thought→Action→Observe) single-agent** CLI tool that runs entirely on your machine. No cloud dependency. No data leakage. Your vectors, memory, and trace logs never leave your device.
@@ -133,7 +133,8 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 │                     Tool Execution Layer                         │
 │  file_read · file_write · file_list · shell_exec                │
 │  grep_search · web_search · web_fetch · kb_search               │
-│  memory_search · memory_save · history_search · todo_*          │
+│  memory_search · memory_save · history_search                   │
+│  memory_project_status · todo_*                                 │
 │  subagent_run · express_reaction · exit_plan_mode · MCP         │
 ├──────────┬──────────────┬───────────────────────────────────────┤
 │ ChromaDB │   SQLite     │  JSONL Trace Logs                     │
@@ -147,7 +148,7 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 
 **Desktop**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**Testing**: pytest · 329 test files — 246 unit · 40 performance · 14 integration · 13 security (229 cases) · 9 regression · 4 eval · 3 misc
+**Testing**: pytest · 384 test files — 299 unit · 40 performance · 16 integration · 13 security (229 cases) · 9 regression · 4 eval · 3 misc
 
 ## Contributing
 

@@ -4,128 +4,151 @@
 
 ## Overview
 
-`AppRuntime` is the **unified assembly layer** of AgentNexus, responsible for assembling all subsystems (LLM, tools, agents, memory, skills, extensions, observability, etc.) into a complete application instance in the correct dependency order. It serves as the **entry point and dependency injection container** for the entire system.
+`AppRuntime` is the **unified assembly layer** of AgentNexus. It turns LLM, tools, agents, memory, skills, Wiki, evaluation, and observability into one application instance shared by the CLI, TUI, and Server entry points.
 
-**Design Philosophy**: All component creation and assembly is centralized in one place to avoid scattered initialization logic that could cause circular dependencies or ordering errors.
+Assembly is built on **six replaceable modules** (`agentnexus/core/modules.py`): `agent`, `short_term`, `long_term`, `wiki`, `evaluation`, and `observability`. Disabled modules are never imported; selection comes from `Settings.modules` or from factories injected through `ModuleFactories`.
 
-## Architecture
+**Design principles**:
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      AppRuntime.build()                       │
-│                                                               │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐     │
-│  │ Settings │→│ AgentLLM │→│ ToolReg  │→│ MCPMgr   │     │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘     │
-│       │              │             │             │             │
-│       ▼              ▼             ▼             ▼             │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐     │
-│  │ Extension│→│ MemoryMgr│→│ ReActAgent│→│ SkillReg │     │
-│  │ Manager  │  │ VersionMgr│  │          │  │          │     │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘     │
-│       │              │             │             │             │
-│       ▼              ▼             ▼             ▼             │
-│  ┌──────────────────────────────────────────────────────┐    │
-│  │              CapabilityRuntime                        │    │
-│  └──────────────────────────────────────────────────────┘    │
-│       │                                                       │
-│       ▼                                                       │
-│  ┌──────────────────────────────────────────────────────┐    │
-│  │              AppServices                               │    │
-│  │  ChatService │ SkillService │ KnowledgeBaseService    │    │
-│  │  EvalService │ ConfigService                          │    │
-│  └──────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────┘
+- Explicit dependencies: implementations receive `settings`, `llm`, `tools`, `session_id`, `workspace_path`, and other dependencies through `ModuleContext`.
+- Resource ledger: `build()` registers heavy resources such as MCP and memory in an `ExitStack`; failures release them in reverse order, while success calls `pop_all()` to transfer ownership to the runtime.
+- Entry points own the activation scope: `build()` activates `ModuleHost` only during assembly. The CLI wraps an entire invocation with `ModuleCommandGroup`; the server activates modules per request through `RuntimeContextMiddleware`.
+
+## Assembly Flow
+
+```text
+AppRuntime.build()
+  │
+  ├─ ModuleHost (agent / short_term / long_term / wiki / evaluation / observability)
+  ├─ Settings
+  ├─ AgentLLM ─────────────── created only when the agent module is enabled
+  ├─ ToolRegistry + ConfirmBridge
+  ├─ MCPToolManager ──────── optional; start() runs immediately
+  ├─ SessionTodoList ─────── SQLite-backed per-session todo list
+  ├─ ReActAgent ──────────── modules.optional("agent")
+  ├─ register_all_tools() ── 9 providers + MCP + todo
+  ├─ MemoryManager + ConversationVersionManager
+  ├─ SkillRegistry + SkillService
+  ├─ CapabilityRuntime ───── hot reload for tools / skills / MCP
+  ├─ ChatService ─────────── sessions, events, run lifecycle
+  └─ ExitStack ───────────── closes MCP / memory, then ModuleHost, on failure
 ```
 
-## Core Class: AppRuntime
+## Core Class
 
 **File**: `agentnexus/app/runtime.py`
-
-### Data Structure
 
 ```python
 @dataclass
 class AppRuntime:
-    settings: Any                    # Global config (Pydantic Settings)
-    llm: Any                         # LLM client (AgentLLM)
-    executor: Any                    # Tool registry (ToolRegistry)
-    agent: Any                       # ReAct Agent
-    memory_manager: Any              # Memory manager
-    version_manager: Any             # Session version manager
-    mcp_manager: Any                 # MCP tool manager
-    extension_manager: Any           # Extension manager
-    capability_runtime: Any          # Capability runtime
-    services: AppServices            # Service facade layer
-    subagent_confirm: Any            # Subagent confirmation bridge
-    session_id: str                  # Unique session identifier
+    settings: Settings
+    llm: AgentLLM | None
+    executor: ToolRegistry
+    agent: Any
+    memory_manager: MemoryManager | None
+    version_manager: ConversationVersionManager
+    mcp_manager: MCPManager | None
+    capability_runtime: CapabilityRuntime
+    chat: ChatService
+    skill: SkillService
+    subagent_confirm: ConfirmBridge
+    session_id: str
+    wiki_service: WikiService | None = None
+    modules: ModuleHost | None = None
 ```
 
-### Core Method: build()
+`wiki_service` is reserved: the server resolves the Wiki implementation on demand through `ModuleHost` (`deps.get_wiki_service()`); the builder does not create it.
 
-`AppRuntime.build()` is a **classmethod** that assembles all components in 17 steps:
+## Core Method: build()
+
+`AppRuntime.build()` is a classmethod that assembles components in this order:
 
 | Step | Operation | Description |
 |------|-----------|-------------|
-| 1 | Fire `BEFORE_APP_BUILD` hook | Allow extensions to intercept before assembly |
-| 2 | Load `Settings` | Pydantic lazy singleton |
-| 3 | Create `AgentLLM` | LLM client based on litellm |
-| 4 | Create `ToolRegistry` | Tool registry |
-| 5 | Create `ConfirmBridge` | Subagent confirmation bridge |
-| 6 | Create `MCPToolManager` | MCP dynamic tool management |
-| 7 | Generate `session_id` | Format: `{profile}_{uuid12}` |
-| 8 | Create `SessionTodoList` | SQLite-persisted todo list |
-| 9 | Discover and load extensions | `ExtensionManager.discover()` + `load_enabled()` |
-| 10 | Register all tools | 11 tool providers + MCP |
-| 11 | Create memory system | `MemoryManager` + `ConversationVersionManager` |
-| 12 | Create ReAct agent | Configure conversation mode, confirmation function |
-| 13 | Discover skills and create skill service | `SkillRegistry.discover()` + `SkillService` |
-| 14 | Create capability runtime | `CapabilityRuntime` |
-| 15 | Configure observability | Trace directory + alerting pipeline |
-| 16 | Fire `AFTER_APP_BUILD` hook | Allow extensions to modify after assembly |
-| 17 | Assemble service layer | `AppServices` with 5 sub-services |
+| 1 | Resolve `ModuleHost` | Use the supplied host, or create one from `settings` / `module_factories` |
+| 2 | Activate and fire `BEFORE_APP_BUILD` | Bind module selection for the assembly scope |
+| 3 | Create core dependencies | `AgentLLM` (when agent is enabled), `ToolRegistry`, `ConfirmBridge` |
+| 4 | Create the MCP manager | `create_mcp_manager_from_settings()` calls `start()` immediately; registered for failure cleanup |
+| 5 | Generate `session_id` | `{profile}_{uuid12}` unless supplied |
+| 6 | Create `SessionTodoList` | SQLite-backed, bound to the current session |
+| 7 | Create the build-time agent | `modules.optional("agent", ModuleContext(...))`; custom factories supported |
+| 8 | Register tools | `register_all_tools()`: 9 providers + MCP + session-scoped `todo_*` |
+| 9 | Normalize the workspace | Falls back to `Path.cwd()` when `workspace_path` is omitted |
+| 10 | Create memory and version management | `MemoryManager` (registered for cleanup) + `ConversationVersionManager` |
+| 11 | Restore short-term memory | Reads the head STM snapshot when `restore_session=True` |
+| 12 | Install the MCP context provider | Resolves `auto_context()` at prompt-build time |
+| 13 | Create per-session factories | Each session gets its own Agent / MemoryManager |
+| 14 | Discover skills | `SkillRegistry.discover()` + `SkillService` |
+| 15 | Create the capability runtime | `CapabilityRuntime` reloads tools / skills / MCP at runtime |
+| 16 | Fire `AFTER_APP_BUILD` | Allows hooks to observe the assembled runtime |
+| 17 | Create the service layer | `ChatService`, with the initial session attached |
+| 18 | Adopt historical sessions | Loads handles for the 50 most recent sessions; STM is restored lazily by `ensure_session_restored()` |
+| 19 | Return the runtime | `ExitStack.pop_all()` transfers resource ownership to the caller |
 
-### Session Restoration
+On failure:
+
+1. The `ExitStack` closes MCP managers, MemoryManagers, and other created resources in reverse order;
+2. `ModuleHost` closes module implementations;
+3. The original exception is re-raised; cleanup errors are logged only.
+
+## Module Boundaries
+
+`ModuleHost` manages six modules. Defaults come from `Settings.modules`:
+
+| Module | Default | Description |
+|--------|---------|-------------|
+| `agent` | enabled | `ReActAgent`; when disabled, read-only services still run but sessions cannot execute tasks |
+| `short_term` | enabled | Per-session short-term memory; falls back to `TurnMemory` when disabled |
+| `long_term` | enabled | SQLite + vector long-term memory |
+| `wiki` | disabled | Hybrid Wiki + RAG service |
+| `evaluation` | enabled | Evaluation service and evaluators |
+| `observability` | enabled | Trace, audit, and alerting backend |
+
+Replace an implementation in two ways:
 
 ```python
-@staticmethod
-def _restore_memory_from_version(memory, version) -> None:
+from agentnexus.core.modules import ModuleFactories
+
+factories = ModuleFactories(agent=my_agent_factory)
+runtime = AppRuntime.build(module_factories=factories)
 ```
 
-When `restore_session=True`, retrieves the latest STM snapshot from `ConversationVersionManager` to restore short-term memory messages and summary.
+Or set `modules.<name>.factory` to `package.module:factory` in `config.yaml`. `ModuleFactories.disabled()` builds a runtime with no optional implementations.
 
-### Lifecycle Management
+## Sessions and Memory
+
+**Build-time restore**: with `restore_session=True`, `_restore_memory_from_version()` injects the head STM snapshot from `ConversationVersionManager` into `MemoryManager.short_term`.
+
+**Historical session adoption**: `build()` puts the 50 most recent `SessionHandle` objects into `ChatService` (the desktop per-session workspace model lists sessions across all workspaces). These handles carry no STM; context is injected when a WebSocket connects or the restore flow calls `ChatService.ensure_session_restored()`.
+
+## Lifecycle
 
 ```python
-def close(self) -> None:     # Close MCP connections
-def __enter__(self):          # Support with statement
-def __exit__(self, *exc):     # Auto-call close()
+def close(self) -> None:
+    chat.close()        # cancel active runs, close every session MemoryManager
+    mcp_manager.close() # stop the MCP event loop and connections
+    modules.close()     # close ModuleHost instances in reverse order
 ```
 
-## Design Patterns
-
-| Pattern | Application |
-|---------|-------------|
-| **Builder** | `AppRuntime.build()` is a builder method that step-by-step assembles complex objects |
-| **Singleton** | `Settings` uses lazy singleton |
-| **Facade** | `AppServices` exposes a unified service interface |
-| **Dependency Injection** | All components receive dependencies via constructor |
-| **Hook System** | `BEFORE_APP_BUILD` / `AFTER_APP_BUILD` hooks support extension points |
-| **Context Manager** | Supports `with AppRuntime.build() as runtime:` usage |
+- `close()` is idempotent and guarded by `_closed`.
+- `with AppRuntime.build(...) as runtime:` re-activates `ModuleHost` for the scope and calls `close()` on exit.
+- Without `with`, callers must call `runtime.close()` on every exit path.
 
 ## Usage
 
-### Basic Usage
+### CLI / TUI
 
 ```python
 from agentnexus.app import AppRuntime
 
-runtime = AppRuntime.build(profile="cli")
-result = runtime.services.chat.send_message("Hello")
-runtime.close()
+runtime = AppRuntime.build(profile="tui")
+try:
+    result = runtime.chat.send_message(runtime.session_id, "Hello")
+finally:
+    runtime.close()
 ```
 
-### With Session Restoration
+### Context Manager
 
 ```python
 with AppRuntime.build(
@@ -133,29 +156,43 @@ with AppRuntime.build(
     session_id="my_session_123",
     restore_session=True,
 ) as runtime:
-    # Previous conversation memory has been restored
-    result = runtime.services.chat.send_message("Continue our conversation")
+    result = runtime.chat.send_message(runtime.session_id, "Continue our conversation")
 ```
 
 ### Server Mode
 
 ```python
 runtime = AppRuntime.build(profile="server")
-# LLM set to silent mode (llm.silent = True)
-# agent_output set to lambda _: None
+```
+
+With `profile="server"`:
+
+- `llm.silent = True`;
+- the agent's streaming output callback becomes a no-op;
+- `RuntimeContextMiddleware` activates `runtime.modules` inside every HTTP/WebSocket request.
+
+### Custom Modules
+
+```python
+from agentnexus.app import AppRuntime
+from agentnexus.core.modules import ModuleFactories
+
+with AppRuntime.build(module_factories=ModuleFactories.disabled()) as runtime:
+    assert runtime.llm is None
+    assert runtime.agent is None
 ```
 
 ## Module Relationships
 
 | Module | Relationship |
-|--------|-------------|
-| `core` | Uses `Settings`, `AgentLLM` |
-| `agents` | Creates `ReActAgent` |
-| `tools` | Calls `register_all_tools()` to register tools |
-| `memory` | Creates `MemoryManager`, `ConversationVersionManager` |
-| `skills` | Creates `SkillRegistry`, `SkillService` |
-| `extensions` | Creates `ExtensionManager` |
-| `capabilities` | Creates `CapabilityRuntime` |
-| `observability` | Configures `trace_manager`, alerting pipeline |
-| `services` | Assembles `AppServices` |
-| `core/hooks` | Fires `BEFORE_APP_BUILD` / `AFTER_APP_BUILD` hooks |
+|--------|--------------|
+| `core/modules` | `ModuleHost`, `ModuleContext`, `ModuleFactories`, six module boundaries |
+| `core` | `Settings`, `AgentLLM`, hooks, telemetry facade |
+| `agents` | Build-time agent and per-session agent factory |
+| `tools` | `ToolRegistry`, 9 `ToolProvider`s, MCP, `SessionTodoList` |
+| `memory` | `MemoryManager`, `ConversationVersionManager`, STM restore |
+| `skills` | `SkillRegistry`, `SkillService` |
+| `capabilities` | `CapabilityRuntime`: hot reload for tools / skills / MCP |
+| `services` | `ChatService`, `SkillService`, and other service modules |
+| `server` | `deps.get_*` resolves services through `runtime.modules` / runtime fields |
+| `core/hooks` | `BEFORE_APP_BUILD` / `AFTER_APP_BUILD` |

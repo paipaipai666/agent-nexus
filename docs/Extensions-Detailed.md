@@ -2,132 +2,66 @@
 
 # 🧩 Extensions 扩展模块（详细版）
 
-## 概述
+## 现状
 
-`extensions` 模块实现了 AgentNexus 的插件系统，支持动态加载和管理扩展功能。`capabilities` 模块提供能力运行时，协调扩展与核心系统的交互。
+当前运行时**没有** `ExtensionManager` 类，也没有可执行插件代码的加载器。历史文档中描述的 `discover()` / `load_enabled()` / `unload()` 流程属于早期设计，已不在代码中。
 
-## 扩展系统架构
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    ExtensionManager                          │
-│                                                              │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ Discover │→│ Load     │→│ Enable   │→│ Unload   │   │
-│  │ 扫描发现 │  │ 加载插件 │  │ 启用插件 │  │ 卸载插件 │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-└─────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    CapabilityRuntime                         │
-│                                                              │
-│  协调扩展与核心系统的交互:                                   │
-│  - 注册扩展提供的工具                                        │
-│  - 注册扩展提供的钩子                                        │
-│  - 管理扩展生命周期                                          │
-└─────────────────────────────────────────────────────────────┘
-```
-
-## 核心类
-
-### ExtensionManager
+桌面端 Plugins 页面调用的配置接口（`agentnexus/services/configuration.py:get_extensions`）返回的是如实状态：
 
 ```python
-class ExtensionManager:
-    def __init__(self, settings)
-    def discover()                     # 扫描扩展目录
-    def load_enabled(runtime=None)     # 加载所有启用的扩展
-    def unload(name)                   # 卸载指定扩展
-    def list_extensions() -> list      # 列出所有扩展
-    def get_extension(name)            # 获取扩展信息
+{
+    "enabled": True,
+    "discovered": [],
+    "load_report": {"loaded": [], "disabled": [], "failed": []},
+}
 ```
 
-### CapabilityRuntime
+`extensions_enabled`、`extensions_dirs`、`plugins_auto_discover`、`plugins_allow_code` 仍保留在 `Settings` 中，但只有 `extensions_dirs` 有实际消费方（见下文）；其余标志目前不驱动任何加载逻辑。
+
+## `builtin_extensions/`
+
+`agentnexus/builtin_extensions/` 是早期插件发现根目录，当前**没有任何代码引用**，目录中只有一份 README，保持为空是预期状态。
+
+## `extensions_dirs` 的实际用途
+
+`SkillRegistry.from_settings()` 会把 `settings.extensions_dirs` 追加到技能搜索根目录：
 
 ```python
-@dataclass
-class CapabilityRuntime:
-    settings: Settings
-    executor: ToolRegistry
-    agent: ReActAgent
-    skill_service: SkillService
-    mcp_manager: MCPToolManager
-    extension_manager: ExtensionManager
-    register_tools: Callable
-    llm_client: AgentLLM
-    subagent_confirm: Callable
+roots = [home / "skills", Path.home() / ".agents" / "skills"]
+roots.extend(settings.extensions_dirs)
+roots.append(Path(__file__).parent / "builtin")
 ```
 
-## 内置扩展
+因此该配置现在用于**扩展技能发现范围**，而不是加载插件代码。
 
-**目录**：`builtin_extensions/`
+## 能力热重载：CapabilityRuntime
 
-| 扩展 | 说明 |
+真正的运行时能力管理在 `agentnexus/capabilities/runtime.py`。它协调三类能力：
+
+| 能力 | 操作 |
 | --- | --- |
-| 内置工具扩展 | 提供核心工具集 |
-| 内置技能扩展 | 提供核心技能集 |
+| `tools` | 注销并重新注册内置工具提供者 |
+| `skills` | 重新扫描技能、应用启用映射、必要时重置当前技能 |
+| `mcp` | 启用/禁用 MCP server，注销并重新注册 `mcp:` 前缀工具 |
 
-## 扩展接口
+核心接口：
 
-### 扩展清单 (manifest.yaml)
-
-```yaml
-name: my-extension
-version: 1.0.0
-description: My custom extension
-author: Developer
-tools:
-  - name: my_tool
-    description: A custom tool
-    param_schema: {...}
-hooks:
-  - type: before_tool_call
-    handler: my_hook_handler
+```python
+class CapabilityRuntime:
+    def snapshot(self) -> CapabilitySnapshot
+    def refresh_if_stale(self) -> dict[str, str]
+    def reload(self, kind: str | None = None) -> dict[str, str]
+    def enable(self, kind: str, name: str | None = None) -> dict[str, str]
+    def disable(self, kind: str, name: str | None = None) -> dict[str, str]
 ```
 
-### 扩展生命周期
+状态（`enabled`、`generation`、`loaded_generation`、`last_error`）持久化在 `config.yaml` 的 `capabilities.states` 中；`refresh_if_stale()` 在 generation 变化时按需重载，避免每次请求重复扫描。
 
-```
-发现 (Discover)
-    │
-    ├── 扫描扩展目录
-    ├── 解析 manifest.yaml
-    └── 验证扩展完整性
-         │
-         ▼
-加载 (Load)
-    │
-    ├── 导入扩展模块
-    ├── 注册工具
-    └── 注册钩子
-         │
-         ▼
-启用 (Enable)
-    │
-    └── 扩展生效
-         │
-         ▼
-卸载 (Unload)
-    │
-    ├── 注销工具
-    ├── 注销钩子
-    └── 释放资源
-```
+## 相关文件
 
-## 模块依赖关系
-
-```
-ExtensionManager (extensions/)
-    ├── Settings (core/config.py)
-    ├── ToolRegistry (tools/registry.py)
-    └── HookManager (core/hooks.py)
-
-CapabilityRuntime (capabilities/runtime.py)
-    ├── ExtensionManager
-    ├── ToolRegistry
-    ├── ReActAgent (agents/)
-    ├── SkillService (skills/)
-    ├── MCPToolManager (tools/mcp_adapter.py)
-    └── AgentLLM (core/llm.py)
-```
+| 文件 | 职责 |
+| --- | --- |
+| `agentnexus/capabilities/runtime.py` | tools / skills / MCP 热重载 |
+| `agentnexus/services/configuration.py` | 配置读写、插件状态如实上报 |
+| `agentnexus/skills/registry.py` | 技能发现根目录（含 `extensions_dirs`） |
+| `agentnexus/builtin_extensions/` | 历史发现根目录，当前为空 |

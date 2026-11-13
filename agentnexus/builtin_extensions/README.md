@@ -1,7 +1,9 @@
 # Built-in Extensions
 
-This directory is the default built-in plugin discovery root used by
-`ExtensionManager`.
+Legacy discovery root for built-in plugins. No runtime code references this
+directory today: the former `ExtensionManager` was removed and capability
+reloading now lives in `agentnexus.capabilities.runtime`.
 
-Built-in plugins should be added as child directories containing a
-`plugin.yaml` manifest. The directory is intentionally allowed to be empty.
+The directory is intentionally empty. Skill discovery roots come from
+`SkillRegistry.from_settings()`, which reads `~/.agentnexus/skills`,
+`~/.agents/skills`, `settings.extensions_dirs`, and `agentnexus/skills/builtin`.

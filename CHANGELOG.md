@@ -4,7 +4,15 @@ All notable changes to AgentNexus will be documented in this file.
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- **运行时装配资源清理与 MCP 上下文时效性** — ① `AppRuntime.build()` 失败时用 `ExitStack` 逆序关闭已启动的 MCP manager 与已创建的 MemoryManager（此前只关闭 module host，MCP 线程/子进程与记忆流水线会泄漏）；② MCP 上下文从构建期快照改为 prompt 构建时实时解析（新增 `ReActAgent.set_mcp_context_provider`），修复启用/重载 MCP server 后新会话仍注入旧 resource/prompt 上下文的问题；③ 构建期 `print("[SessionRestore] ...")` 改为 `logger.info`，库代码不再写 stdout；④ 会话工作区解析不再 `except Exception: pass`，异常向上传播，避免项目记忆静默绑定到构建期工作区。新增 `tests/unit/test_app_runtime_build_contracts.py`（7 用例）；全量单测 4706 通过（3 个 hook 用例因本机 cmd.exe AutoRun 指向不存在的 `D:\clink\clink.bat` 而失败，与本次改动无关），安全套件 226 通过 / 3 跳过
+
 ### Changed
+
+- **运行时文档对齐当前实现** — 重写 `docs/App-Runtime.{md,en.md}`：删除不存在的 `ExtensionManager`、`AppServices`、17 步流程与 `extensions/` 目录，改为 `ModuleHost` 六模块边界、19 步组装顺序、`ExitStack` 失败清理、实时 MCP 上下文 provider、`ModuleFactories` 替换方式、CLI/Server 的模块激活作用域；`docs/Architecture.{md,en.md}` 同步服务层、项目结构（`builtin_extensions/`、`capabilities/`、`eval/`）、`MemoryToolProvider` 四个工具、14 步启动顺序与 `/api/hooks` 路由；`docs/Extensions-Detailed.md` 改写为当前插件现状（无 `ExtensionManager`，`extensions_dirs` 供技能发现，`CapabilityRuntime` 负责热重载）；`docs/Server-Services-Detailed.md` 移除 `AppServices`，更新服务模块、`ChatService` 构造签名与依赖图；`agentnexus/builtin_extensions/README.md` 同步说明该目录当前为空且未被代码引用
+
+- **测试计数刷新 + 工具清单补漏** — 对 `tests/` 全量递归复核（`Get-ChildItem tests -Recurse -Filter test_*.py`，共 **384** 个文件：299 单元 / 40 性能 / 16 集成 / 13 安全 / 9 回归 / 4 评估 / 3 其他），README（zh/en）标语、徽标、技术栈三处同步 329→384、246→299 单元、14→16 集成；安全用例数 `pytest tests/security --collect-only` 实测仍为 229，不变。同时 README（zh/en）工具执行层 ASCII 图补上遗漏的 `memory_project_status`（MemoryToolProvider 实际注册 4 个工具，图中此前只列 3 个）
 
 - **文档事实性对齐（FSM 重设计后全量复核）** — 上一轮清理只对齐了工具/提供者计数，**FSM 重设计的数字从没同步**，README/文档仍在宣传重设计前的形态。逐条对着代码与 `register_all_tools` 实测输出核，本轮修正：① **FSM 16 状态/25 转移 → 6 状态/14 转移**（`react_transitions.py` 实际 14 行；README zh/en、PRODUCT、CLAUDE、Architecture zh/en、Home zh/en、Agents-Detailed 汇总表，共 11 处）；② 内置工具 18 → **15**（运行时注册实测；另 3 个 `todo_*` 按会话绑定，已在 README/Architecture/Tool-Governance 三处写明，工具参数表从 14 行补到 18 行）；③ 安全测试 213/8 类 → **229 用例 / 13 个攻击面**（`pytest tests/security --collect-only`）；④ 测试分布 193/16/10/40/9 → **246 单元/13 安全/14 集成/40 性能/9 回归/4 评估/3 其他 = 329 文件**（此前把文件数写成用例数）；⑤ 命令 40+ → **83 个叶子命令 / 10 顶层命令 + 7 子命令组**（typer 命令树实测）；⑥ 评估器 8 → **9**（补上一直没进表的 `memory_eval.py`，`nexus eval memory`）；⑦ `max_steps 硬终止` → **只提示不终止**（决策 3，`hard_stop_on_max_steps` 在代码里根本不存在）；⑧ 清残余：README.zh 沙箱行仍写 E2B 四级降级、技术栈仍列 Playwright（依赖已删）、ASCII 图里的 `code_executor`/`shell`/`file_ops`/`wiki` 等不存在的工具名换成真实工具名、Home 的「11 内置 Provider」→9、Architecture.en 的 OS Accessibility 残留（computer-use 已下线）、Tool-Governance 参数表补 `history_search`/`memory_project_status`/`express_reaction`/`exit_plan_mode` 四行并修正 `memory_search`/`memory_save`/`web_fetch`/`web_search`/`kb_search`/`subagent_run` 的过期参数与限流。死链清理：README.zh 的 `docs/Code-Execution.md`（文件不存在）、11 个 `-Detailed` 文档顶部指向从未存在的 `.en.md` 英文链接、Architecture.md 的 3 个 `.drawio` 链接（仓库零 drawio 文件，改指实际存在的 5 份交互式 HTML 架构图）
 

@@ -4,12 +4,12 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**生产级、纯本地 AI Agent — FSM 驱动安全循环 + 329 个测试文件。**
+**生产级、纯本地 AI Agent — FSM 驱动安全循环 + 384 个测试文件。**
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
-[![Tests](https://img.shields.io/badge/Tests-329%20files-00C853)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-384%20files-00C853)](tests/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/AgentNexus/AgentNexus)
 
 AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI 工具，完全运行在本地。无云端依赖，无数据泄露。向量、记忆、Trace 日志全部留在你的设备上。
@@ -133,7 +133,8 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 │                     工具执行层                                   │
 │  file_read · file_write · file_list · shell_exec                │
 │  grep_search · web_search · web_fetch · kb_search               │
-│  memory_search · memory_save · history_search · todo_*          │
+│  memory_search · memory_save · history_search                   │
+│  memory_project_status · todo_*                                 │
 │  subagent_run · express_reaction · exit_plan_mode · MCP         │
 ├──────────┬──────────────┬───────────────────────────────────────┤
 │ ChromaDB │   SQLite     │  JSONL Trace 日志                     │
@@ -147,7 +148,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 
 **桌面端**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**测试**: pytest · 329 个测试文件 —— 246 单元 · 40 性能基准 · 14 集成 · 13 安全（229 用例）· 9 回归 · 4 评估 · 3 其他
+**测试**: pytest · 384 个测试文件 —— 299 单元 · 40 性能基准 · 16 集成 · 13 安全（229 用例）· 9 回归 · 4 评估 · 3 其他
 
 ## 贡献
 

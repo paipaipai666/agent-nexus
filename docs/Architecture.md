@@ -15,8 +15,8 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              服务外观层 (Services)                           │
-│  ChatService  │  SkillService  │  AppServices               │
-│  会话管理/事件  │  Skill 路由/前置 │  组合各类服务             │
+│  ChatService  │  SkillService  │  其他服务                   │
+│  会话管理/事件  │  Skill 路由/前置 │  评测/配置/子代理/记忆查询    │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
@@ -51,8 +51,10 @@ agentnexus/
 ├── cli/                      ── Typer CLI 层
 ├── agents/                   ── ReActAgent + FSM
 ├── core/                     ── Settings + LLM
+├── builtin_extensions/       ── 内置插件发现目录（当前为空）
+├── capabilities/             ── 能力运行时（tools/skills/MCP 热重载）
+├── eval/                     ── 基准套件与评测数据
 ├── evaluation/               ── 9 个评估器
-├── extensions/               ── 插件系统
 ├── memory/                   ── STM/LTM/版本控制/压缩/反射/卸载/投影/提取
 ├── observability/            ── Trace + Token 统计
 ├── prompts/                  ── 提示词模板
@@ -72,7 +74,7 @@ agentnexus/
 
 | 提供者 | 工具 | 说明 |
 | --- | --- | --- |
-| `MemoryToolProvider` | `memory_search`, `memory_save` | 长期记忆检索与保存 |
+| `MemoryToolProvider` | `memory_search`, `memory_save`, `history_search`, `memory_project_status` | 长期记忆检索/保存、历史原文检索、项目记忆状态 |
 | `SearchToolProvider` | `grep_search`, `web_search`, `web_fetch`, `kb_search` | 搜索工具集 |
 | `FilesystemToolProvider` | `file_read`, `file_list`, `file_write` | 文件操作 |
 | `ExecutionToolProvider` | `shell_exec` | 代码执行 (沙箱) |
@@ -86,18 +88,22 @@ agentnexus/
 
 `AppRuntime.build()` 按以下顺序组装所有组件：
 
-1. 加载 `Settings`（Pydantic 懒加载单例）
-2. 创建 `AgentLLM` + `ToolExecutor` + `ConfirmBridge`
-3. 初始化 `MCPToolManager`（若 `mcp_enabled=True`）
-4. 加载 `ExtensionManager`
-5. `register_all_tools()` — 注册 9 个提供者 + MCP
-6. 创建 `MemoryManager` + `ConversationVersionManager`
-7. 创建 `ReActAgent`
-8. `SkillRegistry.discover()` — 扫描 skill 目录
-9. 创建 `SkillService`
-10. 配置 Trace 输出目录
-11. 组装 `AppServices`（Chat/Config/Eval/KB/Skill）
-12. 返回 `AppRuntime` 实例
+1. 解析或创建 `ModuleHost`（六个可替换模块），并在组装期间激活
+2. 触发 `BEFORE_APP_BUILD` 钩子
+3. 创建 `AgentLLM`（agent 模块启用时）+ `ToolRegistry` + `ConfirmBridge`
+4. 初始化 `MCPToolManager`（若启用），登记失败清理
+5. 生成 `session_id`，创建 `SessionTodoList`
+6. 通过 `modules.optional("agent")` 创建 `ReActAgent`
+7. `register_all_tools()` — 注册 9 个提供者 + MCP + 会话级 `todo_*`
+8. 创建 `MemoryManager` + `ConversationVersionManager`，按需恢复 STM
+9. 创建会话级 Agent/Memory 工厂，并注入实时 MCP 上下文 provider
+10. `SkillRegistry.discover()` — 扫描 skill 目录；创建 `SkillService`
+11. 创建 `CapabilityRuntime`（tools/skills/MCP 热重载）
+12. 触发 `AFTER_APP_BUILD` 钩子
+13. 创建 `ChatService`，附加初始会话并采纳最近 50 个历史会话
+14. 返回 `AppRuntime`；资源所有权从 `ExitStack` 移交调用方
+
+构建失败时由 `ExitStack` 逆序关闭已创建的 MCP/Memory 资源，再关闭 `ModuleHost`，随后重新抛出原始异常。
 
 > 见 [ReAct Agent](ReAct-Agent.md) 了解 FSM 细节，[工具治理](Tool-Governance.md) 了解 7 道关卡，[MCP 集成](MCP-Integration.md) 了解外部浏览器工具接入，[应用运行时](App-Runtime.md) 了解完整组装流程。
 
@@ -148,6 +154,7 @@ agentnexus/
 | `/api/audit` | audit | 审计日志 |
 | `/api/eval` | eval_routes | RAG 评估 |
 | `/api/mcp` | mcp | MCP 工具管理 |
+| `/api/hooks` | hooks | 钩子 journal 与信任管理 |
 | `/api/version` | version | 版本信息 |
 | `/api/runtime` | runtime | 运行时状态 |
 | `/api/wiki` | wiki | 混合 Wiki + RAG 知识管理 |

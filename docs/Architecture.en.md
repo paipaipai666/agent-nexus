@@ -15,8 +15,8 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              Service Facade Layer                           │
-│  ChatService  │  SkillService  │  AppServices               │
-│  Session mgmt │  Skill routing │  Service composition       │
+│  ChatService  │  SkillService  │  Other services             │
+│  Session mgmt │  Skill routing │  Eval/config/subagents      │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
@@ -55,8 +55,10 @@ agentnexus/
 ├── cli/                      ── Typer CLI layer
 ├── agents/                   ── ReActAgent + FSM
 ├── core/                     ── Settings + LLM
+├── builtin_extensions/       ── built-in plugin discovery root (currently empty)
+├── capabilities/             ── capability runtime (tools/skills/MCP hot reload)
+├── eval/                     ── benchmark suites and eval data
 ├── evaluation/               ── 9 evaluators
-├── extensions/               ── plugin system
 ├── memory/                   ── STM/LTM/version control/compaction/reflection/offload/projection/extraction
 ├── observability/            ── Trace + Token statistics
 ├── prompts/                  ── prompt templates
@@ -76,7 +78,7 @@ The system uses `ToolProvider` protocol with 9 providers registered in order:
 
 | Provider | Tools | Description |
 | --- | --- | --- |
-| `MemoryToolProvider` | `memory_search`, `memory_save` | Long-term memory search and save |
+| `MemoryToolProvider` | `memory_search`, `memory_save`, `history_search`, `memory_project_status` | Long-term memory search/save, archived history search, project memory status |
 | `SearchToolProvider` | `grep_search`, `web_search`, `web_fetch`, `kb_search` | Search tools |
 | `FilesystemToolProvider` | `file_read`, `file_list`, `file_write` | File operations |
 | `ExecutionToolProvider` | `shell_exec` | Code execution (sandboxed) |
@@ -90,18 +92,22 @@ The system uses `ToolProvider` protocol with 9 providers registered in order:
 
 `AppRuntime.build()` assembles all components in this order:
 
-1. Load `Settings` (Pydantic lazy singleton)
-2. Create `AgentLLM` + `ToolExecutor` + `ConfirmBridge`
-3. Initialize `MCPToolManager` (if `mcp_enabled=True`)
-4. Load `ExtensionManager`
-5. `register_all_tools()` — register 9 providers + MCP
-6. Create `MemoryManager` + `ConversationVersionManager`
-7. Create `ReActAgent`
-8. `SkillRegistry.discover()` — scan skill directories
-9. Create `SkillService`
-10. Configure trace output directory
-11. Assemble `AppServices` (Chat/Config/Eval/KB/Skill)
-12. Return `AppRuntime` instance
+1. Resolve or create `ModuleHost` (six replaceable modules) and activate it for assembly
+2. Fire the `BEFORE_APP_BUILD` hook
+3. Create `AgentLLM` (when the agent module is enabled) + `ToolRegistry` + `ConfirmBridge`
+4. Initialize `MCPToolManager` (if enabled) and register it for failure cleanup
+5. Generate `session_id` and create `SessionTodoList`
+6. Create `ReActAgent` through `modules.optional("agent")`
+7. `register_all_tools()` — 9 providers + MCP + session-scoped `todo_*`
+8. Create `MemoryManager` + `ConversationVersionManager`, restoring STM when requested
+9. Create per-session agent/memory factories and install the live MCP context provider
+10. `SkillRegistry.discover()` — scan skill directories; create `SkillService`
+11. Create `CapabilityRuntime` (tools/skills/MCP hot reload)
+12. Fire the `AFTER_APP_BUILD` hook
+13. Create `ChatService`, attach the initial session, and adopt the 50 most recent sessions
+14. Return `AppRuntime`; the `ExitStack` transfers resource ownership to the caller
+
+On failure, the `ExitStack` closes created MCP/memory resources in reverse order, then `ModuleHost` closes module implementations, and the original exception is re-raised.
 
 > See [ReAct Agent](ReAct-Agent.en.md) for FSM details, [Tool Governance](Tool-Governance.en.md) for the 7 security gates, [MCP Integration](MCP-Integration.en.md) for external browser tool integration.
 
@@ -120,6 +126,7 @@ The server exposes the following REST routes (FastAPI, prefix `/api`):
 | `/api/audit` | audit | Audit logs |
 | `/api/eval` | eval_routes | RAG evaluation |
 | `/api/mcp` | mcp | MCP tool management |
+| `/api/hooks` | hooks | Hook journal and trust management |
 | `/api/version` | version | Version info |
 | `/api/runtime` | runtime | Runtime status |
 | `/api/wiki` | wiki | Hybrid Wiki + RAG knowledge management |
