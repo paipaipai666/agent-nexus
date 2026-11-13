@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -58,12 +59,25 @@ class AppRuntime:
     ) -> "AppRuntime":
         """Assemble selected modules without loading disabled implementations."""
         host = modules or ModuleHost(settings, factories=module_factories)
+        resources = ExitStack()
         try:
             with host.activate():
-                return cls._build(profile, session_id, workspace_path, restore_session, modules=host)
+                runtime = cls._build(
+                    profile, session_id, workspace_path, restore_session,
+                    modules=host, resources=resources,
+                )
         except Exception:
-            host.close()
+            try:
+                resources.close()
+            except Exception:
+                logger.exception("Failed to release resources after runtime build failure")
+            try:
+                host.close()
+            except Exception:
+                logger.exception("Failed to close module host after runtime build failure")
             raise
+        resources.pop_all()
+        return runtime
 
     @classmethod
     def _build(
@@ -74,6 +88,7 @@ class AppRuntime:
         restore_session: bool,
         *,
         modules: ModuleHost,
+        resources: ExitStack,
     ) -> "AppRuntime":
         from agentnexus.core.hooks import HookType, get_hook_manager
 
@@ -97,6 +112,9 @@ class AppRuntime:
         executor = ToolRegistry()
         subagent_confirm = ConfirmBridge()
         mcp_manager = create_mcp_manager_from_settings(settings)
+        mcp_close = getattr(mcp_manager, "close", None)
+        if callable(mcp_close):
+            resources.callback(mcp_close)
 
         prefix = profile or "runtime"
         session_id = session_id or f"{prefix}_{uuid.uuid4().hex[:12]}"
@@ -136,6 +154,9 @@ class AppRuntime:
             return MemoryManager(sid, llm=llm, workspace_path=workspace, modules=modules)
 
         memory = create_memory(session_id, workspace_path)
+        memory_close = getattr(memory, "close", None)
+        if callable(memory_close):
+            resources.callback(memory_close)
         version = ConversationVersionManager(
             session_id,
             settings.memory_db_path,
@@ -145,7 +166,20 @@ class AppRuntime:
         if restore_session and memory is not None:
             cls._restore_memory_from_version(memory, version)
 
-        mcp_ctx = mcp_manager.auto_context() if mcp_manager is not None else None
+        def current_mcp_context() -> str:
+            if mcp_manager is None:
+                return ""
+            try:
+                return mcp_manager.auto_context()
+            except Exception:
+                logger.warning("Failed to refresh MCP context", exc_info=True)
+                return ""
+
+        def apply_mcp_context(agent: Any) -> None:
+            if hasattr(agent, "set_mcp_context_provider"):
+                agent.set_mcp_context_provider(current_mcp_context)
+            elif mcp_manager is not None and hasattr(agent, "set_mcp_context"):
+                agent.set_mcp_context(current_mcp_context())
 
         def agent_factory(session_id: str | None = None):
             """Create a lightweight agent per session. Shares LLM, tools, etc."""
@@ -153,8 +187,7 @@ class AppRuntime:
                 settings=settings, llm=llm, tools=executor, session_id=session_id,
                 workspace_path=workspace_path, output=agent_output, confirm_fn=subagent_confirm,
             ))
-            if mcp_ctx is not None and hasattr(a, "set_mcp_context"):
-                a.set_mcp_context(mcp_ctx)
+            apply_mcp_context(a)
             if session_id:
                 from agentnexus.memory.todo import SessionTodoList
                 if hasattr(a, "todo_list"):
@@ -172,10 +205,7 @@ class AppRuntime:
             def factory():
                 ws = workspace_path
                 if workspace_resolver is not None:
-                    try:
-                        ws = workspace_resolver(session_id) or workspace_path
-                    except Exception:
-                        pass
+                    ws = workspace_resolver(session_id) or workspace_path
                 mm = create_memory(session_id, ws)
                 if _restore is not None and mm is not None:
                     session_version = version if session_id == version.session_id else ConversationVersionManager(
@@ -188,8 +218,7 @@ class AppRuntime:
         if build_agent is not None:
             if hasattr(build_agent, "todo_list"):
                 build_agent.todo_list = todo_list
-            if mcp_ctx is not None and hasattr(build_agent, "set_mcp_context"):
-                build_agent.set_mcp_context(mcp_ctx)
+            apply_mcp_context(build_agent)
         skill_registry = SkillRegistry.from_settings(settings, workspace_path=workspace_path)
         skill_registry.discover()
         auto_route = getattr(settings, "skill_auto_route", True)
@@ -228,11 +257,8 @@ class AppRuntime:
 
         def _resolve_session_workspace(sid: str) -> str | None:
             """Late-binding lookup of a session's workspace (chat assigned below)."""
-            try:
-                handle = chat_service._sessions.get(sid)
-                return handle.workspace if handle else None
-            except Exception:
-                return None
+            handle = chat_service._sessions.get(sid)
+            return handle.workspace if handle else None
 
         chat_service = ChatService(
             agent_factory=agent_factory,
@@ -266,9 +292,13 @@ class AppRuntime:
                         workspace=s.get("workspace_path") or None,
                     )
                     restored_count += 1
-            print(f"[SessionRestore] Restored {restored_count} sessions from DB (total {len(recent)} found, workspace={ConversationVersionManager.normalize_workspace_path(workspace_path)})")
+            logger.info(
+                "Restored %d sessions from DB (total %d found, workspace=%s)",
+                restored_count,
+                len(recent),
+                ConversationVersionManager.normalize_workspace_path(workspace_path),
+            )
         except Exception as e:
-            print(f"[SessionRestore] FAILED: {e}")
             logger.warning("Session restore from DB failed: %s", e, exc_info=True)
 
         return cls(

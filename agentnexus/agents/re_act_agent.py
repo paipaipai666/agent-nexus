@@ -103,6 +103,7 @@ class ReActAgent:
         self._compiled_session_profile: CompiledSessionProfile | None = None
         self._available_skill_context: str = ""
         self._mcp_context: str = ""
+        self._mcp_context_provider: Callable[[], str] | None = None
         self._workflow_context: str = ""
         self._context_usage: ContextUsageSnapshot | None = None
         self._context_fragments: tuple[ContextFragment, ...] = ()
@@ -201,6 +202,20 @@ class ReActAgent:
     def set_mcp_context(self, context: str) -> None:
         """Expose discovered MCP resources and prompts to the next prompt."""
         self._mcp_context = context or ""
+
+    def set_mcp_context_provider(self, provider: Callable[[], str]) -> None:
+        """Resolve MCP context at prompt-build time instead of caching a snapshot."""
+        self._mcp_context_provider = provider
+        self._mcp_context = ""
+
+    def _resolved_mcp_context(self) -> str:
+        if self._mcp_context_provider is None:
+            return self._mcp_context
+        try:
+            return self._mcp_context_provider() or ""
+        except Exception:
+            logger.warning("Failed to refresh MCP context", exc_info=True)
+            return self._mcp_context
 
     def set_workflow_context(self, context: str) -> None:
         """Expose workflow runtime context to the next prompt as a system message."""
@@ -1174,7 +1189,7 @@ class ReActAgent:
             memory_context=memory_context,
             conversation_context=merged_conversation,
             available_skill_context=self._available_skill_context,
-            mcp_context=self._mcp_context,
+            mcp_context=self._resolved_mcp_context(),
             compiled_profile=compiled,
             todo_context=todo_context,
             environment_context=build_environment_block(),
