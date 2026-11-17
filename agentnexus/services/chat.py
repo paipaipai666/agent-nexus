@@ -680,7 +680,11 @@ class ChatService:
         _bind_optional(agent, "set_plan_mode", PlanModeBinding(self._plan_mode, session_id))
         _bind_optional(agent, "set_thinking_effort", self._thinking_effort.get(session_id))
         from agentnexus.core.capabilities import detect_capabilities
+        from agentnexus.core.failure import ProviderNotConfigured
+
         llm = getattr(agent, "llm_client", None)
+        if llm is not None and not (getattr(llm, "api_key", "") and getattr(llm, "base_url", "")):
+            raise ProviderNotConfigured("尚未配置模型提供商")
         model_id = getattr(llm, "model", "") or ""
         base_url = getattr(llm, "base_url", "") or ""
         caps = detect_capabilities(model_id, base_url) if model_id else None

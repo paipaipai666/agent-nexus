@@ -158,6 +158,11 @@ def create_app(runtime: Any | None = None) -> FastAPI:
     app.include_router(wiki_router, prefix="/api/wiki")
     app.include_router(hooks_router, prefix="/api/hooks")
 
+    @app.get("/alive")
+    def alive():
+        """Liveness only: the process answers even when readiness checks fail."""
+        return {"status": "alive"}
+
     @app.get("/health")
     def health():
         try:
@@ -167,7 +172,11 @@ def create_app(runtime: Any | None = None) -> FastAPI:
             status_code = 200 if result["status"] == "ok" else 503
             from fastapi.responses import JSONResponse
             return JSONResponse(content=result, status_code=status_code)
-        except Exception:
-            return {"status": "ok"}
+        except Exception as exc:
+            from fastapi.responses import JSONResponse
+            return JSONResponse(
+                content={"status": "degraded", "checks": {"runtime": {"status": "error", "detail": str(exc)}}},
+                status_code=503,
+            )
 
     return app

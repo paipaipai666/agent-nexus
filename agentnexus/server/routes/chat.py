@@ -10,9 +10,10 @@ import time
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
+from agentnexus.core.failure import ProviderNotConfigured, failure_advice
 from agentnexus.core.modules import ModuleUnavailable
 from agentnexus.server.deps import get_runtime
 from agentnexus.server.error_handlers import APIError
@@ -211,6 +212,12 @@ def send_message(req: SendMessageRequest, runtime=Depends(get_runtime)):
             "answer": snapshot.answer if snapshot else "",
             "status": snapshot.status if snapshot else "unknown",
         }
+    except ProviderNotConfigured as e:
+        advice = failure_advice(e)
+        raise HTTPException(
+            status_code=409,
+            detail={"code": advice.code, "message": advice.message, "action": advice.action},
+        )
     except KeyError as e:
         raise APIError(404, "not_found", str(e))
     except ModuleUnavailable:
@@ -775,6 +782,17 @@ async def ws_agent(ws: WebSocket, session_id: str, resumeFrom: int | None = None
                             asyncio.run_coroutine_threadsafe(
                                 ws.send_json({"type": "submission_rejected", "client_message_id": client_message_id,
                                               "code": "module_unavailable", "message": str(exc)}),
+                                main_loop,
+                            ).result(timeout=2)
+                        except Exception:
+                            pass
+                    except ProviderNotConfigured as exc:
+                        advice = failure_advice(exc)
+                        try:
+                            asyncio.run_coroutine_threadsafe(
+                                ws.send_json({"type": "submission_rejected", "client_message_id": client_message_id,
+                                              "code": advice.code, "message": advice.message,
+                                              "action": advice.action}),
                                 main_loop,
                             ).result(timeout=2)
                         except Exception:

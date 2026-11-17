@@ -4,6 +4,15 @@ import re
 from dataclasses import dataclass
 
 
+class ProviderNotConfigured(RuntimeError):
+    """Raised when a user-requested turn has no usable model provider.
+
+    A configuration gap is not a provider outage: retrying the same message
+    cannot help until a provider and key exist, so the turn is refused before
+    it starts instead of failing mid-run with an empty answer.
+    """
+
+
 @dataclass(frozen=True)
 class FailureAdvice:
     code: str
@@ -15,6 +24,8 @@ def failure_advice(error: Exception | str) -> FailureAdvice:
     """Classify known boundary failures without retrying task side effects."""
     text = str(error).lower()
     status = getattr(error, "status_code", None)
+    if isinstance(error, ProviderNotConfigured):
+        return FailureAdvice("provider_not_configured", "尚未配置模型提供商", "打开设置添加提供商与密钥，然后重新发送这条消息。")
     if status in (401, 403) or re.search(r"\b(401|403)\b|invalid api key|unauthorized|authentication", text):
         return FailureAdvice("provider_auth", "模型提供商拒绝了访问凭据", "打开提供商设置检查密钥与权限，再核对已执行步骤。")
     if status == 429 or re.search(r"\b429\b|rate.?limit|quota|配额|限流", text):
