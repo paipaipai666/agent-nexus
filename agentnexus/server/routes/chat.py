@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from agentnexus.core.failure import ProviderNotConfigured, failure_advice
@@ -214,10 +214,7 @@ def send_message(req: SendMessageRequest, runtime=Depends(get_runtime)):
         }
     except ProviderNotConfigured as e:
         advice = failure_advice(e)
-        raise HTTPException(
-            status_code=409,
-            detail={"code": advice.code, "message": advice.message, "action": advice.action},
-        )
+        raise APIError(409, advice.code, f"{advice.message}。{advice.action}") from e
     except KeyError as e:
         raise APIError(404, "not_found", str(e))
     except ModuleUnavailable:

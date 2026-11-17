@@ -37,7 +37,10 @@ class TestChatRequiresProviderHttp:
     def test_post_chat_reports_a_conflict_with_advice(self, client):
         response = client.post("/api/chat", json={"session_id": "s1", "content": "hello"})
         assert response.status_code == 409
-        detail = response.json()["detail"]
-        assert detail["code"] == "provider_not_configured"
-        assert detail["message"] == "尚未配置模型提供商"
-        assert detail["action"] == "打开设置添加提供商与密钥，然后重新发送这条消息。"
+        error = response.json()["error"]
+        assert error["code"] == "provider_not_configured"
+        assert error["message"] == "尚未配置模型提供商。打开设置添加提供商与密钥，然后重新发送这条消息。"
+
+    def test_conflict_uses_the_same_envelope_as_other_api_errors(self, client):
+        error = client.post("/api/chat", json={"session_id": "s1", "content": "hello"}).json()["error"]
+        assert set(error) == {"code", "message"}
