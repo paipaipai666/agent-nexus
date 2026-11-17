@@ -182,6 +182,75 @@ jobs:
           else
             ./dist/agentnexus-linux-x64/agentnexus version
           fi
+      - name: Liveness and readiness probes stay decoupled
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=18799
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            BIN=./dist/agentnexus-macos-x64/agentnexus
+          else
+            BIN=./dist/agentnexus-linux-x64/agentnexus
+          fi
+          export AGENTNEXUS_HOME="$(mktemp -d)"
+          "$BIN" serve --port "$PORT" --no-auth >server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          if ! python - "$PORT" <<'PY'
+          import json
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+
+          port = sys.argv[1]
+          base = f"http://127.0.0.1:{port}"
+
+
+          def probe(path):
+              try:
+                  with urllib.request.urlopen(f"{base}{path}", timeout=2) as response:
+                      return response.status, response.read()
+              except urllib.error.HTTPError as error:
+                  return error.code, error.read()
+              except Exception:
+                  return None, b""
+
+
+          deadline = time.time() + 120
+          alive = None
+          while time.time() < deadline:
+              alive = probe("/alive")
+              if alive[0] is not None:
+                  break
+              time.sleep(0.5)
+
+          if alive[0] != 200:
+              print(f"liveness probe failed: GET /alive returned {alive[0]} (expected 200)")
+              sys.exit(1)
+
+          health_code, health_body = probe("/health")
+          if health_code != 503:
+              print(f"readiness probe failed: GET /health returned {health_code} without a provider (expected 503): {health_body[:200]!r}")
+              sys.exit(1)
+
+          try:
+              health_status = json.loads(health_body)["status"]
+          except Exception:
+              health_status = None
+          if health_status != "degraded":
+              print(f"readiness probe failed: GET /health status {health_status!r} without a provider (expected 'degraded'): {health_body[:200]!r}")
+              sys.exit(1)
+
+          print(f"probes agree: /alive 200, /health 503 degraded on port {port}")
+          PY
+          then
+            echo "::error::probe smoke test failed"
+            tail -n 40 server.log || true
+            exit 1
+          fi
 
   release:
     needs: [build-backend, build-desktop, smoke-test]
