@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "openai>=1.50,<3",
-    "tiktoken>=0.7",
+    "tiktoken==0.14.0",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2",
     "pyyaml>=6",
