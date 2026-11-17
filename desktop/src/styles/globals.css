@@ -1,13 +1,4 @@
-@font-face {
-  font-family: 'Inter';
-  font-display: swap;
-  src: local('Inter');
-}
-@font-face {
-  font-family: 'Geist Mono';
-  font-display: swap;
-  src: local('Geist Mono');
-}
+@import './fonts.css';
 
 @tailwind base;
 @tailwind components;
