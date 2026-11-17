@@ -1,6 +1,11 @@
 export type BackendStatus = 'offline' | 'degraded' | 'ready'
 
-async function fetchStatus(url: string): Promise<{ ok: boolean; body: unknown } | null> {
+interface ProbeResult {
+  ok: boolean
+  body: unknown
+}
+
+async function fetchStatus(url: string): Promise<ProbeResult | null> {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(2000) })
     const body: unknown = await response.json().catch(() => null)
@@ -16,12 +21,16 @@ function readStatus(body: unknown): string {
   return typeof status === 'string' ? status : ''
 }
 
+function fromHealth(health: ProbeResult | null): BackendStatus | null {
+  const status = readStatus(health?.body)
+  if (status === 'ok') return 'ready'
+  if (status === 'degraded') return 'degraded'
+  return null
+}
+
 export async function probeBackend(port: number): Promise<BackendStatus> {
-  const alive = await fetchStatus(`http://127.0.0.1:${port}/alive`)
-  if (!alive || !alive.ok) return 'offline'
-  const health = await fetchStatus(`http://127.0.0.1:${port}/health`)
-  if (!health) return 'offline'
-  const status = readStatus(health.body)
-  if (!status) return 'degraded'
-  return status === 'ok' ? 'ready' : 'degraded'
+  const base = `http://127.0.0.1:${port}`
+  const [alive, health] = await Promise.all([fetchStatus(`${base}/alive`), fetchStatus(`${base}/health`)])
+  if (alive?.ok) return fromHealth(health) ?? 'degraded'
+  return fromHealth(health) ?? 'offline'
 }

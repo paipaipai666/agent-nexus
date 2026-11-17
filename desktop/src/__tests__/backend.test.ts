@@ -3,6 +3,7 @@ import { probeBackend } from '../services/backend'
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const missing = () => json(404, { detail: 'Not Found' })
 
 function stubFetch(alive: () => Response | Promise<Response>, health?: () => Response | Promise<Response>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -41,14 +42,33 @@ describe('probeBackend', () => {
     expect(await probeBackend(18765)).toBe('degraded')
   })
 
-  it('reports offline when liveness fails and never reads health', async () => {
-    const fetchMock = stubFetch(() => json(503, { detail: 'unavailable' }), () => ok({ status: 'ok' }))
+  it('reports degraded when liveness answers but readiness times out', async () => {
+    stubFetch(() => ok({ status: 'alive' }), () => { throw new DOMException('timeout', 'TimeoutError') })
+    expect(await probeBackend(18765)).toBe('degraded')
+  })
+
+  it('reports ready for a backend that predates the liveness route', async () => {
+    stubFetch(missing, () => ok({ status: 'ok', checks: {} }))
+    expect(await probeBackend(18765)).toBe('ready')
+  })
+
+  it('reports degraded for a backend that predates the liveness route and is unhealthy', async () => {
+    stubFetch(missing, () => json(503, { status: 'degraded', checks: { llm: { status: 'degraded' } } }))
+    expect(await probeBackend(18765)).toBe('degraded')
+  })
+
+  it('reports offline when the port serves something that is not AgentNexus', async () => {
+    stubFetch(missing, missing)
     expect(await probeBackend(18765)).toBe('offline')
-    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('reports offline when liveness answers without a 200', async () => {
+    stubFetch(() => json(503, { detail: 'unavailable' }), () => ok({ status: 'starting' }))
+    expect(await probeBackend(18765)).toBe('offline')
   })
 
   it('reports offline when the backend cannot be reached', async () => {
-    stubFetch(() => { throw new TypeError('fetch failed') })
+    stubFetch(() => { throw new TypeError('fetch failed') }, () => { throw new TypeError('fetch failed') })
     expect(await probeBackend(18765)).toBe('offline')
   })
 })
