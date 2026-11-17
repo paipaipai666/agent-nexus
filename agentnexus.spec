@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
 import os
+import subprocess
 import sys
 
 from PyInstaller.utils.hooks import collect_submodules, copy_metadata
@@ -25,6 +26,13 @@ datas = collect_data_globs(
     ('agentnexus/builtin_extensions/*/plugin.yaml', 'agentnexus/builtin_extensions'),
     ('agentnexus/builtin_extensions/*/workflow.yaml', 'agentnexus/builtin_extensions'),
 ) + copy_metadata('agentnexus')
+
+tiktoken_cache = project_root / 'build' / 'tiktoken_cache'
+subprocess.run(
+    [sys.executable, str(project_root / 'scripts' / 'prepare_tiktoken_cache.py'), '--dest', str(tiktoken_cache)],
+    check=True,
+)
+datas.extend((str(path), 'tiktoken_cache') for path in sorted(tiktoken_cache.glob('*')) if path.is_file())
 
 
 a = Analysis(
@@ -100,6 +108,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
+    module_collection_mode={'tiktoken_ext': 'py'},
     excludes=['onnxruntime'],
     noarchive=False,
     optimize=0,
