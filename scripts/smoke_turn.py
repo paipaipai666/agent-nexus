@@ -29,6 +29,8 @@ def _call(base: str, path: str, payload: dict | None = None, timeout: float = 10
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
+    except Exception:
+        return None, b""
 
 
 def wait_for_liveness(base: str, deadline: float) -> None:
