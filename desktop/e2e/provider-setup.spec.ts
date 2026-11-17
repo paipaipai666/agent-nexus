@@ -1,7 +1,7 @@
-import { test, expect, mockApi, mockDegradedHealth, installMockWebSocket } from './fixtures'
+import { test, expect, mockApi, mockDegradedHealth, installMockWebSocket, stubExternalFonts } from './fixtures'
 
 test('未配置提供商时仍进入主界面，并从提示打开提供商设置', async ({ page }) => {
-  test.slow()
+  await stubExternalFonts(page)
   installMockWebSocket(page)
   await mockApi(page)
   await mockDegradedHealth(page)
@@ -15,6 +15,7 @@ test('未配置提供商时仍进入主界面，并从提示打开提供商设�
 })
 
 test('提供商配置正常时不显示设置卡片', async ({ page }) => {
+  await stubExternalFonts(page)
   installMockWebSocket(page)
   await mockApi(page)
   await page.goto('/')

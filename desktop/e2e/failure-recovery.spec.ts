@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { test, expect, type Page } from '@playwright/test'
-import { installMockWebSocket } from './fixtures'
+import { test, expect, type Page, type Route } from '@playwright/test'
+import { installMockWebSocket, stubExternalFonts } from './fixtures'
 
 const sessionId = 'recovery-browser'
 const outcome = {
@@ -10,6 +10,7 @@ const outcome = {
 }
 
 async function start(page: Page) {
+  await stubExternalFonts(page)
   installMockWebSocket(page)
   await page.route(url => url.hostname === '127.0.0.1' && url.port === '18765', async route => {
     const path = new URL(route.request().url()).pathname
@@ -151,7 +152,11 @@ test('后端运行中断开后恢复连接，当前草稿仍在', async ({ page 
   await start(page)
   await page.getByRole('textbox', { name: '消息输入' }).fill('不要丢失这份草稿')
   let online = false
-  await page.route('**/health', route => route.fulfill({ status: online ? 200 : 503, json: {} }))
+  const probe = (route: Route) => online
+    ? route.fulfill({ status: 200, json: route.request().url().endsWith('/alive') ? { status: 'alive' } : { status: 'ok' } })
+    : route.abort('connectionrefused')
+  await page.route('**/health', probe)
+  await page.route('**/alive', probe)
   await page.clock.fastForward(6000)
   await expect(page.getByText(/当前页面和草稿已保留/)).toBeVisible()
   online = true
