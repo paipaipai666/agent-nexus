@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
-import { installMockWebSocket } from './fixtures'
+import { installMockWebSocket, stubExternalFonts } from './fixtures'
 
 async function start(page: Page) {
   installMockWebSocket(page)
+  await stubExternalFonts(page)
   await page.addInitScript(() => {
     localStorage.setItem('agentnexus.projects', JSON.stringify({ projects: ['C:/project'], selected: 'C:/project' }))
   })

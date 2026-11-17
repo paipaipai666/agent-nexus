@@ -11,6 +11,15 @@ function backendContains(path: string) {
   return (url: string | URL) => isBackend(url) && (typeof url === 'string' ? url : url.href).includes(path)
 }
 
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com']
+
+export async function stubExternalFonts(page: Page) {
+  await page.route(
+    (url) => FONT_HOSTS.includes(url.hostname),
+    (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' })
+  )
+}
+
 export interface RecentSession {
   session_id: string
   created_at: string
@@ -202,6 +211,7 @@ type AgentNexusFixtures = {
 
 export const test = base.extend<AgentNexusFixtures>({
   mocks: async ({ page }, use) => {
+    await stubExternalFonts(page)
     const ws = installMockWebSocket(page)
     const api = await mockApi(page)
     const errors: string[] = []
@@ -209,7 +219,7 @@ export const test = base.extend<AgentNexusFixtures>({
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text())
     })
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/')
     try {
       await page.waitForSelector('textarea', { timeout: 15_000 })
     } catch (err) {
