@@ -89,6 +89,18 @@ def get_default_llm() -> "AgentLLM":
     return _default_llm
 
 
+def provider_configured(client: object) -> bool:
+    """Whether a client can reach a model provider.
+
+    Only the client itself knows: :class:`AgentLLM` answers from its key and
+    base URL, while a test double or an alternative backend has no such
+    requirement and is trusted to run. Callers use this before starting a turn
+    whose failure would otherwise be indistinguishable from an empty answer.
+    """
+    check = getattr(client, "is_configured", None)
+    return bool(check()) if callable(check) else True
+
+
 class AgentLLM:
     def __init__(
         self,
@@ -113,6 +125,16 @@ class AgentLLM:
         self._discovery: CapabilityDiscovery | None = None
         self._session_tracker: SessionCapabilityTracker | None = None
         self._default_cancel_checker: Callable[[], bool] | None = None
+
+    def is_configured(self) -> bool:
+        """Whether this client has a provider to talk to.
+
+        ``think`` returns an empty string when either half is missing, which the
+        UI cannot tell apart from a model that answered nothing. Callers that
+        must not start a turn need this predicate instead of guessing from
+        ``think``.
+        """
+        return bool(self.api_key) and bool(self.base_url)
 
     def set_cancel_checker(self, checker: Callable[[], bool] | None) -> None:
         """Install a callback for this thread's runs.
@@ -301,7 +323,7 @@ class AgentLLM:
               effort: str | None = None) -> str:
         from agentnexus.core.hooks import HookType, fire_hook
 
-        if not self.api_key or not self.base_url:
+        if not self.is_configured():
             return ""
 
         self.last_tool_calls = []
