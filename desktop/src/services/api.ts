@@ -189,13 +189,14 @@ function errorAdvice(status: number): string {
   return '请检查后端连接并查询任务状态，再决定是否重试。'
 }
 
-async function fetchJson<T>(url: string, options: RequestInit, timeoutMs: number): Promise<T> {
+async function fetchJson<T>(url: string, options: RequestInit & { allowStatuses?: number[] }, timeoutMs: number): Promise<T> {
+  const { allowStatuses, ...init } = options
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
-    const res = await fetch(url, { ...options, signal })
-    if (!res.ok) {
+    const signal = init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal
+    const res = await fetch(url, { ...init, signal })
+    if (!res.ok && !allowStatuses?.includes(res.status)) {
       const payload: unknown = await res.json().catch(() => null)
       const error = isObject(payload) && isObject(payload.error) ? payload.error : null
       const message = isObject(payload) && typeof payload.detail === 'string' ? payload.detail : typeof error?.message === 'string' ? error.message : `请求失败（HTTP ${res.status}）`
@@ -209,17 +210,17 @@ async function fetchJson<T>(url: string, options: RequestInit, timeoutMs: number
   } catch (error) {
     if (error instanceof ApiError) throw error
     if (controller.signal.aborted) throw new ApiError('请求超时，执行状态尚未确认。请查询任务状态后再决定是否重试。', 0, 'request_timeout')
-    if (options.signal?.aborted) throw new ApiError('请求已取消，请查询任务状态。', 0, 'request_cancelled')
+    if (init.signal?.aborted) throw new ApiError('请求已取消，请查询任务状态。', 0, 'request_cancelled')
     throw new ApiError('无法连接后端，请恢复连接并查询任务状态。', 0, 'connection_error')
   } finally { clearTimeout(timer) }
 }
 
-async function request<T>(path: string, options: RequestInit & { query?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
-  const { query, headers: optsHeaders, timeoutMs = 15000, ...rest } = options
+async function request<T>(path: string, options: RequestInit & { query?: Record<string, string>; timeoutMs?: number; allowStatuses?: number[] } = {}): Promise<T> {
+  const { query, headers: optsHeaders, timeoutMs = 15000, allowStatuses, ...rest } = options
   const headers = new Headers(optsHeaders)
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
-  return fetchJson<T>(`${BASE_URL}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()) }, timeoutMs)
+  return fetchJson<T>(`${BASE_URL}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()), allowStatuses }, timeoutMs)
 }
 
 async function uploadRequest<T>(path: string, file: File, query?: Record<string, string>): Promise<T> {
@@ -477,7 +478,7 @@ export const api = {
       checks: Record<string, { status: string; detail?: string; model?: string; free_gb?: number; total_gb?: number; used_pct?: number }>
       uptime_seconds: number
       timestamp: number
-    }>('/health'),
+    }>('/health', { allowStatuses: [503] }),
 
   getAlerts: (days = 7, severity?: string) =>
     request<{

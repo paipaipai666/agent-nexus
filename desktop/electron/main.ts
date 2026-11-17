@@ -10,7 +10,7 @@ let mainWindow: BrowserWindow | null = null
 let backendProcess: ChildProcess | null = null
 let backendReady = false
 let backendError: string | null = null
-const backendRecovery = new BackendRecovery({ healthy: checkHealth, stop: stopBackend, start: startBackend })
+const backendRecovery = new BackendRecovery({ healthy: checkLiveness, stop: stopBackend, start: startBackend })
 
 function withResolvers<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   const ctor = Promise as unknown as {
@@ -27,7 +27,7 @@ function withResolvers<T>(): { promise: Promise<T>; resolve: (value: T) => void 
 }
 
 const BACKEND_PORT = 18765
-const HEALTH_URL = `http://127.0.0.1:${BACKEND_PORT}/health`
+const ALIVE_URL = `http://127.0.0.1:${BACKEND_PORT}/alive`
 const HEALTH_CHECK_INTERVAL_MS = 500
 const HEALTH_CHECK_TIMEOUT_MS = 120_000
 
@@ -90,9 +90,9 @@ function getBackendBinaryPath(): string {
   return path.join(resourcePath, 'backend', `agentnexus${ext}`)
 }
 
-function checkHealth(): Promise<boolean> {
+function checkLiveness(): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(HEALTH_URL, (res) => {
+    const req = http.get(ALIVE_URL, (res) => {
       res.resume()
       resolve(res.statusCode === 200)
     })
@@ -108,7 +108,7 @@ async function waitForBackend(alive: () => boolean): Promise<boolean> {
   const deadline = Date.now() + HEALTH_CHECK_TIMEOUT_MS
   while (Date.now() < deadline) {
     if (!alive()) return false
-    if (await checkHealth()) return true
+    if (await checkLiveness()) return true
     await new Promise((r) => setTimeout(r, HEALTH_CHECK_INTERVAL_MS))
   }
   return false
@@ -346,7 +346,7 @@ ipcMain.on('window-maximize', () => {
 ipcMain.on('window-close', () => mainWindow?.close())
 
 ipcMain.handle('get-backend-status', async () => {
-  backendReady = await checkHealth()
+  backendReady = await checkLiveness()
   return { ready: backendReady, port: BACKEND_PORT, error: backendError }
 })
 ipcMain.handle('restart-backend', async () => {

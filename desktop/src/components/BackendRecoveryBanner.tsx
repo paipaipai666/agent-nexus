@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { checkBackendHealth } from '../services/backend'
+import { probeBackend } from '../services/backend'
 import BackendRecoveryControls from './BackendRecoveryControls'
 
 export default function BackendRecoveryBanner() {
@@ -13,7 +13,7 @@ export default function BackendRecoveryBanner() {
     const check = async () => {
       if (pending) return
       pending = true
-      const ready = await checkBackendHealth(port)
+      const ready = (await probeBackend(port)) !== 'offline'
       pending = false
       if (!cancelled) setError(ready ? null : '后端连接已断开。当前页面和草稿已保留，请恢复连接后核对任务状态。')
     }

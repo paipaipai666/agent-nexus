@@ -31,7 +31,8 @@ describe('Backend waiting screen', () => {
     expect(screen.getByRole('img', { name: 'AgentNexus logo' })).toHaveAttribute('src', '/agentnexus-mark.png')
     expect(screen.getByRole('heading', { name: 'AgentNexus' })).toBeInTheDocument()
     await waitFor(() => expect(onReady).toHaveBeenCalledOnce())
-    expect(fetchHealth.mock.calls[0]?.[0]).toBe('http://127.0.0.1:19191/health')
+    expect(fetchHealth.mock.calls[0]?.[0]).toBe('http://127.0.0.1:19191/alive')
+    expect(fetchHealth.mock.calls[1]?.[0]).toBe('http://127.0.0.1:19191/health')
   })
 
   it('ignores a health response received after the screen is closed', async () => {

@@ -12,6 +12,10 @@ function backendContains(path: string) {
 }
 
 export async function mockApi(page: Page) {
+  await page.route(backendContains('/alive'), (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"alive"}' })
+  )
+
   await page.route(backendContains('/health'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
   )
@@ -97,6 +101,16 @@ export async function mockApi(page: Page) {
       recentSessions = sessions
     },
   }
+}
+
+export async function mockDegradedHealth(page: Page) {
+  await page.route(backendContains('/health'), (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'degraded', checks: { llm: { status: 'degraded', detail: 'API key not configured' } } }),
+    })
+  )
 }
 
 export function installMockWebSocket(page: Page) {

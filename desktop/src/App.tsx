@@ -5,6 +5,7 @@ import ThemeProvider from './components/theme/ThemeProvider'
 import SessionProvider from './components/session/SessionProvider'
 
 import LoadingScreen from './components/LoadingScreen'
+import type { BackendStatus } from './services/backend'
 import ChatPage from './pages/ChatPage'
 import KnowledgePage from './pages/KnowledgePage'
 import SkillsPage from './pages/SkillsPage'
@@ -26,7 +27,7 @@ const DEFAULT_BACKEND_PORT = 18765
 const Router = window.electronAPI ? HashRouter : BrowserRouter
 
 export default function App() {
-  const [backendReady, setBackendReady] = useState(false)
+  const [backendStatus, setBackendStatus] = useState<BackendStatus | null>(null)
   const [backendPort, setBackendPort] = useState(DEFAULT_BACKEND_PORT)
 
   useEffect(() => {
@@ -35,11 +36,11 @@ export default function App() {
     })
   }, [])
 
-  const handleReady = useCallback(() => {
-    setBackendReady(true)
+  const handleReady = useCallback((status: BackendStatus) => {
+    setBackendStatus(status)
   }, [])
 
-  if (!backendReady) {
+  if (backendStatus === null) {
     return (
       <ThemeProvider>
         <LoadingScreen onReady={handleReady} backendPort={backendPort} />

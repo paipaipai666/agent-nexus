@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { checkBackendHealth } from '../services/backend'
+import { probeBackend, type BackendStatus } from '../services/backend'
 import BackendRecoveryControls from './BackendRecoveryControls'
 
 const HEALTH_CHECK_INTERVAL_MS = 1000
 const MAX_RETRIES = 30
 
 interface LoadingScreenProps {
-  onReady: () => void
+  onReady: (status: BackendStatus) => void
   backendPort?: number
 }
 
@@ -19,10 +19,10 @@ export default function LoadingScreen({ onReady, backendPort = 18765 }: LoadingS
 
     const poll = async () => {
       if (cancelled) return
-      const healthy = await checkBackendHealth(backendPort)
+      const status = await probeBackend(backendPort)
       if (cancelled) return
-      if (healthy) {
-        onReady()
+      if (status !== 'offline') {
+        onReady(status)
       } else {
         setRetries((prev) => {
           const next = prev + 1
@@ -61,7 +61,7 @@ export default function LoadingScreen({ onReady, backendPort = 18765 }: LoadingS
         </>
       )}
       {error && (
-        <div className="space-y-3 text-center"><p className="startup-error" role="alert">{error}</p><BackendRecoveryControls port={backendPort} onRecovered={onReady} /></div>
+        <div className="space-y-3 text-center"><p className="startup-error" role="alert">{error}</p><BackendRecoveryControls port={backendPort} onRecovered={() => onReady('ready')} /></div>
       )}
       {window.electronAPI && (
         <button className="startup-close" type="button" aria-label="Close AgentNexus" onClick={() => window.electronAPI?.close()}>

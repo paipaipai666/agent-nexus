@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkBackendHealth } from '../services/backend'
+import { probeBackend } from '../services/backend'
 
 export default function BackendRecoveryControls({ port, onRecovered }: { port: number; onRecovered: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -13,7 +13,7 @@ export default function BackendRecoveryControls({ port, onRecovered }: { port: n
     setNotice(null)
     try {
       const status = restart ? await window.electronAPI?.restartBackend?.() : null
-      const ready = status?.ready ?? await checkBackendHealth(port)
+      const ready = status?.ready ?? ((await probeBackend(port)) !== 'offline')
       if (operation !== generation.current) return
       if (ready) onRecovered()
       else setNotice(status?.error || '仍无法连接后端，请检查诊断信息后重试。')
