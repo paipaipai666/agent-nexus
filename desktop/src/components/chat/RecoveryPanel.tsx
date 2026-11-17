@@ -13,6 +13,7 @@ export default function RecoveryPanel() {
   const navigate = useNavigate()
   const [copyNotice, setCopyNotice] = useState<string | null>(null)
   const needsRecovery = recovery && (recovery.status !== 'finished' || !recovery.persisted)
+  const refusedBeforeStart = pendingSubmission?.phase === 'rejected' && pendingSubmission.code === 'provider_not_configured'
   if (!pendingSubmission && !needsRecovery && !recoveryNotice) return null
 
   const copy = async (text: string) => {
@@ -38,12 +39,12 @@ export default function RecoveryPanel() {
 
   return <div className="space-y-2 rounded-lg p-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--fg-secondary)' }}>
     {pendingSubmission && <>
-      <p role="status">{pendingSubmission.phase === 'waiting_connection' ? '正在等待连接…' : pendingSubmission.phase === 'waiting_ack' ? '正在等待发送回执…' : pendingSubmission.message}</p>
+      {!refusedBeforeStart && <p role="status">{pendingSubmission.phase === 'waiting_connection' ? '正在等待连接…' : pendingSubmission.phase === 'waiting_ack' ? '正在等待发送回执…' : pendingSubmission.message}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className="btn-ghost" onClick={refreshRecovery}>查询发送状态</button>
+        {!refusedBeforeStart && <button className="btn-ghost" onClick={refreshRecovery}>查询发送状态</button>}
         {(pendingSubmission.phase === 'unknown' || pendingSubmission.phase === 'rejected') && <button className="btn-ghost" onClick={retrySubmission}>重试原提交</button>}
         <button className="btn-ghost" onClick={() => void copy([pendingSubmission.text, ...pendingSubmission.attachments.map(file => file.path)].join('\n'))}>复制原请求</button>
-        <button className="btn-ghost" disabled={stopState === 'requesting'} onClick={cancelRun}>取消待确认请求</button>
+        {!refusedBeforeStart && <button className="btn-ghost" disabled={stopState === 'requesting'} onClick={cancelRun}>取消待确认请求</button>}
       </div>
       <details><summary>查看待确认的原请求</summary><pre className="whitespace-pre-wrap break-words mt-2 max-h-40 overflow-auto">{pendingSubmission.text}</pre>
         {pendingSubmission.attachments.map(file => <p key={file.path}>{file.name} · {file.path}</p>)}</details>
