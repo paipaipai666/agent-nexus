@@ -21,6 +21,7 @@ import ToolGroup from '../components/chat/ToolGroup'
 import MessageBubble from '../components/chat/MessageBubble'
 import HudAction from '../components/chat/HudAction'
 import RecoveryPanel from '../components/chat/RecoveryPanel'
+import ProviderSetupCard from '../components/setup/ProviderSetupCard'
 
 const PLAN_REVIEW_MARKER = '[PLAN_REVIEW]'
 
@@ -250,6 +251,21 @@ export default function ChatPage() {
     sendMessage, cancelRun, confirmToolCall, queueMessage, animatedIds, incrementMsgCounter, resetForSessionSwitch, getLiveDisplayMessages,
   } = useSession()
   const runtimeStatus = sessionId ? sessionRuntimeStatus : defaultRuntimeStatus
+  const [llmReady, setLlmReady] = useState<boolean | null>(null)
+  const refreshProviderHealth = useCallback(async () => {
+    try {
+      const health = await api.getHealth()
+      const checks = (health as { checks?: Record<string, { status?: string }> }).checks
+      const status = checks?.llm?.status
+      setLlmReady(typeof status === 'string' ? status === 'ok' : null)
+    } catch {
+      setLlmReady(null)
+    }
+  }, [])
+  useEffect(() => { void refreshProviderHealth() }, [refreshProviderHealth, location.pathname])
+  useEffect(() => {
+    if (pendingSubmission?.phase === 'rejected') void refreshProviderHealth()
+  }, [pendingSubmission, refreshProviderHealth])
 
   const scrollRafRef = useRef<number>(0)
   const lastEscapeAtRef = useRef<number>(0)
@@ -748,6 +764,8 @@ export default function ChatPage() {
     return c.cmd.startsWith(q) || c.desc.toLowerCase().includes(q)
   })
 
+  const providerMissing = llmReady === false || (pendingSubmission?.phase === 'rejected' && pendingSubmission.code === 'provider_not_configured')
+
   return (
     <div className="flex-1 flex overflow-hidden relative" style={{ background: 'var(--surface-0)' }}>
       {}
@@ -891,6 +909,7 @@ export default function ChatPage() {
       {}
       <div className="px-6 pb-6 relative">
         <div className="max-w-[720px] mx-auto mb-2 space-y-2">
+          {providerMissing && <ProviderSetupCard onOpenSettings={() => navigate('/settings')} />}
           <RecoveryPanel />
           {restoreState.kind === 'loading' && <p role="status">正在恢复会话…</p>}
           {restoreState.kind === 'failed' && <div role="alert" className="space-y-2 text-sm">

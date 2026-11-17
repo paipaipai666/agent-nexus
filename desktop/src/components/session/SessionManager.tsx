@@ -554,9 +554,18 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       wsPool.on(sid, 'connection_error', data => updateSession(sid, prev => ({ ...prev, connectionState: 'disconnected', recoveryNotice: data.message }))),
       wsPool.on(sid, 'submission_rejected', data => {
         const pending = pendingSubmissions.current.get(sid)
-        if (!pending || (data.client_message_id && pending.id !== data.client_message_id)) return
+        const message = typeof data.message === 'string' && data.message ? data.message : '提交未被接收，原文和附件已保留'
+        const code = typeof data.code === 'string' ? data.code : ''
+        if (!pending || (data.client_message_id && pending.id !== data.client_message_id)) {
+          updateSession(sid, prev => ({
+            ...prev,
+            messages: [...prev.messages, { id: `e-${getSessionCounter(sid)}`, role: 'system' as const, content: message, timestamp: new Date() }],
+            unreadCount: sid !== activeSessionIdRef.current ? prev.unreadCount + 1 : prev.unreadCount,
+          }))
+          return
+        }
         clearSubmissionTimer(sid)
-        setPending(sid, { ...pending, phase: 'rejected', message: data.message || '提交未被接收，原文和附件已保留' })
+        setPending(sid, { ...pending, phase: 'rejected', message, ...(code ? { code } : {}) })
       }),
       wsPool.on(sid, 'message_ack', data => {
         const pending = pendingSubmissions.current.get(sid)

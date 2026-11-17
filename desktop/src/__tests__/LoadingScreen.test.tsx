@@ -35,6 +35,18 @@ describe('Backend waiting screen', () => {
     expect(fetchHealth.mock.calls[1]?.[0]).toBe('http://127.0.0.1:19191/health')
   })
 
+  it('enters the app when health is degraded instead of waiting for a provider', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/alive')) return new Response(JSON.stringify({ status: 'alive' }), { status: 200 })
+      return new Response(JSON.stringify({ status: 'degraded', checks: { llm: { status: 'degraded' } } }), { status: 503 })
+    }))
+    const onReady = vi.fn()
+    render(<LoadingScreen onReady={onReady} backendPort={19191} />)
+
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith('degraded'))
+  })
+
   it('ignores a health response received after the screen is closed', async () => {
     let reply: (response: Response) => void = () => {}
     const response = new Promise<Response>(resolve => { reply = resolve })

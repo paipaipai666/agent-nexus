@@ -6,7 +6,7 @@ export type PendingSubmission = {
   text: string
   attachments: AttachmentRef[]
   delivery: 'unsent' | 'sent'
-} & ({ phase: 'waiting_connection' } | { phase: 'waiting_ack' } | { phase: 'unknown'; message: string } | { phase: 'rejected'; message: string })
+} & ({ phase: 'waiting_connection' } | { phase: 'waiting_ack' } | { phase: 'unknown'; message: string } | { phase: 'rejected'; message: string; code?: string })
 
 export interface RunRecovery {
   run_id: string

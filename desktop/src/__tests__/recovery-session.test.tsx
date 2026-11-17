@@ -105,6 +105,28 @@ it('keeps approval visible until its matching acknowledgement and exposes expiry
   expect(latest.getSessionState('pending-session')?.confirmRequest?.status).toBe('timed-out')
 })
 
+it('keeps the original prompt when the provider is not configured', async () => {
+  render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  await act(async () => { Socket.instances[0].open(); screen.getByText('send').click() })
+  await act(async () => {
+    Socket.instances[0].receive({ type: 'submission_rejected', client_message_id: latest.pendingSubmission?.id, code: 'provider_not_configured', message: '尚未配置模型提供商', action: '打开设置添加提供商与密钥，然后重新发送这条消息。' })
+  })
+  expect(latest.pendingSubmission).toMatchObject({ phase: 'rejected', code: 'provider_not_configured', message: '尚未配置模型提供商' })
+  expect(latest.messages.map(message => message.content)).toContain('original prompt')
+})
+
+it('writes a rejection without a matching submission into the transcript', async () => {
+  render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  await act(async () => { Socket.instances[0].open(); screen.getByText('send').click() })
+  await act(async () => {
+    Socket.instances[0].receive({ type: 'submission_rejected', client_message_id: 'someone-else', message: '任务未能开始，请检查恢复记录。' })
+  })
+  expect(latest.messages.filter(message => message.role === 'system').map(message => message.content)).toEqual(['任务未能开始，请检查恢复记录。'])
+  expect(latest.pendingSubmission).toMatchObject({ phase: 'waiting_ack' })
+})
+
 it('replaces a partial streamed answer with the recovered final answer', async () => {
   const recovery = vi.spyOn(api, 'getSessionRecovery').mockResolvedValue({ recovery: null })
   render(<SessionManager><Probe /></SessionManager>)
