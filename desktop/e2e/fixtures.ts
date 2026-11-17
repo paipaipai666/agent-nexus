@@ -11,6 +11,20 @@ function backendContains(path: string) {
   return (url: string | URL) => isBackend(url) && (typeof url === 'string' ? url : url.href).includes(path)
 }
 
+export interface RecentSession {
+  session_id: string
+  created_at: string
+  updated_at: string
+  last_message_at: string
+  preview: string
+  profile: string | null
+  workspace_path: string
+}
+
+export function backendTimestamp(date: Date = new Date()) {
+  return date.toISOString().slice(0, 19).replace('T', ' ')
+}
+
 export async function mockApi(page: Page) {
   await page.route(backendContains('/alive'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"alive"}' })
@@ -19,6 +33,10 @@ export async function mockApi(page: Page) {
   await page.route(backendContains('/health'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
   )
+
+  await page.route(backendContains('/api/'), (route) => {
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+  })
 
   let sessionCounter = 0
   await page.route(backendContains('/api/session'), (route) => {
@@ -31,15 +49,17 @@ export async function mockApi(page: Page) {
     }
   })
 
-  await page.route(backendContains('/api/session/restore'), (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session_id: 'restored', restored: true }) })
-  )
+  await page.route(backendContains('/api/session/restore'), (route) => {
+    const request: unknown = route.request().postDataJSON()
+    const sessionId = typeof request === 'object' && request !== null && 'skill' in request && typeof request.skill === 'string' ? request.skill : ''
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session_id: sessionId, restored: true }) })
+  })
 
   await page.route(backendContains('/api/memory/short/clear'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   )
 
-  let recentSessions: any[] = []
+  let recentSessions: RecentSession[] = []
   await page.route(backendContains('/api/sessions/recent'), (route) =>
     route.fulfill({
       status: 200,
@@ -92,12 +112,8 @@ export async function mockApi(page: Page) {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ checkpoints: [] }) })
   )
 
-  await page.route(backendContains('/api/'), (route) => {
-    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
-  })
-
   return {
-    setRecentSessions(sessions: any[]) {
+    setRecentSessions(sessions: RecentSession[]) {
       recentSessions = sessions
     },
   }
@@ -166,14 +182,13 @@ export function installMockWebSocket(page: Page) {
 
   return {
     getSentMessages: () => page.evaluate(() => (window as any).__mockWsSent),
-    emit: (eventType: string, data: any) => {
+    emit: (eventType: string, data: any) =>
       page.evaluate(({ type, payload }) => {
         const ws = (window as any).__mockWsInstance
         if (ws?.onmessage) {
           ws.onmessage(new MessageEvent('message', { data: JSON.stringify({ type, ...payload }) }))
         }
-      }, { type: eventType, payload: data })
-    },
+      }, { type: eventType, payload: data }),
     clearSent: () => page.evaluate(() => { (window as any).__mockWsSent = [] }),
   }
 }
