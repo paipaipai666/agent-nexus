@@ -32,8 +32,8 @@ def ensure_token_encoding_ready() -> bool:
     _point_cache_at_bundled_blob()
     if not getattr(registry, "ENCODING_CONSTRUCTORS", None):
         _seed_constructors(registry)
-    _ready = True
-    return True
+    _ready = bool(getattr(registry, "ENCODING_CONSTRUCTORS", None))
+    return _ready
 
 
 def _point_cache_at_bundled_blob() -> None:

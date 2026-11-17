@@ -120,3 +120,19 @@ def test_missing_tiktoken_degrades_instead_of_raising(monkeypatch):
     monkeypatch.setattr(importlib, "import_module", _fail)
 
     assert tiktoken_bootstrap.ensure_token_encoding_ready() is False
+
+
+def test_unseedable_registry_reports_failure(monkeypatch):
+    monkeypatch.setattr(tiktoken.registry, "ENCODING_CONSTRUCTORS", None)
+    monkeypatch.setattr(tiktoken_bootstrap, "_ready", False)
+    real_import = importlib.import_module
+
+    def _fail_plugin(name, package=None):
+        if name.startswith("tiktoken_ext"):
+            raise ModuleNotFoundError(f"No module named '{name}'")
+        return real_import(name, package)
+
+    monkeypatch.setattr(importlib, "import_module", _fail_plugin)
+
+    assert tiktoken_bootstrap.ensure_token_encoding_ready() is False
+    assert tiktoken_bootstrap._ready is False
