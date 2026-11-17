@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
+from agentnexus.core.tiktoken_bootstrap import ensure_token_encoding_ready
+
 ContextCategory = Literal["system_prompt", "tools", "mcp", "skills", "memory", "conversation", "tool_results"]
 CONTEXT_CATEGORIES: tuple[ContextCategory, ...] = (
     "system_prompt", "tools", "mcp", "skills", "memory", "conversation", "tool_results",
@@ -48,6 +50,7 @@ class ContextUsageSnapshot:
 def _encoding():
     import tiktoken
 
+    ensure_token_encoding_ready()
     return tiktoken.get_encoding("cl100k_base")
 
 

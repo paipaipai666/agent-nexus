@@ -26,6 +26,7 @@ from agentnexus.core.config import get_settings
 from agentnexus.core.exceptions import AgentCancelled
 from agentnexus.core.providers.router import select_provider
 from agentnexus.core.telemetry import trace_manager
+from agentnexus.core.tiktoken_bootstrap import ensure_token_encoding_ready
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -566,6 +567,8 @@ class AgentLLM:
         """Estimate token usage via tiktoken when not reported by the API."""
         try:
             import tiktoken
+
+            ensure_token_encoding_ready()
             try:
                 enc = tiktoken.encoding_for_model(model)
             except KeyError:
