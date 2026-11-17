@@ -252,6 +252,36 @@ jobs:
             exit 1
           fi
 
+      - name: Smoke test a packaged turn
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=18798
+          STUB_PORT=18801
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            BIN=./dist/agentnexus-macos-x64/agentnexus
+          else
+            BIN=./dist/agentnexus-linux-x64/agentnexus
+          fi
+          export AGENTNEXUS_HOME="$(mktemp -d)"
+          export AGENTNEXUS_LLM_API_KEY=sk-stub
+          export AGENTNEXUS_LLM_BASE_URL="http://127.0.0.1:$STUB_PORT/v1"
+          export AGENTNEXUS_LLM_MODEL_ID=stub-model
+          python scripts/stub_chat_completions.py --port "$STUB_PORT" >stub.log 2>&1 &
+          STUB_PID=$!
+          "$BIN" serve --port "$PORT" --no-auth >turn.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" "$STUB_PID" 2>/dev/null || true' EXIT
+          if python scripts/smoke_turn.py --port "$PORT"; then
+            echo "packaged turn smoke test passed"
+          else
+            tail -n 40 turn.log || true
+            tail -n 20 stub.log || true
+            exit 1
+          fi
+
   release:
     needs: [build-backend, build-desktop, smoke-test]
     runs-on: ubuntu-latest
