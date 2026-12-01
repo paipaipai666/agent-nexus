@@ -1,5 +1,6 @@
 """Independent engines execute through the application's public chat entry."""
 
+import sys
 from dataclasses import dataclass, replace
 
 import pytest
@@ -114,7 +115,7 @@ class Engine:
 def create_engine(context):
     return Engine(context.session_id)
 ''', encoding="utf-8")
-    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
     selections = {name: {"enabled": False} for name in MODULE_NAMES}
     selections["agent"] = {"enabled": True, "factory": "configured_engine:create_engine"}
     settings = Settings(memory_db_path=str(tmp_path / "configured.db"), modules=selections)
