@@ -222,3 +222,13 @@ class TestSubagentEventPersistence:
         assert event.type == "subagent_event"
         assert event.payload["kind"] == "token"
         assert event.seq == 1
+
+
+def test_terminal_subagent_status_is_absorbing():
+    registry = SubagentRegistry()
+    entry = registry.register("s1", "r1", "worker", "explorer", "task")
+    registry.update(entry, status="completed")
+    finished_at = entry.finished_at
+    registry.update(entry, status="cancelling")
+    assert entry.status == "completed"
+    assert entry.finished_at == finished_at
