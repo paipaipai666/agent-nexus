@@ -94,22 +94,32 @@ class AgentMailbox:
     def before_finish(self, messages: list[dict], step_id: int) -> bool:
         if self.child:
             return bool(self.inject(messages, step_id))
+        if self.run._finish_deadline is None:
+            self.run._finish_deadline = time.monotonic() + self.run.finish_timeout
+        timed_out = False
         while self.run.active and not any(m["kind"] != "progress" for m in self.run._pending("parent")):
-            self.run.wait(30)
+            remaining = self.run._finish_deadline - time.monotonic()
+            if remaining <= 0:
+                self.run.close("parent_wait_timeout")
+                timed_out = True
+                break
+            self.run.wait(min(30, remaining))
         consumed = self.inject(messages, step_id)
-        return bool(consumed or self.run.active)
+        return bool(consumed) if timed_out else bool(consumed or self.run.active)
 
 
 class CollaborationRun:
     """Own child identities, delivery validation, lifecycle and condition wakeups."""
 
-    def __init__(self, context, store, pool, cancel_checker: Callable[[], bool], *, max_tasks: int = 12, timeout: float = 1800):
+    def __init__(self, context, store, pool, cancel_checker: Callable[[], bool], *, max_tasks: int = 12, timeout: float = 1800, finish_timeout: float | None = None):
         self.context = context
         self.store = store
         self.pool = pool
         self.cancel_checker = cancel_checker
         self.max_tasks = max_tasks
         self.timeout = timeout
+        self.finish_timeout = timeout if finish_timeout is None else finish_timeout
+        self._finish_deadline: float | None = None
         self.children: dict[str, ChildTask] = {}
         self._published: dict[int, int] = {}
         self.condition = threading.Condition(threading.RLock())

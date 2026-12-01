@@ -1,4 +1,5 @@
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -9,12 +10,12 @@ from agentnexus.services.subagents import SubagentRegistry, SubagentRunContext
 from agentnexus.storage.timeline import TimelineStore
 
 
-def make_run(tmp_path):
+def make_run(tmp_path, **kwargs):
     registry = SubagentRegistry()
     service = SimpleNamespace(_subagents=registry, _subagent_emit=lambda entry, kind, **kw: registry.update(entry, **{k: v for k, v in kw.items() if k == "status"}))
     ctx = SubagentRunContext(service, "s", "p")
     pool = ThreadPoolExecutor(2)
-    run = CollaborationRun(ctx, TimelineStore(str(tmp_path / "timeline.db")), pool, lambda: False, max_tasks=8)
+    run = CollaborationRun(ctx, TimelineStore(str(tmp_path / "timeline.db")), pool, lambda: False, max_tasks=8, **kwargs)
     return run, pool
 
 
@@ -287,5 +288,21 @@ def test_managed_child_holds_capacity_until_timed_out_tool_exits(tmp_path, monke
         assert run.children[child["subagent_id"]].entry.status == "interrupted"
     finally:
         release.set()
+        pool.shutdown()
+        run.close("finished")
+
+
+def test_parent_finish_deadline_allows_answer(tmp_path):
+    run, pool = make_run(tmp_path, finish_timeout=0.05)
+    entry = run.context.started("child", "explorer", "task")
+    child = ChildTask(entry, "attempt")
+    run.children[entry.subagent_id] = child
+    try:
+        started = time.monotonic()
+        assert run.parent.before_finish([], 3) is False
+        assert run.closed is True
+        assert time.monotonic() - started < 2
+    finally:
+        child.ended = True
         pool.shutdown()
         run.close("finished")

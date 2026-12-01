@@ -24,6 +24,8 @@ from agentnexus.core.telemetry import trace_manager
 from agentnexus.core.text_utils import collapse_and_truncate
 from agentnexus.tools.registry import ToolRegistry
 
+_CANCEL_GRACE_SEC = 120
+
 _SAFE_SUBAGENT_TOOLS = {
     "grep_search",
     "web_search",
@@ -332,13 +334,19 @@ def _run_selected_subagent_attempt(modules: ModuleHost, parent_llm: AgentLLM | N
                             "Subagent attempt exceeded %ss — cancelling cooperatively", deadline,
                         )
                         try:
-                            result = future.result(timeout=120)
+                            result = future.result(timeout=_CANCEL_GRACE_SEC)
                         except FutureTimeout:
                             if mailbox is not None:
                                 subagent_ctx.event(subagent_entry, "cancelling", status="cancelling", reason="cleanup_pending")
-                                future.result()
+                                try:
+                                    future.result(timeout=_CANCEL_GRACE_SEC)
+                                except FutureTimeout:
+                                    logger.warning(
+                                        "Subagent worker ignored cancel after %ss cleanup grace; abandoning",
+                                        _CANCEL_GRACE_SEC,
+                                    )
                             raise TimeoutError(
-                                f"subagent ignored cancel and ran past {deadline}s + 120s grace"
+                                f"subagent ignored cancel and ran past {deadline}s + {2 * _CANCEL_GRACE_SEC}s cleanup grace"
                             )
                         if mailbox is not None:
                             raise TimeoutError(f"子任务超过 {deadline} 秒执行期限，worker 已退出")
