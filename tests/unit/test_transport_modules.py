@@ -105,8 +105,9 @@ def test_cli_reports_disabled_module_without_an_exception_trace():
     with host.activate():
         result = CliRunner().invoke(app, ["eval", "benchmark", "list"])
     assert result.exit_code == 1
-    assert "Module evaluation is disabled" in result.output
-    assert "Traceback" not in result.output
+    combined = result.output + result.stderr
+    assert "Module evaluation is disabled" in combined
+    assert "Traceback" not in combined
 
 
 def test_cli_health_does_not_construct_llm_for_disabled_agent(monkeypatch):
