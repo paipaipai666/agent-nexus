@@ -65,3 +65,6 @@ experiments/
 log/prompt-*/call-lock.bin
 log/prompt-*/last-call.txt
 log/prompt-*/started/
+formal/.tools/
+formal/tla/states/
+formal/lean/.lake/
