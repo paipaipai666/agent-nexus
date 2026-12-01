@@ -58,15 +58,18 @@ def reserve_call_slot(output: Path, rpm: float) -> float:
 
 
 def limited_python(code: str) -> subprocess.CompletedProcess:
-    """Run a checker with a 128 MiB process limit before accepting its input."""
+    """Run a checker with a 128 MiB process limit when the platform supports it."""
     if os.name != 'nt':
         prefix = (
             'import resource\n'
-            '_soft, _hard = resource.getrlimit(resource.RLIMIT_AS)\n'
-            '_limit = 134217728\n'
-            'if _hard != resource.RLIM_INFINITY:\n'
-            '    _limit = min(_limit, _hard)\n'
-            'resource.setrlimit(resource.RLIMIT_AS, (_limit, _hard))\n'
+            'try:\n'
+            '    _soft, _hard = resource.getrlimit(resource.RLIMIT_AS)\n'
+            '    _limit = 134217728\n'
+            '    if _hard != resource.RLIM_INFINITY:\n'
+            '        _limit = min(_limit, _hard)\n'
+            '    resource.setrlimit(resource.RLIMIT_AS, (_limit, _hard))\n'
+            'except (ValueError, OSError):\n'
+            '    pass\n'
         )
         return subprocess.run([sys.executable, '-I', '-B', '-c', prefix + code],
                               capture_output=True, text=True, timeout=8)
