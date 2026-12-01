@@ -93,8 +93,11 @@ class SubagentRegistry:
     def update(self, entry: SubagentEntry, **fields) -> None:
         with self._lock:
             entry.updated_at = time.time()
+            terminal = entry.status in TERMINAL_STATUSES
             for key, value in fields.items():
                 if value is None:
+                    continue
+                if terminal and key == "status":
                     continue
                 setattr(entry, key, value)
             if entry.cancel_event.is_set() and entry.status not in TERMINAL_STATUSES:
