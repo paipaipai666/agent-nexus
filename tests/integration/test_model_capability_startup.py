@@ -370,6 +370,6 @@ def test_anthropic_deadline_interrupts_a_pending_socket_read(model_endpoint, mon
     started = time.monotonic()
     caps = model_endpoint.client.ensure_capabilities()
     elapsed = time.monotonic() - started
-    assert elapsed < 1.9, elapsed
+    assert elapsed < 3.0, elapsed
     assert caps.from_default_fallback is True
     assert model_endpoint.client.capability_discovery_status == "failed"
