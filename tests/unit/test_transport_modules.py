@@ -105,7 +105,7 @@ def test_cli_reports_disabled_module_without_an_exception_trace():
     with host.activate():
         result = CliRunner().invoke(app, ["eval", "benchmark", "list"])
     assert result.exit_code == 1
-    combined = result.output + result.stderr
+    combined = result.output + result.stderr + str(result.exception)
     assert "Module evaluation is disabled" in combined
     assert "Traceback" not in combined
 

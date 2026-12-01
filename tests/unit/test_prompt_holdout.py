@@ -1,5 +1,7 @@
 """Acceptance checks for the prompt holdout experiment runner."""
 
+import sys
+
 import pytest
 
 from agentnexus.evaluation.prompt_holdout import HoldoutWorkspace, dataset, grade_answer, schedule, summarize
@@ -92,6 +94,7 @@ def test_query_recovery_hint_names_an_actually_available_path():
     assert lookup_records(case, **error['retry'])['records'][1]['value'] == 'BUILD-4193'
 
 
+@pytest.mark.skipif(sys.platform == 'darwin', reason='macOS does not support RLIMIT_AS')
 def test_checker_process_has_a_memory_limit():
     from agentnexus.evaluation.prompt_holdout import limited_python
 
