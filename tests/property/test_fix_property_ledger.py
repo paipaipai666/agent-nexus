@@ -23,6 +23,8 @@ def test_every_fix_commit_is_mapped_or_explicitly_waived():
         [sys.executable, str(ROOT / "scripts" / "check_fix_property_ledger.py")],
         cwd=ROOT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
