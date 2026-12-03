@@ -302,7 +302,7 @@ class SkillService:
                 embeddings = compute_skill_embeddings(entries)
                 if gen != self._embed_rebuild_gen:
                     return
-                self.router.rebuild(entries, embeddings=embeddings)
+                self.router.apply_embeddings(entries, embeddings)
             except Exception as exc:
                 logger.warning("Background skill embedding rebuild failed: %s", exc)
 

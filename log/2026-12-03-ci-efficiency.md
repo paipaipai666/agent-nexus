@@ -105,3 +105,15 @@ cleared lint. Two failures remained:
   restores it when the reader was not following the tail.
 
 Both are deterministic fixes in the shared code paths, not platform skips.
+
+## Third hosted run
+
+Run `47067570858` turned the Windows job green, confirming the reader-offset
+fix. Linux Python 3.11 failed a different router synonym test than the previous
+run. The changing victim pointed at a shared race, not one query: the async
+embedding rebuild called `build_index` and re-tokenized every entry with jieba
+while the test thread tokenized the query.
+
+`SkillRecommender.apply_embeddings` now attaches vectors to the existing index
+items instead of rebuilding tokenization in the background. A focused unit test
+checks that terms and signature survive the vector update.

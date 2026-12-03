@@ -275,3 +275,19 @@ class TestParseLLMSkillId:
 
     def test_empty_returns_none(self):
         assert _parse_llm_skill_id("") is None
+
+
+def test_apply_embeddings_preserves_tokens_and_signature():
+    from agentnexus.skills.router.decide import SkillRecommender
+
+    entries = [_make_entry()]
+    router = SkillRecommender(use_embeddings=False)
+    router.rebuild(entries)
+    signature = router.index.signature
+    terms = router.index.items[0].terms
+
+    router.apply_embeddings(entries, [(0.1, 0.2)])
+
+    assert router.index.signature == signature
+    assert router.index.items[0].terms == terms
+    assert router.index.items[0].embedding == (0.1, 0.2)

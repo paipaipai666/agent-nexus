@@ -8,7 +8,7 @@ conversation context and user preferences.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from agentnexus.skills.registry import SkillEntry
@@ -156,6 +156,19 @@ class SkillRecommender:
             if signature != self.index.signature:
                 self.rebuild(entries)
         return self._rank_indexed(text)
+
+    def apply_embeddings(self, entries: list[SkillEntry], embeddings: list[tuple[float, ...]]) -> None:
+        """Attach precomputed vectors without re-tokenizing the index."""
+        index = self.index
+        if len(index.items) != len(entries) or index.signature != entries_signature(entries):
+            self.rebuild(entries, embeddings=embeddings)
+            return
+        items = tuple(
+            replace(item, embedding=tuple(embedding))
+            for item, embedding in zip(index.items, embeddings)
+        )
+        self.index = SkillRouterIndex(items=items, idf=index.idf, signature=index.signature)
+        self._query_cache.clear()
 
     def rank_indexed(self, text: str) -> list[SkillRoute]:
         """Rank against the already-built index without rechecking the entries."""
