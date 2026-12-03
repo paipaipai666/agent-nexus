@@ -68,3 +68,6 @@ log/prompt-*/started/
 desktop/test-results/
 desktop/playwright-report/
 desktop/blob-report/
+formal/.tools/
+formal/tla/states/
+formal/lean/.lake/

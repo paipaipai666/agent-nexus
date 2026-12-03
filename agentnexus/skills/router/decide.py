@@ -108,6 +108,7 @@ class SkillRecommender:
         keyword_weight: float = 0.6,
         semantic_weight: float = 0.4,
         semantic_threshold: float = 0.3,
+        semantic_shortlist: int = 16,
     ):
         self.min_score = min_score
         self.margin = margin
@@ -117,16 +118,15 @@ class SkillRecommender:
         self.keyword_weight = keyword_weight
         self.semantic_weight = semantic_weight
         self.semantic_threshold = semantic_threshold
+        self.semantic_shortlist = max(0, semantic_shortlist)
         self.index = SkillRouterIndex.build([], compute_embeddings=False)
         self._query_cache: dict[str, list[float]] = {}
-        self._scorers: list[
+        self._lexical_scorers: list[
             Callable[[_QueryScoreContext, IndexedSkillMetadata, _ItemScoreState], None]
         ] = [
             self._score_keyword_exact,
             self._score_metadata,
-            self._score_fuzzy,
             self._score_example,
-            self._score_semantic,
         ]
 
     def rebuild(
@@ -157,6 +157,10 @@ class SkillRecommender:
                 self.rebuild(entries)
         return self._rank_indexed(text)
 
+    def rank_indexed(self, text: str) -> list[SkillRoute]:
+        """Rank against the already-built index without rechecking the entries."""
+        return self._rank_indexed(text)
+
     def _rank_indexed(self, text: str) -> list[SkillRoute]:
         """Score all indexed skills and return top-K sorted by score."""
         query_terms = set(tokenize(text))
@@ -167,8 +171,10 @@ class SkillRecommender:
         if not meaningful:
             return []
 
+        has_item_embeddings = any(item.embedding for item in self.index.items)
         query_embedding = (
-            self._get_query_embedding(text) if self.use_embeddings else None
+            self._get_query_embedding(text)
+            if self.use_embeddings and has_item_embeddings else None
         )
         intent = extract_intent_signals(text, meaningful)
         ctx = _QueryScoreContext(
@@ -178,12 +184,26 @@ class SkillRecommender:
             query_embedding=query_embedding,
         )
 
-        scored: list[SkillRoute] = []
+        states: list[tuple[IndexedSkillMetadata, _ItemScoreState]] = []
         for item in self.index.items:
             state = _ItemScoreState()
-            for scorer in self._scorers:
+            for scorer in self._lexical_scorers:
                 scorer(ctx, item, state)
+            states.append((item, state))
 
+        strongest = max((state.base_score for _, state in states), default=0.0)
+        fuzzy_all = strongest < self.min_score or len(states) <= 50
+        for item, state in states:
+            if fuzzy_all or state.base_score > 0:
+                self._score_fuzzy(ctx, item, state)
+
+        if query_embedding and self.semantic_shortlist:
+            shortlist = sorted(states, key=lambda pair: pair[1].base_score, reverse=True)
+            for item, state in shortlist[: self.semantic_shortlist]:
+                self._score_semantic(ctx, item, state)
+
+        scored: list[SkillRoute] = []
+        for item, state in states:
             base_score = state.base_score
             semantic_score = state.semantic_score
             has_signal = (
@@ -404,9 +424,10 @@ class SkillRecommender:
         text: str,
         entries: list[SkillEntry],
         llm_client: Any = None,
+        candidates: list[SkillRoute] | None = None,
     ) -> SkillRoute | None:
-        """Backward-compat: rank, return directly if confident, else LLM fallback."""
-        candidates = self.rank(text, entries)
+        """Rank (or reuse a caller's ranking), then fall back to the LLM when close."""
+        candidates = self.rank(text, entries) if candidates is None else candidates
         if not candidates:
             return None
         if len(candidates) == 1:

@@ -7,7 +7,7 @@ import math
 
 logger = logging.getLogger(__name__)
 
-from agentnexus.core.text_tokens import get_token_encoding
+from agentnexus.core.text_tokens import count_tokens, get_token_encoding
 from agentnexus.skills.registry import SkillEntry
 from agentnexus.skills.router.normalize import tokenize
 from agentnexus.skills.router.types import (
@@ -22,8 +22,7 @@ def estimate_text_tokens(text: str) -> int:
     if not text:
         return 0
     try:
-        enc = get_token_encoding()
-        return len(enc.encode(text))
+        return count_tokens(text, encoding=get_token_encoding())
     except Exception:
         return max(1, (len(text) + 1) // 2)
 
@@ -201,8 +200,9 @@ def build_index(
             t for d in entry.domains for t in tokenize(d)
         )
         example_texts = tuple(entry.examples)
+        example_token_sets = tuple(frozenset(tokenize(text)) for text in example_texts)
         example_terms = frozenset(
-            t for ex in entry.examples for t in tokenize(ex)
+            t for tokens in example_token_sets for t in tokens
         )
         negative_hint_terms = frozenset(
             t for hint in entry.negative_hints for t in tokenize(hint)
@@ -222,6 +222,7 @@ def build_index(
             alias_terms=alias_terms,
             domain_terms=domain_terms,
             example_texts=example_texts,
+            example_token_sets=example_token_sets,
             example_terms=example_terms,
             negative_hint_terms=negative_hint_terms,
             canonical_tokens=canonical,

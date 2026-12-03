@@ -350,8 +350,10 @@ def score_example_similarity(
     matched_examples: list[str] = []
     best_score = 0.0
 
-    for example in item.example_texts + item.intent_texts:
-        example_tokens = set(tokenize(example))
+    token_sets = item.example_token_sets
+    if not token_sets:
+        token_sets = tuple(frozenset(tokenize(example)) for example in item.example_texts)
+    for example, example_tokens in zip(item.example_texts, token_sets):
         if not example_tokens:
             continue
         overlap = query_terms & example_tokens
@@ -362,6 +364,15 @@ def score_example_similarity(
         score *= 1.0 + overlap_ratio
         if score > best_score:
             best_score = score
+            matched_examples = [f"example_match({example[:30]})"]
+
+    intent_overlap = query_terms & item.intent_terms
+    if intent_overlap:
+        score = sum(idf.get(t, 1.0) for t in intent_overlap)
+        score *= 1.0 + len(intent_overlap) / max(len(query_terms), 1)
+        if score > best_score:
+            best_score = score
+            example = item.intent_texts[0] if item.intent_texts else "intent"
             matched_examples = [f"example_match({example[:30]})"]
 
     return matched_examples, best_score

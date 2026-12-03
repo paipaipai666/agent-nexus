@@ -1,0 +1,850 @@
+{
+  "source": "git log HEAD --grep=^fix",
+  "claim": "area coverage, not per-commit proof",
+  "properties": {
+    "fsm": "tests/property/test_fsm_properties.py",
+    "subagent": "tests/property/test_subagent_properties.py",
+    "circuit": "tests/property/test_circuit_breaker_properties.py",
+    "memory": "tests/property/test_short_term_memory_properties.py",
+    "tokens": "tests/property/test_token_count_properties.py",
+    "rag": "tests/property/test_rag_properties.py",
+    "transport": "tests/property/test_bounded_queue_properties.py",
+    "prompt": "tests/property/test_prompt_properties.py",
+    "skill": "tests/property/test_skill_router_properties.py",
+    "governance": "tests/property/test_governance_properties.py",
+    "capability": "tests/property/test_capability_properties.py",
+    "ui": "desktop/src/__tests__/property-invariants.test.ts"
+  },
+  "waivers": {
+    "build-config": "release, CI, dependency, or packaging configuration with no runtime branch",
+    "docs": "documentation or changelog only",
+    "test-only": "test harness change only",
+    "artifacts": "archived benchmark output only"
+  },
+  "commits": [
+    {
+      "commit": "cc66a24c158b15e49cf29977fe1032ff731afb5c",
+      "subject": "fix(desktop): \u5b57\u4f53\u968f\u5305\u5206\u53d1\uff0c\u79bb\u7ebf\u9996\u5c4f\u4e0d\u518d\u7b49\u5916\u7f51\u6837\u5f0f\u8868",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "f8097bdef8e35318c6e75a488bff0b4fa7709f3c",
+      "subject": "fix(core): let the client declare whether a provider is configured",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "65a7bcf571a4923ffe7eb31c64955bcd7474a0da",
+      "subject": "fix(desktop): \u63d0\u4f9b\u5546\u7f3a\u5931\u65f6\u53ea\u7559\u4e00\u6761\u63d0\u793a",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "f409e947a6cffb27552accd936c345b104e1d326",
+      "subject": "fix(desktop): \u5b58\u6d3b\u5373\u4e0d\u62a5\u79bb\u7ebf\uff0c\u517c\u5bb9\u7f3a /alive \u7684\u65e7\u540e\u7aef",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "4c4e17a9c489bedfdca16bb1a1ddd8536d9b9a0e",
+      "subject": "fix(server): \u672a\u914d\u7f6e\u63d0\u4f9b\u5546\u7684 409 \u590d\u7528\u6807\u51c6\u9519\u8bef\u4fe1\u5c01",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "79a2b535f76aabd71e622ffa05481ccb2321efc3",
+      "subject": "fix(core): route every tiktoken entry point through the bootstrap",
+      "status": "property",
+      "scope": "area",
+      "area": "tokens",
+      "evidence": "tests/property/test_token_count_properties.py"
+    },
+    {
+      "commit": "b8267a6cf054894f9e4d71e601e6ee941ac27e8a",
+      "subject": "fix(core): seed tiktoken registry when plugin discovery cannot see a frozen bundle",
+      "status": "property",
+      "scope": "area",
+      "area": "tokens",
+      "evidence": "tests/property/test_token_count_properties.py"
+    },
+    {
+      "commit": "7adab0dbe1ebf4e578660dd1fc363a21a07d4f42",
+      "subject": "fix: release runtime resources and refresh MCP context per prompt",
+      "status": "property",
+      "scope": "area",
+      "area": "prompt",
+      "evidence": "tests/property/test_prompt_properties.py"
+    },
+    {
+      "commit": "9621269ddd30783b4cb914f9eed2205c201070d6",
+      "subject": "fix(tui): restore streaming and format terminal output",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "987833e2cc9e9a18eed47b85f844e7494f9d3f85",
+      "subject": "fix: finalize turns before background memory extraction",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "8b461fa1179e2a6753f1cfc7cd78c2b39c572197",
+      "subject": "fix: prefer native tools and cache confirmed capabilities",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "a4807f94d45e9a08c9c45d4647bd1755e8a11a89",
+      "subject": "fix(tui): render tooltip labels as literal text",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "231bd1a2d8c29ec28ff0ddd989d780ae11a66f5e",
+      "subject": "fix: honor custom prompts and preserve workflow instructions",
+      "status": "property",
+      "scope": "area",
+      "area": "prompt",
+      "evidence": "tests/property/test_prompt_properties.py"
+    },
+    {
+      "commit": "040e236329e362fd02f3620969699f93be76b233",
+      "subject": "fix(providers): interrupt Anthropic socket reads at the probe deadline",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "acd4543495ae005cfd6db000f7964e4975b198d7",
+      "subject": "fix(providers): enforce probe deadline during Anthropic streams",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "7c5b24cde93fd25f5a34b5c5807be807b0bf1343",
+      "subject": "fix(ci): sort collaboration test imports",
+      "status": "waiver",
+      "scope": "area",
+      "area": "test-only",
+      "why": "test harness change only"
+    },
+    {
+      "commit": "f39e834715facdf50ec8efe143d0d7fc190e4e42",
+      "subject": "fix: bound and cancel model capability probes",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "58f04733ae68fcc47f6309e0145417b796f625e3",
+      "subject": "fix: refresh model capabilities without blocking interfaces",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "64efd0036744c4696a92d7b1bbabe5dbfa6afc3d",
+      "subject": "fix: separate capability reads from remote discovery",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "413453f74983529eed7eb5d2f8b8d768654c91e7",
+      "subject": "fix(tui): compact composer and remove message role labels",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "aaaaf2756b17d154e1e71e1b2c8af225988f94ea",
+      "subject": "fix(tui): show reasoning in the conversation timeline",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "2249a7926325437e42271ef26b8a896cbcb16add",
+      "subject": "fix(rag): short-circuit empty query in context relevancy scoring",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "3176e8abffa975cfc30fde66fa26e009c397e54d",
+      "subject": "fix(tools): add not-applicable boundary text to subagent collaboration tools",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "1f2ee18eecee761ac6e7233889fe303a892a6d87",
+      "subject": "fix: make failure recovery durable and retryable",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "f43e6dbad97f15bec42d81fd1f6284432ce64779",
+      "subject": "fix: refresh desktop branding and prevent startup blank screens",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "d205b7bbf04bb7bc1dba357ee7dd627daa0be5a3",
+      "subject": "fix: preserve workspace and approval context across workers",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "95dcd957a0592a4b6b562f98a18c8cc6acf5edbf",
+      "subject": "fix: isolate subagent runtime timelines",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "dc54303a577444411b5215ca5e503b7dd3b4282a",
+      "subject": "fix(release): force CPU-only torch on Linux to stay under 2GB asset cap",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "2b8c344904ec8e3c939b16743568dbb3b71f8c3c",
+      "subject": "fix(release): pin setuptools<81 for pyi_rth_pkgres runtime hook",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "37a294031002bab538ced44dd5cb22969798e50e",
+      "subject": "fix(ci): chmod binary inside unpacked onedir for smoke test",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "f7fe17252c59de80b776b3a3738f4d3b7ebd098a",
+      "subject": "fix(server): deterministic run settlement on WS disconnect",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "02e1fc26b2e587e2bcdfb6e54a460dc0526d38e2",
+      "subject": "fix(release): bundle all extras in binary build; dynamic CLI version",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "5dbbf5a4ae007a0bd590eac628e4d75486e9e022",
+      "subject": "fix(rag,agents,memory): bound reranker memory, real subagent cancel, unblock sessions/recent",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "a15def2d772ebec21e4a809ef7fe8b4d863e5ec6",
+      "subject": "fix(desktop): pin dev server to 127.0.0.1 and retry failed dev loads",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "c2049008ffd7a3b788cfed123e9c47100a702137",
+      "subject": "fix(agent)!: replace terminal fast-path heuristic with explicit todo-close signal",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "d836a4fd523ce447760d688e51e683415c548005",
+      "subject": "fix(desktop): restore session-id args to version API calls",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "b3754759534d1293d9e7ab0bc2fd050078cf242d",
+      "subject": "fix(server): vision gate used probing capabilities property, stalling first send for minutes",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "76a17ca6343cbdb3038ffb8c471dd3495c581f33",
+      "subject": "fix(tools): HITL confirm routed by caller thread across tool_runner pool hop",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "b6c240a5646c1a41f002d6eb99db686b86354044",
+      "subject": "fix(server): restore STM for startup-adopted sessions; add /api/config/extensions",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "0173359058618a0a0639b2b44289dbea6fcc9f76",
+      "subject": "fix(server): bound per-run event queues on WS disconnect",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "ced453a17bbeebad7fb94cadede65c49fe12713f",
+      "subject": "fix(rag): cache reranker process-wide + offline load; kb_service uses retriever singleton",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "87d2cf460b996fcaf0aa8083bedcd0e47c3b5af8",
+      "subject": "fix(tools): plug per-subagent-attempt leaks in MCP registration and child registry",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "7defcea8dfe833d1f965289c7b94add1fbe370eb",
+      "subject": "fix(desktop): center tool group cards + re-collapse finished runs",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "22525067d2bb7c5f2823be7170dc6f3bc20ad334",
+      "subject": "fix(desktop,core): capability chips + parallel probe + HUD pills",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "409c00e6e4dd47cf19560e4a153b4fbb8a58ca48",
+      "subject": "fix(desktop): allow arming plan mode before session exists",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "3515fd75e50bbfa1fe3e596e6f59890b3d164af8",
+      "subject": "fix(server): compact interrupted-turn answer to one-line user-facing summary",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "a67b77c53b7eba793985bae24843b8886dad0a64",
+      "subject": "fix(server): restore conversation STM on WS reconnect after service restart",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "0e33d3e4f7127eab1fe5e12c77a2becb7ee56a1d",
+      "subject": "fix(desktop,server): bind parallel tool cards by tool_call_id; surface loop warning detail",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "c72d3ea169c748fa6a702259d0f30aff0e4761f3",
+      "subject": "fix(agent,desktop): thinking mode coherence, tool_call_id, per-round commit",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "ed94f1013535ad262283228f8bd498efee159e7b",
+      "subject": "fix(desktop,tests): CI lint and missing apiKey reference",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "df91ec6f5662c044e8587422917681bd61cba816",
+      "subject": "fix(skills): wire skill_auto_route_margin; dedupe auto-select; surface routing in desktop",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "1fe1ba72f7d8df4e367070e9bbe9021f4ebe2024",
+      "subject": "fix(hooks): kill POSIX hook process group on timeout; fix cancel-test race",
+      "status": "property",
+      "scope": "area",
+      "area": "governance",
+      "evidence": "tests/property/test_governance_properties.py"
+    },
+    {
+      "commit": "8ef5b8e1d3ff6bebc71aa87c4140d5f3a2e2d97a",
+      "subject": "fix(providers): hung-stream watchdog for OpenAI provider; drop get_provider alias",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "72b98022861385da69dc40b5d700879803eb8a04",
+      "subject": "fix(llm): map provider-prefixed model ids for litellm fallback",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "6d4504cdcdd419dc7aa860a6985810d271c89082",
+      "subject": "fix(desktop): user bubble max-width resolved against its own content",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "8a740692acc0c96d22698d33e66c827a185f4382",
+      "subject": "fix(history): restore missing turn answers, blank thinking cards, reaction tool card",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "a306de1e88f10072bda258e6bfe6fa3a42f9b0f6",
+      "subject": "fix(desktop): preserve whitespace in user message bubble",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "91eb469a7294911a222a69e28e8466477c3bdbc6",
+      "subject": "fix(reconnect): align WS resume cursors \u2014 tok_seq, step-scoped snapshot, counter fix",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "eeb37aff4338db0bb08e2274ab60197f70202183",
+      "subject": "fix(desktop): structural streaming-order fix \u2014 step double-bucket model",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "facde03e2285812d1ff8cf417fa9b69fd5e2ace6",
+      "subject": "fix(desktop): new session visible in sidebar immediately \u2014 server-confirmed refresh + draft row",
+      "status": "property",
+      "scope": "area",
+      "area": "governance",
+      "evidence": "tests/property/test_governance_properties.py"
+    },
+    {
+      "commit": "f104ced4b70527762757878d624e99eaaf03d9b8",
+      "subject": "fix(desktop): WS reconnect-resume \u2014 pool-level handlers, event-seq cursor, error passthrough",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "a01e1c7a398d24a95ee49b255a61cf8436a02a76",
+      "subject": "fix(agents): harden ReAct FSM \u2014 typed cancellation, strict dispatch, truncation semantics",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "923f4906b971a3b7be7b322ed9a413dd28f953aa",
+      "subject": "fix(kb): delete API now removes Chroma vectors, not just catalog rows",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "76a5542f3197a6754df71db1a62dee6a42a99dc5",
+      "subject": "fix(agent,skills): native content tool-call recovery, max_steps enforcement, router intent guards",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "6e4e92db8a518ceb52bd26597bcdce6d129e8f0d",
+      "subject": "fix(deps): shim jieba resource loading for setuptools>=82 environments",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "8fb7677051ac978ff2c088ae269d0310685086e1",
+      "subject": "fix(ci): click 8.5 compatibility + Linux release icon",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "d99d823fbb7128d548abe08f05a91fa6f98d9a5d",
+      "subject": "fix(agent): terminal fast path for bookkeeping-only tool batches",
+      "status": "property",
+      "scope": "area",
+      "area": "prompt",
+      "evidence": "tests/property/test_prompt_properties.py"
+    },
+    {
+      "commit": "3ef6c744a6d35831bdb9bbea0bc6cc1fa6fb91da",
+      "subject": "fix(desktop): hash router for packaged build + backend startup hardening",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "0db884289f89cb992f5e90ffb259f5a9ce351772",
+      "subject": "fix(ci): use version command instead of --version flag in smoke test @",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "24d74a795755c2168dc46967e6783a469f6d8e15",
+      "subject": "fix(ci): specify utf-8 encoding for pyproject.toml read on Windows @",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "52ef669e993e39d4c1a92be5f3cbe1c08ddbdeff",
+      "subject": "fix(capabilities): prevent _lookup_registry from mutating static registry",
+      "status": "property",
+      "scope": "area",
+      "area": "capability",
+      "evidence": "tests/property/test_capability_properties.py"
+    },
+    {
+      "commit": "66df1fcfe03a509146172bd8da39cb455c480a60",
+      "subject": "fix(react_runtime): \u4fee\u590d\u6279\u91cf\u5de5\u5177\u6267\u884c\u65f6\u7f3a\u5c11TOOL_DONE\u4e8b\u4ef6\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "e07795a9a7deed95aa1228d4ec231a98836b6c63",
+      "subject": "fix: suppress chromadb CVE (no trust_remote_code) and fix test newline wrap",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "167885b6d7a97e0dcc7d7635b5664ed5eaf50e2f",
+      "subject": "fix: audit frozen deps excluding local editable package",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "bcc02a56a11fe83929947b8ff709042febb7a650",
+      "subject": "fix: skip editable installs in pip-audit to avoid false local-package error",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "3669b497b4b7e36a60387e7c54c8d3396d09562e",
+      "subject": "fix: adapt 7 integration/security tests to review fixes",
+      "status": "waiver",
+      "scope": "area",
+      "area": "test-only",
+      "why": "test harness change only"
+    },
+    {
+      "commit": "e47380ab976cb665d316da6d7b01a9f84d2478cc",
+      "subject": "fix: mock _call_via_litellm in test_usage_from_stream_fallback",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "ece1721700fd4a0a78edf23d166f117fe85df968",
+      "subject": "fix: address all LOW issues + add observability test coverage",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "abbd1f0c88300c770dc6233b3fc54a7dc6a79f26",
+      "subject": "fix: CORS allow localhost with any port via regex",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "eb53dea2f0d0b3b8dd7879350cd268660a980b96",
+      "subject": "fix: address 7 CRITICAL, 15 HIGH, 18 MEDIUM issues from code review",
+      "status": "property",
+      "scope": "area",
+      "area": "governance",
+      "evidence": "tests/property/test_governance_properties.py"
+    },
+    {
+      "commit": "7dd7634ce132912d6537155394f6f98ff889043b",
+      "subject": "fix(gui): reset reasoning message ID on tool call to fix thinking order",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "c387e332b864ef081f5bf747eb4f63e332a4b8fe",
+      "subject": "fix(gui): fix tool cards stuck at \"running\" by bypassing journal parsing",
+      "status": "property",
+      "scope": "area",
+      "area": "transport",
+      "evidence": "tests/property/test_bounded_queue_properties.py"
+    },
+    {
+      "commit": "3a4016514d786945cb6d1b9a6ccf5b580b4db304",
+      "subject": "fix(desktop): fix TypeScript errors in test files",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "9f8e4664e588717ce07d91772fb2f891317df1d3",
+      "subject": "fix(gui): \u4fee\u590d\u5207\u6362\u4f1a\u8bdd\u540e\u5386\u53f2\u6d88\u606f\u4e22\u5931\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "f859c995b725a4353f6e7a0e056c8424c364abfe",
+      "subject": "fix(gui): \u4fee\u590d agent \u56de\u7b54\u8fc7\u7a0b\u4e2d\u5207\u6362\u4f1a\u8bdd\u540e\u4e22\u5931\u6d41\u5f0f\u8f93\u51fa\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "fa3d03fb755491aa09ca517fb30d2818b6e23729",
+      "subject": "fix(gui): \u4fee\u590d\u6bcf\u6b21\u542f\u52a8\u524d\u7aef\u4fa7\u8fb9\u680f\u591a\u51fa\u7a7a New session \u5361\u7247\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "fb38a5d231bbe099eb1e482cf35d0d106b053c88",
+      "subject": "fix(embeddings): \u4f18\u5148\u4f7f\u7528\u672c\u5730\u7f13\u5b58\u52a0\u8f7d\u6a21\u578b\uff0c\u907f\u514d HuggingFace \u8d85\u65f6",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "2709874556ed1af3d896fff9470efbefff7cc4d5",
+      "subject": "fix(session): \u4fee\u590d\u9875\u9762\u5bfc\u822a\u540e\u6d41\u5f0f\u5185\u5bb9\u4e22\u5931\u548c\u65b0\u4f1a\u8bdd\u4fa7\u8fb9\u680f\u4e0d\u5237\u65b0\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "4dcf7e1cbf99b49066c0a63b885519ac41c4bd65",
+      "subject": "fix(gui): \u4fee\u590d\u4f1a\u8bdd\u5207\u6362\u540e\u601d\u8003\u5185\u5bb9\u4e22\u5931\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "56d4189143664146b53bb47caf01c26c506df364",
+      "subject": "fix(sidebar): \u4fa7\u8fb9\u680f\u4f1a\u8bdd\u5361\u7247\u65f6\u95f4\u53ea\u5728\u7528\u6237\u63d0\u95ee\u65f6\u66f4\u65b0",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "03f4e80e51a2d1a60aac241c262c83ad418da2b4",
+      "subject": "fix(ui): \u4fee\u590dnew chat\u9875\u9762\u65e0\u9650\u91cd\u590d\u5237\u65b0API\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "41f5bac9499caf2d942c50161c8aee8e1bd261c7",
+      "subject": "fix(session): \u4fee\u590d\u9875\u9762\u5207\u6362\u65f6\u6d41\u5f0f\u5185\u5bb9\u4e22\u5931\u7684\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "9f2cb3901ff4b77bb8e690b2115cfb7f03b94bd6",
+      "subject": "fix(session): \u5b9e\u73b0STM\u4f1a\u8bdd\u9694\u79bb\u548c\u591a\u4f1a\u8bdd\u5e76\u53d1\u652f\u6301",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "c676d4bf6ff94dedb920a28f8d076f150d722b8c",
+      "subject": "fix(memory): \u4fee\u590d\u7248\u672c\u7ba1\u7406\u5668\u4e2d\u7684\u5bfc\u5165\u987a\u5e8f\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "memory",
+      "evidence": "tests/property/test_short_term_memory_properties.py"
+    },
+    {
+      "commit": "769601fb934eb9b47c339802dfcaed9d4f918153",
+      "subject": "fix(agent): \u4fee\u590dReAct\u667a\u80fd\u4f53\u4e2d\u5de5\u5177\u6267\u884c\u7684\u53c2\u6570\u6620\u5c04\u95ee\u9898",
+      "status": "property",
+      "scope": "area",
+      "area": "fsm",
+      "evidence": "tests/property/test_fsm_properties.py"
+    },
+    {
+      "commit": "22decac606ace67b9b98bdb5bcb198df8141ecd6",
+      "subject": "fix: \u4fee\u590d\u591a\u4e2a\u95ee\u9898\u5e76\u6539\u8fdbwiki\u7cfb\u7edf",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "445f6f4d9d4c416738eb3efe109a954200fc0901",
+      "subject": "fix(ci): stage backend binary to desktop/backend/ before electron-builder",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "119610b86b61cfb1264fc97cae0e309cc95d1988",
+      "subject": "fix(ci): split build steps, add diagnostics, fail-fast false",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "d2714bc0297aba156f1a5153dc97a119671bbbe1",
+      "subject": "fix(ci): use shell bash for ls command on Windows runner @",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "82a4cb365e8b267d7f340a585d663face42aa0c0",
+      "subject": "fix(ci): move extraResources to platform blocks, fix .github gitignore",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "b0f578985c7505174e3d9de0d516091d50280b45",
+      "subject": "fix(chat): \u4fee\u590d\u5de5\u5177\u7ed3\u679c\u663e\u793a\u903b\u8f91\u907f\u514d\u91cd\u590d\u66f4\u65b0",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    },
+    {
+      "commit": "e404fcdb4118babc687fbe62d5e4509bf522a63a",
+      "subject": "fix(ci): add contents:write permission to release workflow",
+      "status": "property",
+      "scope": "area",
+      "area": "governance",
+      "evidence": "tests/property/test_governance_properties.py"
+    },
+    {
+      "commit": "2b4cbdb09093d3a608137feda4c8270528bfaaec",
+      "subject": "fix: \u4fee\u590d HUD \u4e2d\u7684\u4e0a\u4e0b\u6587\u663e\u793a\uff0c\u66ff\u6362\u4e3a\u56fa\u5b9a\u7684 200k \u4e0a\u9650",
+      "status": "property",
+      "scope": "area",
+      "area": "ui",
+      "evidence": "desktop/src/__tests__/property-invariants.test.ts"
+    }
+  ]
+}

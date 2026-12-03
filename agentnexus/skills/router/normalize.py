@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 from agentnexus.skills.router.types import (
     _ABBREVIATION_MAP,
@@ -95,6 +96,7 @@ def augment_tokens_with_known_phrases(
     return extras
 
 
+@lru_cache(maxsize=8192)
 def levenshtein_distance(s: str, t: str) -> int:
     """Compute Levenshtein edit distance between two strings."""
     if s == t:
@@ -124,6 +126,7 @@ def levenshtein_distance(s: str, t: str) -> int:
     return prev[cols - 1]
 
 
+@lru_cache(maxsize=8192)
 def fuzzy_match_term(
     term: str, candidates: tuple[str, ...],
 ) -> tuple[str | None, float]:
@@ -141,7 +144,10 @@ def fuzzy_match_term(
         max_len = max(len(term), len(cand))
         if max_len == 0:
             continue
-        dist = levenshtein_distance(term, cand)
+        if abs(len(term) - len(cand)) <= 2:
+            dist = levenshtein_distance(term, cand)
+        else:
+            dist = abs(len(term) - len(cand))
         if dist <= 2:
             ratio = 1.0 - (dist / max_len)
             if ratio >= 0.7 and ratio > best_ratio:

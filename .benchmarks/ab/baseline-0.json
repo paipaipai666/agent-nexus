@@ -1,0 +1,44 @@
+{
+  "repeat": 1,
+  "cases": {
+    "cjk": {
+      "chars": 16000,
+      "messages": 1,
+      "seconds": [
+        2.432634900000039
+      ],
+      "median_seconds": 2.432634900000039,
+      "min_seconds": 2.432634900000039,
+      "max_seconds": 2.432634900000039,
+      "tokens": [
+        20007
+      ]
+    },
+    "unbroken": {
+      "chars": 200000,
+      "messages": 10,
+      "seconds": [
+        6.01518400000009
+      ],
+      "median_seconds": 6.01518400000009,
+      "min_seconds": 6.01518400000009,
+      "max_seconds": 6.01518400000009,
+      "tokens": [
+        25043
+      ]
+    },
+    "long_cjk": {
+      "chars": 140000,
+      "messages": 20,
+      "seconds": [
+        0.022611900000129026
+      ],
+      "median_seconds": 0.022611900000129026,
+      "min_seconds": 0.022611900000129026,
+      "max_seconds": 0.022611900000129026,
+      "tokens": [
+        170083
+      ]
+    }
+  }
+}

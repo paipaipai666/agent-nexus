@@ -7,6 +7,7 @@ from the memory lifecycle orchestration.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -59,6 +60,8 @@ class CircuitBreaker:
         self._state = CircuitState.CLOSED
         self._failure_count: int = 0
         self._opened_at: float = 0.0
+        self._probe_in_flight = False
+        self._lock = threading.RLock()
 
     @property
     def state(self) -> CircuitState:
@@ -89,47 +92,66 @@ class CircuitBreaker:
 
     def backoff_remaining(self) -> float:
         """Return seconds remaining in cooldown, or 0 if expired."""
-        if self._state is not CircuitState.OPEN:
-            return 0.0
-        elapsed = time.time() - self._opened_at
-        backoff = self._get_backoff_seconds()
-        return max(0.0, backoff - elapsed)
+        with self._lock:
+            if self._state is not CircuitState.OPEN:
+                return 0.0
+            elapsed = time.time() - self._opened_at
+            backoff = self._get_backoff_seconds()
+            return max(0.0, backoff - elapsed)
+
+    def _admit(self) -> tuple[bool, bool]:
+        """Return (allowed, admitted_as_half_open_probe)."""
+        with self._lock:
+            if self._state is CircuitState.CLOSED:
+                return True, False
+            if self._state is CircuitState.HALF_OPEN:
+                if self._probe_in_flight:
+                    return False, True
+                self._probe_in_flight = True
+                return True, True
+            if self.backoff_remaining() <= 0:
+                self._state = CircuitState.HALF_OPEN
+                self._probe_in_flight = True
+                return True, True
+            return False, False
 
     def should_allow(self) -> bool:
         """Check if a call should be allowed.
 
-        Returns True if CLOSED, or if OPEN has expired (transitions to HALF_OPEN).
+        Returns True if CLOSED, or if OPEN has expired and this caller wins
+        the single half-open probe. Other callers are rejected until
+        ``record_success`` or ``record_failure`` settles that probe.
         """
-        if self._state is CircuitState.CLOSED:
-            return True
-        if self._state is CircuitState.HALF_OPEN:
-            return True
-        if self.backoff_remaining() <= 0:
-            self._state = CircuitState.HALF_OPEN
-            return True
-        return False
+        return self._admit()[0]
 
     def record_success(self) -> None:
         """Record a successful call. Resets to CLOSED."""
-        self._state = CircuitState.CLOSED
-        self._failure_count = 0
+        with self._lock:
+            self._state = CircuitState.CLOSED
+            self._failure_count = 0
+            self._probe_in_flight = False
 
     def record_failure(self) -> None:
         """Record a failed call. May trip to OPEN."""
-        if self._state is CircuitState.HALF_OPEN:
-            self._state = CircuitState.OPEN
-            self._opened_at = time.time()
-            return
-        self._failure_count += 1
-        if self._failure_count >= self._failure_threshold:
-            self._state = CircuitState.OPEN
-            self._opened_at = time.time()
+        with self._lock:
+            if self._state is CircuitState.HALF_OPEN:
+                self._state = CircuitState.OPEN
+                self._opened_at = time.time()
+                self._probe_in_flight = False
+                return
+            self._failure_count += 1
+            if self._failure_count >= self._failure_threshold:
+                self._state = CircuitState.OPEN
+                self._opened_at = time.time()
+                self._probe_in_flight = False
 
     def reset(self) -> None:
         """Force reset to CLOSED state."""
-        self._state = CircuitState.CLOSED
-        self._failure_count = 0
-        self._opened_at = 0.0
+        with self._lock:
+            self._state = CircuitState.CLOSED
+            self._failure_count = 0
+            self._opened_at = 0.0
+            self._probe_in_flight = False
 
     @contextmanager
     def protect(self, on_open: Callable[[], None] | None = None):
@@ -140,11 +162,12 @@ class CircuitBreaker:
         exposed on the yielded probe. Normal exit records success; exceptional
         exit records failure, then invokes on_open.
         """
-        if not self.should_allow():
+        allowed, half_open = self._admit()
+        if not allowed:
             raise CircuitOpenError("circuit breaker open")
         try:
-            yield _CircuitProbe(self.is_half_open)
-        except Exception:
+            yield _CircuitProbe(half_open)
+        except BaseException:
             self.record_failure()
             if on_open is not None:
                 on_open()

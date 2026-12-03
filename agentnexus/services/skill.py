@@ -227,10 +227,10 @@ class SkillService:
             return None
         entries = [entry for entry in self.list() if entry.source_kind == "skill"]
         llm_client = self.llm_client if self.auto_route_llm_fallback else None
-        candidates = self.router.rank(text, entries)
+        candidates = self.router.rank_indexed(text)
         if not candidates:
             return None
-        route = self.router.route_with_llm(text, entries, llm_client=llm_client)
+        route = self.router.route_with_llm(text, entries, llm_client=llm_client, candidates=candidates)
         if route is None:
             top = candidates[0]
             has_lexical = any(
@@ -279,7 +279,7 @@ class SkillService:
         if not self.auto_route_enabled or self.current is not None:
             return []
         entries = [entry for entry in self.list() if entry.source_kind == "skill"]
-        ranked = self.router.rank(text, entries)
+        ranked = self.router.rank_indexed(text)
         if len(ranked) >= 2 and self.llm_client is not None and self.auto_route_llm_fallback:
             ranked = self.router.llm_rerank(text, ranked, self.llm_client)
         return ranked

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
@@ -112,3 +113,54 @@ class TestMetrics:
         except CircuitOpenError:
             fallback = "microcompact"
         assert fallback == "microcompact"
+
+
+class TestHalfOpenSingleFlight:
+    def test_second_caller_is_rejected_until_probe_settles(self):
+        cb = CircuitBreaker(failure_threshold=1, recovery_seconds=0)
+        cb.record_failure()
+        assert cb.should_allow() is True
+        assert cb.should_allow() is False
+        cb.record_success()
+        assert cb.is_closed
+        assert cb.should_allow() is True
+
+    def test_one_probe_is_admitted_under_concurrency(self):
+        cb = CircuitBreaker(failure_threshold=1, recovery_seconds=0)
+        cb.record_failure()
+        barrier = threading.Barrier(8)
+        release = threading.Event()
+        admitted = []
+        rejected = []
+
+        def call():
+            barrier.wait()
+            try:
+                with cb.protect():
+                    admitted.append(threading.get_ident())
+                    release.wait(timeout=2)
+            except CircuitOpenError:
+                rejected.append(threading.get_ident())
+
+        threads = [threading.Thread(target=call) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for _ in range(200):
+            if len(rejected) == 7:
+                break
+            time.sleep(0.005)
+        release.set()
+        for thread in threads:
+            thread.join(timeout=2)
+        assert len(admitted) == 1
+        assert len(rejected) == 7
+
+
+def test_base_exception_settles_half_open_probe():
+    cb = CircuitBreaker(failure_threshold=1, recovery_seconds=0)
+    cb.record_failure()
+    with pytest.raises(KeyboardInterrupt):
+        with cb.protect():
+            raise KeyboardInterrupt
+    assert cb.is_open
+    assert cb._probe_in_flight is False

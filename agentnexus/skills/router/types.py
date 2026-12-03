@@ -174,6 +174,7 @@ class IndexedSkillMetadata:
     alias_terms: frozenset[str] = frozenset()
     domain_terms: frozenset[str] = frozenset()
     example_texts: tuple[str, ...] = ()
+    example_token_sets: tuple[frozenset[str], ...] = ()
     example_terms: frozenset[str] = frozenset()
     negative_hint_terms: frozenset[str] = frozenset()
     canonical_tokens: tuple[str, ...] = ()

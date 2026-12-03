@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
+from agentnexus.core.text_tokens import count_tokens
 from agentnexus.core.tiktoken_bootstrap import ensure_token_encoding_ready
 
 ContextCategory = Literal["system_prompt", "tools", "mcp", "skills", "memory", "conversation", "tool_results"]
@@ -56,7 +57,7 @@ def _encoding():
 
 def _tokens(value) -> int:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return len(_encoding().encode(text, disallowed_special=()))
+    return count_tokens(text, encoding=_encoding(), allow_special=True)
 
 
 def _system_tokens(index: int, content: str, fragments: tuple[ContextFragment, ...], counts: dict[ContextCategory, int]) -> None:

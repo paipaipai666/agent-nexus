@@ -595,8 +595,10 @@ class AgentLLM:
                 enc = tiktoken.encoding_for_model(model)
             except KeyError:
                 enc = tiktoken.get_encoding("cl100k_base")
-            input_tokens = sum(len(enc.encode(json.dumps(m, ensure_ascii=False))) for m in messages)
-            output_tokens = len(enc.encode(result or ""))
+            from agentnexus.core.text_tokens import count_tokens
+
+            input_tokens = sum(count_tokens(json.dumps(m, ensure_ascii=False), encoding=enc) for m in messages)
+            output_tokens = count_tokens(result or "", encoding=enc)
             return {
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,

@@ -7,7 +7,7 @@ from collections import deque
 from pathlib import Path
 
 from agentnexus.core.memory_contracts import compute_importance
-from agentnexus.core.text_tokens import get_token_encoding
+from agentnexus.core.text_tokens import count_tokens, get_token_encoding
 
 logger = logging.getLogger(__name__)
 
@@ -202,17 +202,11 @@ class ShortTermMemory:
     def estimate_tokens(self) -> int:
         with self._lock:
             enc = get_token_encoding()
-            total = 0
-            for m in self._messages:
-                content = m.get("content", "")
-                total += len(enc.encode(content))
-            return total
+            return sum(count_tokens(m.get("content", ""), encoding=enc) for m in self._messages)
 
     def _estimate_msg_tokens(self, msg: dict) -> int:
         """Token estimate for a single message."""
-        content = msg.get("content", "")
-        enc = get_token_encoding()
-        return len(enc.encode(content))
+        return count_tokens(msg.get("content", ""), encoding=get_token_encoding())
 
     @property
     def token_count(self) -> int:

@@ -35,6 +35,8 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -42,7 +44,7 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev,rag,server,tui]"
       - name: Run unit and integration tests
-        run: python -m pytest tests/unit/ tests/integration/ tests/security/ -q --tb=short --timeout=60
+        run: python -m pytest tests/unit/ tests/integration/ tests/security/ tests/property/ -q --tb=short --timeout=60
       - name: Run coverage (ubuntu + 3.11 only)
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: python -m pytest tests/unit/ --cov=agentnexus --cov-report=xml --cov-report=term-missing -q --tb=short --timeout=60
