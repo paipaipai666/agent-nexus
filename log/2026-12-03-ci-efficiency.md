@@ -75,3 +75,18 @@ instead of lint then a 9-job matrix then eval.
 - `uv` install speed is not measured here. The action cache is enabled.
 - The full eval quality gate still needs a provider configuration; it remains
   off pull requests to avoid making model availability a merge requirement.
+## First hosted run
+
+Run `47063472092` exposed three integration issues:
+
+- Ruff found the existing missing newline in
+  `tests/unit/test_chat_requires_provider.py`.
+- `ubuntu-latest` resolved to Ubuntu 26.04, which Playwright 1.60 does not
+  support. The desktop job is pinned to `ubuntu-24.04`.
+- Windows Python 3.11 hit two TUI timing assumptions. The record view now
+  waits two frames for the deferred Markdown flush, and the reader-position
+  test scrolls to the middle and allows one line of rounding instead of
+  requiring an exact float when it had already reached the bottom.
+
+The exact CI test command passed locally before these fixes, so the failures
+were runner-image and timing-specific rather than suite-wide regressions.

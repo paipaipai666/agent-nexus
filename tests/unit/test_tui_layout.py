@@ -136,14 +136,16 @@ async def test_task_updates_preserve_the_readers_position(workspace_runtime, raw
             await pilot.press("v")
         else:
             await pilot.press("tab")
-        await pilot.press("pagedown", "pagedown")
+        await pilot.press("pagedown")
         detail = app.screen.query_one("#child-detail" if raw else "#child-reading")
+        detail.scroll_to(y=detail.max_scroll_y / 2, animate=False)
+        await pilot.pause()
         before = detail.scroll_y
-        assert before > 0
+        assert 0 < before < detail.max_scroll_y
         runtime.chat._subagents.update(child, latest_progress="后续进度")
         await settle(pilot, lambda: "后续进度" in app.screen.query_one("#child-markdown").source)
         await pilot.pause()
-        assert detail.scroll_y == before
+        assert abs(detail.scroll_y - before) <= 1
 
 
 @pytest.mark.asyncio

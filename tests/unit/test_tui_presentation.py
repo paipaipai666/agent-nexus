@@ -111,6 +111,7 @@ async def test_record_reading_view_formats_content_and_keeps_exact_copy_text():
     async with app.run_test(size=(80, 24)) as pilot:
         app.push_screen(RecordScreen("执行记录", raw))
         await pilot.pause()
+        await pilot.pause()
         visible = "".join(segment.text for strip in app.screen._compositor.render_strips() for segment in strip)
         assert "完整结果" in visible
         assert "第二行" in visible
