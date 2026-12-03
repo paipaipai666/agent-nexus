@@ -23,6 +23,14 @@
   },
   "commits": [
     {
+      "commit": "00aecd7db7d4c3d5a47089022bc61cfaa7a39ad1",
+      "subject": "fix(skills): stop background tokenization during embedding rebuild",
+      "status": "property",
+      "scope": "area",
+      "area": "tokens",
+      "evidence": "tests/property/test_token_count_properties.py"
+    },
+    {
       "commit": "7cef659bc8904b08b8f0240374e1f98f2e5590ab",
       "subject": "fix: snapshot router index and preserve reader scroll",
       "status": "property",
