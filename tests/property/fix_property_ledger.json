@@ -23,6 +23,62 @@
   },
   "commits": [
     {
+      "commit": "7cef659bc8904b08b8f0240374e1f98f2e5590ab",
+      "subject": "fix: snapshot router index and preserve reader scroll",
+      "status": "property",
+      "scope": "area",
+      "area": "skill",
+      "evidence": "tests/property/test_skill_router_properties.py"
+    },
+    {
+      "commit": "b54bf540b74e6e8044b0d2eb725c5749fe6c3895",
+      "subject": "fix(ci): handle unsupported RLIMIT_AS and CLI stderr",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "cd2570f297cddba620ef2f21ccf56a00d326ca88",
+      "subject": "fix(ci): unblock the Unix test matrix",
+      "status": "property",
+      "scope": "area",
+      "area": "rag",
+      "evidence": "tests/property/test_rag_properties.py"
+    },
+    {
+      "commit": "6fa888364bdaa69c9a1ed397b9bd0f4cbe1c2054",
+      "subject": "fix(ci): exclude archived log snapshots from ruff",
+      "status": "waiver",
+      "scope": "area",
+      "area": "build-config",
+      "why": "release, CI, dependency, or packaging configuration with no runtime branch"
+    },
+    {
+      "commit": "2f0422aace8d993d4fcb1ff6ebbe006cf6d5f384",
+      "subject": "fix(subagent): bound post-timeout wait and mailbox finalization",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
+      "commit": "d189656078ceb2c0c266f6aa7f9555efb8f70582",
+      "subject": "fix(memory): single-flight half-open circuit probes",
+      "status": "property",
+      "scope": "area",
+      "area": "circuit",
+      "evidence": "tests/property/test_circuit_breaker_properties.py"
+    },
+    {
+      "commit": "ab9431e1c29089a914f59ec6ed3f784dbacef9ab",
+      "subject": "fix(subagent): keep terminal statuses absorbing",
+      "status": "property",
+      "scope": "area",
+      "area": "subagent",
+      "evidence": "tests/property/test_subagent_properties.py"
+    },
+    {
       "commit": "cc66a24c158b15e49cf29977fe1032ff731afb5c",
       "subject": "fix(desktop): \u5b57\u4f53\u968f\u5305\u5206\u53d1\uff0c\u79bb\u7ebf\u9996\u5c4f\u4e0d\u518d\u7b49\u5916\u7f51\u6837\u5f0f\u8868",
       "status": "property",
