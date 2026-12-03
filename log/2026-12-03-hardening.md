@@ -14,7 +14,7 @@ implicit protocol invariants into checked TLA+ and property tests.
 - Python 3.13.6.
 - tiktoken 0.14.0, cl100k_base.
 - Baseline revision: `3e1e12a8229315ae3ad62dc825a490af2396c97c`.
-- Candidate: working tree after that revision, with the bounded counter and
+- Candidate: `b170b8b360fc934b44dc20b52e89e5f65a6b5a24`, with the bounded counter and
   the formal/property suite applied.
 - Raw before/after samples: `.benchmarks/ab/`.
 - Benchmark driver: `scripts/benchmark_token_count.py`.
@@ -61,6 +61,8 @@ Token counts are identical before and after for all three cases (20,007,
 
 A self-contained run also measures the exact pre-fix `encode` path inside the
 same process, so the speedup does not rely on a second checkout:
+same process, so the speedup does not rely on a second checkout
+(`.benchmarks/token-count-selfcontained.json`):
 
 ```text
 cjk       median=0.0184s  baseline=2.4732s  speedup=134.4x
@@ -89,13 +91,22 @@ skill-router unit suite passes.
 
 - `python scripts/benchmark_token_count.py --repeat 5`: passes.
 - `python -m pytest tests/unit/test_context_usage.py tests/unit/test_failure_recovery.py tests/unit/test_token_regression.py tests/unit/test_token_estimator_boundary.py -q`: 39 passed.
-- `python -m pytest tests/property -q`: 27 passed.
+- `python -m pytest tests/property -q`: 29 passed.
 - `python -m pytest formal/tests -q`: 5 passed, 1 expected failure.
-- `python formal/scripts/run_tla.py`: 23/23 cases matched, including two
+- `python formal/scripts/run_tla.py`: 24/24 cases matched, including three
   expected violations retained as policy probes.
+- `python -m pytest tests/unit -q --timeout=60 -x`: 4747 passed, 2 skipped.
+- `python -m pytest tests/integration -q`: 148 passed.
+- `python -m pytest tests/security -q`: 226 passed, 3 skipped.
+- Desktop: 46 test files and 257 tests passed; `tsc --noEmit` clean.
 - Property tests fail on the baseline worktree for the two fixed protocol
   defects: terminal subagent status absorption and single-flight half-open
   circuit probes.
+- `tests/regression`, `tests/eval`, and `tests/evals` report one pre-existing
+  failure for the uncached embedding model and one expected-failure test that
+  now passes; `tests/test_kb_retriever_reuse.py` has two pre-existing failures
+  because the reranker model is unavailable. These are environment failures,
+  not regressions from this change.
 
 ## Repository payload
 
@@ -132,12 +143,32 @@ The Lean build is not claimed. The pinned 616 MB Windows toolchain could not
 be downloaded from GitHub in this environment; `formal/.tools` contains only
 the TLA+ jar. TLA+ and conformance checks ran.
 
+## Review corrections
+
+An independent review of the first candidate found three real defects, all
+fixed before the commit:
+
+1. `AgentMailbox.before_finish` re-entered `wait()` after closing a timed-out
+   run, which raised `AgentCancelled` and turned the intended answer into a
+   cancelled turn. It now skips the wait when the run is already closed and
+   re-arms the deadline only after a normal wait.
+2. `CircuitBreaker.protect` settled only `Exception`; a `BaseException` during
+   a half-open probe left `_probe_in_flight` permanently set. It now records
+   failure for `BaseException` as well.
+3. `CircuitBreakerProbe.cfg` could not falsify its own invariant. The model now
+   carries a probe counter, and `CircuitBreakerProbeRacy.cfg` sets
+   `SingleFlight = FALSE` and produces the expected `probes = 2` violation.
+
+The review also found that the fix ledger is an area map, not a per-commit
+proof. The JSON now states that claim explicitly, the shallow-clone case skips,
+and CI runs `tests/property/` with full history. The token property now crosses
+multiple chunks and the benchmark has a same-process exact baseline mode.
+
 ## Limitations
 
 - The benchmark covers token estimation, not LLM latency or full TUI startup.
   It does not justify a 100x claim for the whole application.
-- The candidate is an uncommitted working tree. Re-run after committing to
-  pin the exact revision.
+- The candidate is pinned at `b170b8b360fc934b44dc20b52e89e5f65a6b5a24`.
 - The chunked count is an estimate with a one-token-per-boundary bound. The
   context meter already labels its output as estimated; compaction thresholds
   remain conservative.
