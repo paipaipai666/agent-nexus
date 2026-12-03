@@ -109,7 +109,7 @@ skill-router unit suite passes.
 
 ## Repository payload
 
-Tracked text lines fell from 1,040,512 to 294,705, a 71.7% reduction. The
+Tracked text lines fell from 1,040,512 to 297,654, a 71.4% reduction. The
 removed 2,903 files are generated `log/` artifacts: archived XML test reports,
 prompt-benchmark attempt snapshots, runtime copies, and nested Python
 snapshots. The 20 Markdown verification records remain. No `agentnexus/`,
