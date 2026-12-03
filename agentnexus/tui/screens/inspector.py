@@ -73,6 +73,7 @@ class InspectorScreen(ActionScreen[None]):
         self._detail_identity = None
         self._raw_view = False
         self._reading_follow = False
+        self._reading_offset = 0.0
 
     def compose(self):
         with Vertical():
@@ -171,8 +172,10 @@ class InspectorScreen(ActionScreen[None]):
             following = detail.scroll_y >= detail.max_scroll_y
             detail.load_text(content)
             reading = self.query_one("#child-reading")
-            self._reading_follow = identity == self._detail_identity and reading.scroll_y >= reading.max_scroll_y
-            if identity != self._detail_identity:
+            same_identity = identity == self._detail_identity
+            self._reading_follow = same_identity and reading.scroll_y >= reading.max_scroll_y
+            self._reading_offset = reading.scroll_y if same_identity else 0.0
+            if not same_identity:
                 reading.scroll_home(animate=False)
             self.query_one("#child-markdown", MarkdownBody).set_source(content)
             if identity == self._detail_identity:
@@ -184,8 +187,12 @@ class InspectorScreen(ActionScreen[None]):
             self._detail_identity = identity
 
     def on_markdown_body_updated(self):
+        reading = self.query_one("#child-reading")
         if self._reading_follow:
-            self.query_one("#child-reading").call_after_refresh(lambda: self.query_one("#child-reading").scroll_end(animate=False))
+            reading.call_after_refresh(lambda: reading.scroll_end(animate=False))
+        else:
+            offset = self._reading_offset
+            reading.call_after_refresh(lambda: reading.scroll_to(y=offset, animate=False))
 
     def action_states(self):
         return [ActionState(state.action, self._disabled_reasons.get(state.action.id, "")) for state in super().action_states()]

@@ -163,6 +163,7 @@ class SkillRecommender:
 
     def _rank_indexed(self, text: str) -> list[SkillRoute]:
         """Score all indexed skills and return top-K sorted by score."""
+        index = self.index
         query_terms = set(tokenize(text))
         meaningful = {
             t for t in query_terms
@@ -171,7 +172,7 @@ class SkillRecommender:
         if not meaningful:
             return []
 
-        has_item_embeddings = any(item.embedding for item in self.index.items)
+        has_item_embeddings = any(item.embedding for item in index.items)
         query_embedding = (
             self._get_query_embedding(text)
             if self.use_embeddings and has_item_embeddings else None
@@ -179,13 +180,13 @@ class SkillRecommender:
         intent = extract_intent_signals(text, meaningful)
         ctx = _QueryScoreContext(
             terms=meaningful,
-            idf=self.index.idf,
+            idf=index.idf,
             intent=intent,
             query_embedding=query_embedding,
         )
 
         states: list[tuple[IndexedSkillMetadata, _ItemScoreState]] = []
-        for item in self.index.items:
+        for item in index.items:
             state = _ItemScoreState()
             for scorer in self._lexical_scorers:
                 scorer(ctx, item, state)
@@ -227,7 +228,7 @@ class SkillRecommender:
         scored.sort(key=lambda r: r.score, reverse=True)
 
         if len(scored) > 1:
-            scored = rerank_with_intent(scored, intent, self.index)
+            scored = rerank_with_intent(scored, intent, index)
 
         keep = adaptive_shortlist_len(
             [r.score for r in scored],

@@ -90,3 +90,18 @@ Run `47063472092` exposed three integration issues:
 
 The exact CI test command passed locally before these fixes, so the failures
 were runner-image and timing-specific rather than suite-wide regressions.
+
+## Second hosted run
+
+Run `47065430969` kept the desktop job green after pinning Ubuntu 24.04 and
+cleared lint. Two failures remained:
+
+- Linux Python 3.11 failed `test_gei_wo_zhao` while the same test passed in
+  the coverage run on other versions. The router read `self.index` repeatedly
+  during background embedding rebuilds. It now takes one index snapshot per
+  ranking, so a swap cannot mix item scores with another index's IDF map.
+- Windows Python 3.11 still reset the child reading pane to the new bottom.
+  `InspectorScreen` now records the reader offset before a Markdown update and
+  restores it when the reader was not following the tail.
+
+Both are deterministic fixes in the shared code paths, not platform skips.
