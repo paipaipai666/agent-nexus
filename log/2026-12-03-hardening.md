@@ -60,7 +60,6 @@ Token counts are identical before and after for all three cases (20,007,
 25,043, and 170,083 tokens).
 
 A self-contained run also measures the exact pre-fix `encode` path inside the
-same process, so the speedup does not rely on a second checkout:
 same process, so the speedup does not rely on a second checkout
 (`.benchmarks/token-count-selfcontained.json`):
 
