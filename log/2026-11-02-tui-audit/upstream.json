@@ -1,0 +1,674 @@
+[
+  {
+    "case": "native_plain",
+    "repeat": 0,
+    "protocol": "native",
+    "provider_chunks": 19,
+    "provider_ms": 98.639,
+    "public_chunks": 19,
+    "answer_chars": 19,
+    "visible_before_model_return": "这是一段普通回答，应该持续显示到最后。",
+    "chars_before_model_return": 19,
+    "first_visible_ms": 0.022,
+    "chunks": [
+      {
+        "at_ms": 0.022,
+        "after_return": false,
+        "text": "这"
+      },
+      {
+        "at_ms": 5.442,
+        "after_return": false,
+        "text": "是"
+      },
+      {
+        "at_ms": 10.628,
+        "after_return": false,
+        "text": "一"
+      },
+      {
+        "at_ms": 16.223,
+        "after_return": false,
+        "text": "段"
+      },
+      {
+        "at_ms": 21.858,
+        "after_return": false,
+        "text": "普"
+      },
+      {
+        "at_ms": 27.371,
+        "after_return": false,
+        "text": "通"
+      },
+      {
+        "at_ms": 32.888,
+        "after_return": false,
+        "text": "回"
+      },
+      {
+        "at_ms": 38.068,
+        "after_return": false,
+        "text": "答"
+      },
+      {
+        "at_ms": 43.609,
+        "after_return": false,
+        "text": "，"
+      },
+      {
+        "at_ms": 48.837,
+        "after_return": false,
+        "text": "应"
+      },
+      {
+        "at_ms": 54.156,
+        "after_return": false,
+        "text": "该"
+      },
+      {
+        "at_ms": 59.535,
+        "after_return": false,
+        "text": "持"
+      },
+      {
+        "at_ms": 65.173,
+        "after_return": false,
+        "text": "续"
+      },
+      {
+        "at_ms": 70.879,
+        "after_return": false,
+        "text": "显"
+      },
+      {
+        "at_ms": 76.566,
+        "after_return": false,
+        "text": "示"
+      },
+      {
+        "at_ms": 82.114,
+        "after_return": false,
+        "text": "到"
+      },
+      {
+        "at_ms": 87.464,
+        "after_return": false,
+        "text": "最"
+      },
+      {
+        "at_ms": 92.906,
+        "after_return": false,
+        "text": "后"
+      },
+      {
+        "at_ms": 98.653,
+        "after_return": false,
+        "text": "。"
+      }
+    ]
+  },
+  {
+    "case": "native_inline_code",
+    "repeat": 0,
+    "protocol": "native",
+    "provider_chunks": 27,
+    "provider_ms": 141.196,
+    "public_chunks": 5,
+    "answer_chars": 27,
+    "visible_before_model_return": "请查看 ",
+    "chars_before_model_return": 4,
+    "first_visible_ms": 0.007,
+    "chunks": [
+      {
+        "at_ms": 0.007,
+        "after_return": false,
+        "text": "请"
+      },
+      {
+        "at_ms": 5.571,
+        "after_return": false,
+        "text": "查"
+      },
+      {
+        "at_ms": 10.862,
+        "after_return": false,
+        "text": "看"
+      },
+      {
+        "at_ms": 16.666,
+        "after_return": false,
+        "text": " "
+      },
+      {
+        "at_ms": 147.594,
+        "after_return": true,
+        "text": "`app.py`，然后继续检查后面的所有内容。"
+      }
+    ]
+  },
+  {
+    "case": "native_fenced_code",
+    "repeat": 0,
+    "protocol": "native",
+    "provider_chunks": 38,
+    "provider_ms": 199.631,
+    "public_chunks": 1,
+    "answer_chars": 38,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 206.108,
+    "chunks": [
+      {
+        "at_ms": 206.108,
+        "after_return": true,
+        "text": "```python\nprint('hello')\n```\n代码之后还有解释。"
+      }
+    ]
+  },
+  {
+    "case": "native_business_json",
+    "repeat": 0,
+    "protocol": "native",
+    "provider_chunks": 34,
+    "provider_ms": 176.453,
+    "public_chunks": 1,
+    "answer_chars": 34,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 183.158,
+    "chunks": [
+      {
+        "at_ms": 183.158,
+        "after_return": true,
+        "text": "{\"count\":3,\"description\":\"普通业务数据\"}"
+      }
+    ]
+  },
+  {
+    "case": "json_answer",
+    "repeat": 0,
+    "protocol": "json",
+    "provider_chunks": 30,
+    "provider_ms": 158.489,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 165.808,
+    "chunks": [
+      {
+        "at_ms": 165.808,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  },
+  {
+    "case": "prompt_answer",
+    "repeat": 0,
+    "protocol": "prompt",
+    "provider_chunks": 30,
+    "provider_ms": 155.758,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 162.305,
+    "chunks": [
+      {
+        "at_ms": 162.305,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  },
+  {
+    "case": "native_plain",
+    "repeat": 1,
+    "protocol": "native",
+    "provider_chunks": 19,
+    "provider_ms": 98.484,
+    "public_chunks": 19,
+    "answer_chars": 19,
+    "visible_before_model_return": "这是一段普通回答，应该持续显示到最后。",
+    "chars_before_model_return": 19,
+    "first_visible_ms": 0.009,
+    "chunks": [
+      {
+        "at_ms": 0.009,
+        "after_return": false,
+        "text": "这"
+      },
+      {
+        "at_ms": 5.144,
+        "after_return": false,
+        "text": "是"
+      },
+      {
+        "at_ms": 10.466,
+        "after_return": false,
+        "text": "一"
+      },
+      {
+        "at_ms": 15.817,
+        "after_return": false,
+        "text": "段"
+      },
+      {
+        "at_ms": 21.545,
+        "after_return": false,
+        "text": "普"
+      },
+      {
+        "at_ms": 27.326,
+        "after_return": false,
+        "text": "通"
+      },
+      {
+        "at_ms": 33.065,
+        "after_return": false,
+        "text": "回"
+      },
+      {
+        "at_ms": 38.654,
+        "after_return": false,
+        "text": "答"
+      },
+      {
+        "at_ms": 44.218,
+        "after_return": false,
+        "text": "，"
+      },
+      {
+        "at_ms": 49.811,
+        "after_return": false,
+        "text": "应"
+      },
+      {
+        "at_ms": 55.388,
+        "after_return": false,
+        "text": "该"
+      },
+      {
+        "at_ms": 60.672,
+        "after_return": false,
+        "text": "持"
+      },
+      {
+        "at_ms": 66.229,
+        "after_return": false,
+        "text": "续"
+      },
+      {
+        "at_ms": 71.796,
+        "after_return": false,
+        "text": "显"
+      },
+      {
+        "at_ms": 77.352,
+        "after_return": false,
+        "text": "示"
+      },
+      {
+        "at_ms": 82.52,
+        "after_return": false,
+        "text": "到"
+      },
+      {
+        "at_ms": 88.106,
+        "after_return": false,
+        "text": "最"
+      },
+      {
+        "at_ms": 93.248,
+        "after_return": false,
+        "text": "后"
+      },
+      {
+        "at_ms": 98.498,
+        "after_return": false,
+        "text": "。"
+      }
+    ]
+  },
+  {
+    "case": "native_inline_code",
+    "repeat": 1,
+    "protocol": "native",
+    "provider_chunks": 27,
+    "provider_ms": 141.181,
+    "public_chunks": 5,
+    "answer_chars": 27,
+    "visible_before_model_return": "请查看 ",
+    "chars_before_model_return": 4,
+    "first_visible_ms": 0.008,
+    "chunks": [
+      {
+        "at_ms": 0.008,
+        "after_return": false,
+        "text": "请"
+      },
+      {
+        "at_ms": 5.178,
+        "after_return": false,
+        "text": "查"
+      },
+      {
+        "at_ms": 10.653,
+        "after_return": false,
+        "text": "看"
+      },
+      {
+        "at_ms": 15.854,
+        "after_return": false,
+        "text": " "
+      },
+      {
+        "at_ms": 147.656,
+        "after_return": true,
+        "text": "`app.py`，然后继续检查后面的所有内容。"
+      }
+    ]
+  },
+  {
+    "case": "native_fenced_code",
+    "repeat": 1,
+    "protocol": "native",
+    "provider_chunks": 38,
+    "provider_ms": 201.539,
+    "public_chunks": 1,
+    "answer_chars": 38,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 208.213,
+    "chunks": [
+      {
+        "at_ms": 208.213,
+        "after_return": true,
+        "text": "```python\nprint('hello')\n```\n代码之后还有解释。"
+      }
+    ]
+  },
+  {
+    "case": "native_business_json",
+    "repeat": 1,
+    "protocol": "native",
+    "provider_chunks": 34,
+    "provider_ms": 177.25,
+    "public_chunks": 1,
+    "answer_chars": 34,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 184.481,
+    "chunks": [
+      {
+        "at_ms": 184.481,
+        "after_return": true,
+        "text": "{\"count\":3,\"description\":\"普通业务数据\"}"
+      }
+    ]
+  },
+  {
+    "case": "json_answer",
+    "repeat": 1,
+    "protocol": "json",
+    "provider_chunks": 30,
+    "provider_ms": 157.637,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 164.74,
+    "chunks": [
+      {
+        "at_ms": 164.74,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  },
+  {
+    "case": "prompt_answer",
+    "repeat": 1,
+    "protocol": "prompt",
+    "provider_chunks": 30,
+    "provider_ms": 156.77,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 165.032,
+    "chunks": [
+      {
+        "at_ms": 165.032,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  },
+  {
+    "case": "native_plain",
+    "repeat": 2,
+    "protocol": "native",
+    "provider_chunks": 19,
+    "provider_ms": 98.184,
+    "public_chunks": 19,
+    "answer_chars": 19,
+    "visible_before_model_return": "这是一段普通回答，应该持续显示到最后。",
+    "chars_before_model_return": 19,
+    "first_visible_ms": 0.008,
+    "chunks": [
+      {
+        "at_ms": 0.008,
+        "after_return": false,
+        "text": "这"
+      },
+      {
+        "at_ms": 5.161,
+        "after_return": false,
+        "text": "是"
+      },
+      {
+        "at_ms": 10.548,
+        "after_return": false,
+        "text": "一"
+      },
+      {
+        "at_ms": 15.776,
+        "after_return": false,
+        "text": "段"
+      },
+      {
+        "at_ms": 21.083,
+        "after_return": false,
+        "text": "普"
+      },
+      {
+        "at_ms": 26.353,
+        "after_return": false,
+        "text": "通"
+      },
+      {
+        "at_ms": 31.578,
+        "after_return": false,
+        "text": "回"
+      },
+      {
+        "at_ms": 36.823,
+        "after_return": false,
+        "text": "答"
+      },
+      {
+        "at_ms": 42.454,
+        "after_return": false,
+        "text": "，"
+      },
+      {
+        "at_ms": 47.773,
+        "after_return": false,
+        "text": "应"
+      },
+      {
+        "at_ms": 53.296,
+        "after_return": false,
+        "text": "该"
+      },
+      {
+        "at_ms": 58.617,
+        "after_return": false,
+        "text": "持"
+      },
+      {
+        "at_ms": 64.343,
+        "after_return": false,
+        "text": "续"
+      },
+      {
+        "at_ms": 69.844,
+        "after_return": false,
+        "text": "显"
+      },
+      {
+        "at_ms": 75.327,
+        "after_return": false,
+        "text": "示"
+      },
+      {
+        "at_ms": 81.229,
+        "after_return": false,
+        "text": "到"
+      },
+      {
+        "at_ms": 86.873,
+        "after_return": false,
+        "text": "最"
+      },
+      {
+        "at_ms": 92.55,
+        "after_return": false,
+        "text": "后"
+      },
+      {
+        "at_ms": 98.232,
+        "after_return": false,
+        "text": "。"
+      }
+    ]
+  },
+  {
+    "case": "native_inline_code",
+    "repeat": 2,
+    "protocol": "native",
+    "provider_chunks": 27,
+    "provider_ms": 141.03,
+    "public_chunks": 5,
+    "answer_chars": 27,
+    "visible_before_model_return": "请查看 ",
+    "chars_before_model_return": 4,
+    "first_visible_ms": 0.009,
+    "chunks": [
+      {
+        "at_ms": 0.009,
+        "after_return": false,
+        "text": "请"
+      },
+      {
+        "at_ms": 5.19,
+        "after_return": false,
+        "text": "查"
+      },
+      {
+        "at_ms": 10.793,
+        "after_return": false,
+        "text": "看"
+      },
+      {
+        "at_ms": 16.214,
+        "after_return": false,
+        "text": " "
+      },
+      {
+        "at_ms": 147.466,
+        "after_return": true,
+        "text": "`app.py`，然后继续检查后面的所有内容。"
+      }
+    ]
+  },
+  {
+    "case": "native_fenced_code",
+    "repeat": 2,
+    "protocol": "native",
+    "provider_chunks": 38,
+    "provider_ms": 202.806,
+    "public_chunks": 1,
+    "answer_chars": 38,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 209.443,
+    "chunks": [
+      {
+        "at_ms": 209.443,
+        "after_return": true,
+        "text": "```python\nprint('hello')\n```\n代码之后还有解释。"
+      }
+    ]
+  },
+  {
+    "case": "native_business_json",
+    "repeat": 2,
+    "protocol": "native",
+    "provider_chunks": 34,
+    "provider_ms": 177.955,
+    "public_chunks": 1,
+    "answer_chars": 34,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 185.047,
+    "chunks": [
+      {
+        "at_ms": 185.047,
+        "after_return": true,
+        "text": "{\"count\":3,\"description\":\"普通业务数据\"}"
+      }
+    ]
+  },
+  {
+    "case": "json_answer",
+    "repeat": 2,
+    "protocol": "json",
+    "provider_chunks": 30,
+    "provider_ms": 159.391,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 166.703,
+    "chunks": [
+      {
+        "at_ms": 166.703,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  },
+  {
+    "case": "prompt_answer",
+    "repeat": 2,
+    "protocol": "prompt",
+    "provider_chunks": 30,
+    "provider_ms": 157.617,
+    "public_chunks": 1,
+    "answer_chars": 16,
+    "visible_before_model_return": "",
+    "chars_before_model_return": 0,
+    "first_visible_ms": 164.637,
+    "chunks": [
+      {
+        "at_ms": 164.637,
+        "after_return": true,
+        "text": "这是一段应该逐步显示的最终回答。"
+      }
+    ]
+  }
+]

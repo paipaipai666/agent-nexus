@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="6" time="0.597" timestamp="2026-11-02T10:02:59.939171+08:00" hostname="WangRuPai"><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[native-\u8bf7\u67e5\u770b `app.py`\uff0c\u7136\u540e\u7ee7\u7eed\u3002-\u8bf7\u67e5\u770b `app.py`\uff0c\u7136\u540e\u7ee7\u7eed\u3002]" time="0.026"><failure message="AssertionError: assert '请查看 ' == '请查看 `app.py`，然后继续。'&#10;  &#10;  - 请查看 `app.py`，然后继续。&#10;  + 请查看">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   AssertionError: assert '请查看 ' == '请查看 `app.py`，然后继续。'
+E
+E     - 请查看 `app.py`，然后继续。
+E     + 请查看</failure></testcase><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[native-```python\nprint('hello')\n```\n\u8bf4\u660e\u3002-```python\nprint('hello')\n```\n\u8bf4\u660e\u3002]" time="0.009"><failure message="assert '' == &quot;```python\np...o')\n```\n说明。&quot;&#10;  &#10;  - ```python&#10;  - print('hello')&#10;  - ```&#10;  - 说明。">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   assert '' == "```python\np...o')\n```\n说明。"
+E
+E     - ```python
+E     - print('hello')
+E     - ```
+E     - 说明。</failure></testcase><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[native-{&quot;count&quot;:3,&quot;name&quot;:&quot;model&quot;}-{&quot;count&quot;:3,&quot;name&quot;:&quot;model&quot;}]" time="0.008"><failure message="assert '' == '{&quot;count&quot;:3,&quot;name&quot;:&quot;model&quot;}'&#10;  &#10;  - {&quot;count&quot;:3,&quot;name&quot;:&quot;model&quot;}">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   assert '' == '{"count":3,"name":"model"}'
+E
+E     - {"count":3,"name":"model"}</failure></testcase><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[native-{&quot;answer&quot;:&quot;\u9010\u6b65\u663e\u793a\u56de\u7b54&quot;}-\u9010\u6b65\u663e\u793a\u56de\u7b54]" time="0.008"><failure message="AssertionError: assert '' == '逐步显示回答'&#10;  &#10;  - 逐步显示回答">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   AssertionError: assert '' == '逐步显示回答'
+E
+E     - 逐步显示回答</failure></testcase><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[json-{&quot;answer&quot;:&quot;\u9010\u6b65\u663e\u793a\u56de\u7b54&quot;}-\u9010\u6b65\u663e\u793a\u56de\u7b54]" time="0.007"><failure message="AssertionError: assert '' == '逐步显示回答'&#10;  &#10;  - 逐步显示回答">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   AssertionError: assert '' == '逐步显示回答'
+E
+E     - 逐步显示回答</failure></testcase><testcase classname="tests.unit.test_protocol_output" name="test_answer_content_streams_before_model_returns[prompt-{&quot;answer&quot;:&quot;\u9010\u6b65\u663e\u793a\u56de\u7b54&quot;}-\u9010\u6b65\u663e\u793a\u56de\u7b54]" time="0.008"><failure message="AssertionError: assert '' == '逐步显示回答'&#10;  &#10;  - 逐步显示回答">tests\unit\test_protocol_output.py:314: in test_answer_content_streams_before_model_returns
+    assert agent.run("Show the answer").answer == expected
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:330: in run
+    answer, steps = fsm.run_loop(
+agentnexus\agents\fsm.py:80: in run_loop
+    elif not self._try_auto_advance(ctx, handlers):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\fsm.py:111: in _try_auto_advance
+    self._fire(t, None, ctx, handlers)
+agentnexus\agents\fsm.py:124: in _fire
+    new_events = handler_fn(ctx, event)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+agentnexus\agents\re_act_agent.py:547: in _on_round
+    response_text = call_llm(
+agentnexus\agents\llm_strategy.py:97: in call_llm
+    result = llm_client.think(
+tests\unit\test_protocol_output.py:309: in think
+    assert visible == expected
+E   AssertionError: assert '' == '逐步显示回答'
+E
+E     - 逐步显示回答</failure></testcase></testsuite></testsuites>
