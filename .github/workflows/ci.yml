@@ -54,6 +54,14 @@ jobs:
       - name: Install ripgrep (Windows)
         if: runner.os == 'Windows'
         run: choco install ripgrep -y --no-progress
+      - name: Diagnose Go module
+        shell: bash
+        run: |
+          pwd
+          ls -la go
+          head -5 go/go.mod
+          go env GO111MODULE GOMOD GOWORK
+          go -C go env GOMOD GO111MODULE
       - name: Check formatting
         shell: bash
         run: test -z "$(gofmt -l go)"
