@@ -39,6 +39,7 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ripgrep -y --no-progress
       - name: Check formatting
+        if: runner.os != 'Windows'
         shell: bash
         run: test -z "$(gofmt -l go)"
       - name: Vet
