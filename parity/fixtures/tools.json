@@ -1,0 +1,275 @@
+[
+  {
+    "name": "read_small",
+    "result": "[文件] small.txt (5 行, 共 31 字节, version=31d0cdeb90cb840ea8e3121874b8ed2a1d3cd1860d66228ed8742b2e758d5bcc)\n     1 | alpha\n     2 | beta\n     3 | gamma\n     4 | delta\n     5 | epsilon"
+  },
+  {
+    "name": "read_offset",
+    "result": "[文件] small.txt (5 行, 共 31 字节, version=31d0cdeb90cb840ea8e3121874b8ed2a1d3cd1860d66228ed8742b2e758d5bcc)\n     3 | gamma\n     4 | delta\n... (省略 1 行，可用 offset=4 继续读取)"
+  },
+  {
+    "name": "read_zero_limit",
+    "result": "[文件] small.txt (5 行, 共 31 字节, version=31d0cdeb90cb840ea8e3121874b8ed2a1d3cd1860d66228ed8742b2e758d5bcc)\n     1 | alpha\n     2 | beta\n     3 | gamma\n     4 | delta\n     5 | epsilon"
+  },
+  {
+    "name": "read_medium",
+    "result": "[文件] medium.txt (250 行, 共 2,142 字节, version=e25e7cdfa98e26db43733c71554286027d6578e74d7fa70f5747cd6a1e980a72)\n     1 | line 1\n     2 | line 2\n     3 | line 3\n     4 | line 4\n     5 | line 5\n     6 | line 6\n     7 | line 7\n     8 | line 8\n     9 | line 9\n    10 | line 10\n    11 | line 11\n    12 | line 12\n    13 | line 13\n    14 | line 14\n    15 | line 15\n    16 | line 16\n    17 | line 17\n    18 | line 18\n    19 | line 19\n    20 | line 20\n    21 | line 21\n    22 | line 22\n    23 | line 23\n    24 | line 24\n    25 | line 25\n    26 | line 26\n    27 | line 27\n    28 | line 28\n    29 | line 29\n    30 | line 30\n    31 | line 31\n    32 | line 32\n    33 | line 33\n    34 | line 34\n    35 | line 35\n    36 | line 36\n    37 | line 37\n    38 | line 38\n    39 | line 39\n    40 | line 40\n    41 | line 41\n    42 | line 42\n    43 | line 43\n    44 | line 44\n    45 | line 45\n    46 | line 46\n    47 | line 47\n    48 | line 48\n    49 | line 49\n    50 | line 50\n    51 | line 51\n    52 | line 52\n    53 | line 53\n    54 | line 54\n    55 | line 55\n    56 | line 56\n    57 | line 57\n    58 | line 58\n    59 | line 59\n    60 | line 60\n    61 | line 61\n    62 | line 62\n    63 | line 63\n    64 | line 64\n    65 | line 65\n    66 | line 66\n    67 | line 67\n    68 | line 68\n    69 | line 69\n    70 | line 70\n    71 | line 71\n    72 | line 72\n    73 | line 73\n    74 | line 74\n    75 | line 75\n    76 | line 76\n    77 | line 77\n    78 | line 78\n    79 | line 79\n    80 | line 80\n    81 | line 81\n    82 | line 82\n    83 | line 83\n    84 | line 84\n    85 | line 85\n    86 | line 86\n    87 | line 87\n    88 | line 88\n    89 | line 89\n    90 | line 90\n    91 | line 91\n    92 | line 92\n    93 | line 93\n    94 | line 94\n    95 | line 95\n    96 | line 96\n    97 | line 97\n    98 | line 98\n    99 | line 99\n   100 | line 100\n   101 | line 101\n   102 | line 102\n   103 | line 103\n   104 | line 104\n   105 | line 105\n   106 | line 106\n   107 | line 107\n   108 | line 108\n   109 | line 109\n   110 | line 110\n   111 | line 111\n   112 | line 112\n   113 | line 113\n   114 | line 114\n   115 | line 115\n   116 | line 116\n   117 | line 117\n   118 | line 118\n   119 | line 119\n   120 | line 120\n   121 | line 121\n   122 | line 122\n   123 | line 123\n   124 | line 124\n   125 | line 125\n   126 | line 126\n   127 | line 127\n   128 | line 128\n   129 | line 129\n   130 | line 130\n   131 | line 131\n   132 | line 132\n   133 | line 133\n   134 | line 134\n   135 | line 135\n   136 | line 136\n   137 | line 137\n   138 | line 138\n   139 | line 139\n   140 | line 140\n   141 | line 141\n   142 | line 142\n   143 | line 143\n   144 | line 144\n   145 | line 145\n   146 | line 146\n   147 | line 147\n   148 | line 148\n   149 | line 149\n   150 | line 150\n   151 | line 151\n   152 | line 152\n   153 | line 153\n   154 | line 154\n   155 | line 155\n   156 | line 156\n   157 | line 157\n   158 | line 158\n   159 | line 159\n   160 | line 160\n   161 | line 161\n   162 | line 162\n   163 | line 163\n   164 | line 164\n   165 | line 165\n   166 | line 166\n   167 | line 167\n   168 | line 168\n   169 | line 169\n   170 | line 170\n   171 | line 171\n   172 | line 172\n   173 | line 173\n   174 | line 174\n   175 | line 175\n   176 | line 176\n   177 | line 177\n   178 | line 178\n   179 | line 179\n   180 | line 180\n   181 | line 181\n   182 | line 182\n   183 | line 183\n   184 | line 184\n   185 | line 185\n   186 | line 186\n   187 | line 187\n   188 | line 188\n   189 | line 189\n   190 | line 190\n   191 | line 191\n   192 | line 192\n   193 | line 193\n   194 | line 194\n   195 | line 195\n   196 | line 196\n   197 | line 197\n   198 | line 198\n   199 | line 199\n   200 | line 200\n... (省略 50 行，可用 offset=200 继续读取)"
+  },
+  {
+    "name": "read_large",
+    "result": "[文件] large.txt (1200 行, 共 9,693 字节, version=041c23dea93bbf591c93092ee3a8ba3a1b18b43c4c8761f12b6c1debfbe63189)\n[提示] 文件较大，请指定 offset 和 limit 参数读取具体内容。\n示例: file_read(\"large.txt\", offset=0, limit=200)\n\n--- 前 20 行预览 ---\n     1 | row 1\n     2 | row 2\n     3 | row 3\n     4 | row 4\n     5 | row 5\n     6 | row 6\n     7 | row 7\n     8 | row 8\n     9 | row 9\n    10 | row 10\n    11 | row 11\n    12 | row 12\n    13 | row 13\n    14 | row 14\n    15 | row 15\n    16 | row 16\n    17 | row 17\n    18 | row 18\n    19 | row 19\n    20 | row 20"
+  },
+  {
+    "name": "read_unicode",
+    "result": "[文件] unicode.txt (4 行, 共 49 字节, version=79224ba043f8721c3d3cc95aade9c96404c7a06a300feaba8237ffd7ca415cb9)\n     1 | 第一行\n     2 | \n     3 | 第三行 空格\n     4 | 没有换行结尾"
+  },
+  {
+    "name": "read_missing",
+    "result": "错误: 文件不存在: nope.txt"
+  },
+  {
+    "name": "read_directory",
+    "result": "错误: 路径不是文件: sub"
+  },
+  {
+    "name": "list_default",
+    "result": "[目录] . (10 项):\n  [DIR]  docs/\n  [DIR]  empty/\n  [DIR]  src/\n  [DIR]  sub/\n  [FILE] binary.bin  (4 B, <MTIME>)\n  [FILE] existing.txt  (12 B, <MTIME>)\n  [FILE] large.txt  (9.5 KB, <MTIME>)\n  [FILE] medium.txt  (2.1 KB, <MTIME>)\n  [FILE] small.txt  (31 B, <MTIME>)\n  [FILE] unicode.txt  (49 B, <MTIME>)"
+  },
+  {
+    "name": "list_sub",
+    "result": "[目录] sub (3 项):\n  [FILE] a.py  (23 B, <MTIME>)\n  [FILE] b.txt  (17 B, <MTIME>)\n  [FILE] note.md  (7 B, <MTIME>)"
+  },
+  {
+    "name": "list_pattern",
+    "result": "[目录] sub (1 项):\n  [FILE] a.py  (23 B, <MTIME>)"
+  },
+  {
+    "name": "list_empty",
+    "result": "[目录] empty: (空)"
+  },
+  {
+    "name": "list_missing",
+    "result": "错误: 目录不存在: nope"
+  },
+  {
+    "name": "list_file",
+    "result": "错误: 路径不是目录: small.txt"
+  },
+  {
+    "name": "write_create",
+    "result": {
+      "status": "ok",
+      "message": "[file_write] 已创建 new/dir/created.txt (+2/-0, version=8f9e99332aa14be2fd8e6e7052c0a42ecedf771020a3293170dfefa344da59ac)",
+      "path": "new/dir/created.txt",
+      "mode": "create",
+      "change_type": "added",
+      "changed": true,
+      "version_before": "missing",
+      "version_after": "8f9e99332aa14be2fd8e6e7052c0a42ecedf771020a3293170dfefa344da59ac",
+      "stats": {
+        "added_lines": 2,
+        "removed_lines": 0,
+        "hunks": 1,
+        "before_bytes": 0,
+        "after_bytes": 14
+      },
+      "preview": {
+        "format": "unified_diff",
+        "text": "--- a/new/dir/created.txt\n+++ b/new/dir/created.txt\n@@ -0,0 +1,2 @@\n+hello\n+world",
+        "truncated": false,
+        "max_lines": 120,
+        "max_chars": 8000,
+        "shown_hunks": 1,
+        "total_hunks": 1
+      },
+      "patch": "--- a/new/dir/created.txt\n+++ b/new/dir/created.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n",
+      "patch_ref": null,
+      "is_binary": false,
+      "notes": []
+    }
+  },
+  {
+    "name": "write_overwrite",
+    "result": {
+      "status": "ok",
+      "message": "[file_write] 已覆盖 existing.txt (+1/-1, version=6dab9d4e9f576e278964ca4a2f2c9a93f1cc6bc4af76fe6d837825f577fd593d)",
+      "path": "existing.txt",
+      "mode": "overwrite",
+      "change_type": "modified",
+      "changed": true,
+      "version_before": "386e91255ddeb8ccf8fd124dc6db7a9e0282ac7ecf9eb94d9b5a7b4480e68060",
+      "version_after": "6dab9d4e9f576e278964ca4a2f2c9a93f1cc6bc4af76fe6d837825f577fd593d",
+      "stats": {
+        "added_lines": 1,
+        "removed_lines": 1,
+        "hunks": 1,
+        "before_bytes": 12,
+        "after_bytes": 14
+      },
+      "preview": {
+        "format": "unified_diff",
+        "text": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1,2 @@\n-old\n+new\n content",
+        "truncated": false,
+        "max_lines": 120,
+        "max_chars": 8000,
+        "shown_hunks": 1,
+        "total_hunks": 1
+      },
+      "patch": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1,2 @@\n-old\n+new\n content\n",
+      "patch_ref": null,
+      "is_binary": false,
+      "notes": []
+    }
+  },
+  {
+    "name": "write_append",
+    "result": {
+      "status": "ok",
+      "message": "[file_write] 已追加 existing.txt (+1/-0, version=ded03529cd3ad5f6ebc036430a0ce2c7b99bc44e94c352e08ab9a7e37594fe20)",
+      "path": "existing.txt",
+      "mode": "append",
+      "change_type": "appended",
+      "changed": true,
+      "version_before": "386e91255ddeb8ccf8fd124dc6db7a9e0282ac7ecf9eb94d9b5a7b4480e68060",
+      "version_after": "ded03529cd3ad5f6ebc036430a0ce2c7b99bc44e94c352e08ab9a7e37594fe20",
+      "stats": {
+        "added_lines": 1,
+        "removed_lines": 0,
+        "hunks": 1,
+        "before_bytes": 12,
+        "after_bytes": 18
+      },
+      "preview": {
+        "format": "unified_diff",
+        "text": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1,3 @@\n old\n content\n+tail",
+        "truncated": false,
+        "max_lines": 120,
+        "max_chars": 8000,
+        "shown_hunks": 1,
+        "total_hunks": 1
+      },
+      "patch": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1,3 @@\n old\n content\n+tail\n",
+      "patch_ref": null,
+      "is_binary": false,
+      "notes": []
+    }
+  },
+  {
+    "name": "write_exists",
+    "result": {
+      "status": "error",
+      "message": "错误: 文件已存在: existing.txt。使用 mode='overwrite' 覆盖，或 mode='append' 追加。",
+      "path": "existing.txt",
+      "mode": "create",
+      "changed": false,
+      "error_code": "file_exists"
+    }
+  },
+  {
+    "name": "write_missing_append",
+    "result": {
+      "status": "error",
+      "message": "错误: 文件不存在，无法追加: absent.txt。使用 mode='create' 新建。",
+      "path": "absent.txt",
+      "mode": "append",
+      "changed": false,
+      "error_code": "file_missing"
+    }
+  },
+  {
+    "name": "write_bad_mode",
+    "result": {
+      "status": "error",
+      "message": "错误: 不支持的写入模式 'replace'，可选: create / overwrite / append",
+      "path": "x.txt",
+      "mode": "replace",
+      "changed": false,
+      "error_code": "invalid_mode"
+    }
+  },
+  {
+    "name": "write_version_ok",
+    "result": {
+      "status": "ok",
+      "message": "[file_write] 已覆盖 existing.txt (+1/-2, version=e67763cadfe7831022d87f091ec2182c408f76662705cbc8f0848f15aeb54ab2)",
+      "path": "existing.txt",
+      "mode": "overwrite",
+      "change_type": "modified",
+      "changed": true,
+      "version_before": "386e91255ddeb8ccf8fd124dc6db7a9e0282ac7ecf9eb94d9b5a7b4480e68060",
+      "version_after": "e67763cadfe7831022d87f091ec2182c408f76662705cbc8f0848f15aeb54ab2",
+      "stats": {
+        "added_lines": 1,
+        "removed_lines": 2,
+        "hunks": 1,
+        "before_bytes": 12,
+        "after_bytes": 6
+      },
+      "preview": {
+        "format": "unified_diff",
+        "text": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1 @@\n-old\n-content\n+next",
+        "truncated": false,
+        "max_lines": 120,
+        "max_chars": 8000,
+        "shown_hunks": 1,
+        "total_hunks": 1
+      },
+      "patch": "--- a/existing.txt\n+++ b/existing.txt\n@@ -1,2 +1 @@\n-old\n-content\n+next\n",
+      "patch_ref": null,
+      "is_binary": false,
+      "notes": []
+    }
+  },
+  {
+    "name": "write_version_conflict",
+    "result": {
+      "status": "error",
+      "message": "错误: 文件版本冲突: existing.txt。 期望版本=deadbeef，当前版本=386e91255ddeb8ccf8fd124dc6db7a9e0282ac7ecf9eb94d9b5a7b4480e68060。 请先重新读取文件再决定是否覆盖。",
+      "path": "existing.txt",
+      "mode": "overwrite",
+      "changed": false,
+      "error_code": "version_conflict",
+      "version_before": "386e91255ddeb8ccf8fd124dc6db7a9e0282ac7ecf9eb94d9b5a7b4480e68060"
+    }
+  },
+  {
+    "name": "grep_basic",
+    "result": "grep 搜索结果 (模式: 'needle'):\n  .\\src\\app.py:1  def needle():\n  .\\src\\app.py:2  return 'needle'\n  .\\sub\\a.py:2  needle here\n  .\\sub\\b.txt:2  needle in text"
+  },
+  {
+    "name": "grep_glob",
+    "result": "grep 搜索结果 (模式: 'needle'):\n  .\\sub\\a.py:2  needle here\n  .\\src\\app.py:1  def needle():\n  .\\src\\app.py:2  return 'needle'"
+  },
+  {
+    "name": "grep_regex",
+    "result": "grep 搜索结果 (模式: 'needle\\s+here'):\n  .\\sub\\a.py:2  needle here"
+  },
+  {
+    "name": "grep_short",
+    "result": "[grep_search] 搜索模式至少需要2个字符"
+  },
+  {
+    "name": "grep_missing",
+    "result": "[grep_search] 未找到匹配 'zzzz' 的结果"
+  },
+  {
+    "name": "grep_bad_path",
+    "result": "[grep_search] 未找到匹配 'needle' 的结果"
+  },
+  {
+    "name": "shell_echo",
+    "result": "[stdout]\nhello\nexit_code: 0"
+  },
+  {
+    "name": "shell_exit",
+    "result": "[执行完成，无输出]\nexit_code: 3"
+  },
+  {
+    "name": "shell_stderr",
+    "result": "[stderr]\noops\nexit_code: 0"
+  },
+  {
+    "name": "shell_blocked",
+    "result": "[blocked] 命令已被安全策略拦截: 匹配危险模式 'shutdown\\s+(-s|-h|-r\\s+now)'"
+  }
+]

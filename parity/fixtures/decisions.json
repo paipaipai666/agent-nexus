@@ -1,0 +1,1171 @@
+{
+  "split": [
+    {
+      "input": "",
+      "thought": "",
+      "answer": ""
+    },
+    {
+      "input": "   ",
+      "thought": "",
+      "answer": ""
+    },
+    {
+      "input": "hello",
+      "thought": "",
+      "answer": "hello"
+    },
+    {
+      "input": "Thought: analyze. Final Answer: 42",
+      "thought": "analyze.",
+      "answer": "42"
+    },
+    {
+      "input": "思考：先算一下。最终答案：42",
+      "thought": "先算一下。",
+      "answer": "42"
+    },
+    {
+      "input": "Thought: only thought",
+      "thought": "only thought",
+      "answer": ""
+    },
+    {
+      "input": "  Thought  :  a。b",
+      "thought": "a。",
+      "answer": "b"
+    },
+    {
+      "input": "final answer: 42",
+      "thought": "",
+      "answer": "final answer: 42"
+    },
+    {
+      "input": "Thought: a\nFinal Answer: b",
+      "thought": "a",
+      "answer": "b"
+    },
+    {
+      "input": "分析思考：甲。乙",
+      "thought": "甲。",
+      "answer": "乙"
+    },
+    {
+      "input": "　Thought　:　第一句。第二句",
+      "thought": "第一句。",
+      "answer": "第二句"
+    },
+    {
+      "input": "*_Thought_*: 判断。结果",
+      "thought": "判断。",
+      "answer": "结果"
+    },
+    {
+      "input": "Thinking: one! two",
+      "thought": "one!",
+      "answer": "two"
+    },
+    {
+      "input": "thought没有冒号",
+      "thought": "",
+      "answer": "thought没有冒号"
+    },
+    {
+      "input": "Thought: \n\n",
+      "thought": "",
+      "answer": ""
+    },
+    {
+      "input": "Thought: 甲。",
+      "thought": "甲。",
+      "answer": ""
+    },
+    {
+      "input": "Thought: 甲。 乙",
+      "thought": "甲。",
+      "answer": "乙"
+    },
+    {
+      "input": "Thought: A? B",
+      "thought": "A?",
+      "answer": "B"
+    },
+    {
+      "input": "想法: 甲！乙",
+      "thought": "甲！",
+      "answer": "乙"
+    },
+    {
+      "input": "THOUGHT: x。y",
+      "thought": "x。",
+      "answer": "y"
+    },
+    {
+      "input": "_thinking_: ok. done",
+      "thought": "ok. done",
+      "answer": ""
+    },
+    {
+      "input": "分析: 第一。第二",
+      "thought": "第一。",
+      "answer": "第二"
+    },
+    {
+      "input": "思考: 尾句。",
+      "thought": "尾句。",
+      "answer": ""
+    }
+  ],
+  "visible": [
+    {
+      "response": "",
+      "reasoning": "",
+      "expected": ""
+    },
+    {
+      "response": "",
+      "reasoning": "reasoning",
+      "expected": "reasoning"
+    },
+    {
+      "response": "plain text",
+      "reasoning": "reasoning",
+      "expected": "reasoning"
+    },
+    {
+      "response": "{\"thought\": \"inner\", \"tool\": \"file_read\", \"params\": {}}",
+      "reasoning": "",
+      "expected": "inner"
+    },
+    {
+      "response": "{\"thought\": \"\", \"tool\": \"file_read\", \"params\": {}}",
+      "reasoning": "",
+      "expected": ""
+    },
+    {
+      "response": "{\"answer\": \"42\"}",
+      "reasoning": "",
+      "expected": ""
+    },
+    {
+      "response": "{\"params\": {}}",
+      "reasoning": "",
+      "expected": ""
+    },
+    {
+      "response": "{\"temperature\": \"26\"}",
+      "reasoning": "",
+      "expected": "{\"temperature\": \"26\"}"
+    },
+    {
+      "response": "Thought: hello",
+      "reasoning": "",
+      "expected": "hello"
+    },
+    {
+      "response": "Thought: hello. Final Answer: 42",
+      "reasoning": "",
+      "expected": "hello."
+    },
+    {
+      "response": "分析思考：甲。最终答案：乙",
+      "reasoning": "",
+      "expected": "甲。"
+    },
+    {
+      "response": "  *Thought*:  x  ",
+      "reasoning": "  ",
+      "expected": "x"
+    }
+  ],
+  "native": [
+    {
+      "input": {
+        "response_text": "",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "fault",
+        "no_tools_no_text": true
+      }
+    },
+    {
+      "input": {
+        "response_text": "answer",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "answer"
+      }
+    },
+    {
+      "input": {
+        "response_text": "answer",
+        "reasoning_text": "why",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "answer",
+        "display_thought": "why"
+      }
+    },
+    {
+      "input": {
+        "response_text": "answer",
+        "reasoning_text": "why",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": true
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "answer",
+        "persist_reasoning": "why"
+      }
+    },
+    {
+      "input": {
+        "response_text": "",
+        "reasoning_text": "why",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "why"
+      }
+    },
+    {
+      "input": {
+        "response_text": "Thought: think. Final Answer: 42",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "42",
+        "display_thought": "think."
+      }
+    },
+    {
+      "input": {
+        "response_text": "Thought: think",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "think"
+      }
+    },
+    {
+      "input": {
+        "response_text": "",
+        "reasoning_text": "",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ],
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "response_text": "I will read it.",
+        "reasoning_text": "",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ],
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ],
+        "thought": "I will read it.",
+        "text": "I will read it."
+      }
+    },
+    {
+      "input": {
+        "response_text": "",
+        "reasoning_text": "plan",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {}
+          }
+        ],
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {}
+          }
+        ],
+        "thought": "plan"
+      }
+    },
+    {
+      "input": {
+        "response_text": "x",
+        "reasoning_text": "",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {}
+          }
+        ],
+        "truncated": true,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "fail_pending_calls": true,
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": {
+        "response_text": "x",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": true,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": {
+        "response_text": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ],
+        "recovered_protocol_json": true
+      }
+    },
+    {
+      "input": {
+        "response_text": "{\"tool\": \"missing\", \"params\": {}}",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "{\"tool\": \"missing\", \"params\": {}}"
+      }
+    },
+    {
+      "input": {
+        "response_text": "{\"answer\": \"42\"}",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "42",
+        "recovered_protocol_json": true
+      }
+    },
+    {
+      "input": {
+        "response_text": "{\"温度\": \"26°C\"}",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "answer",
+        "text": "{\"温度\": \"26°C\"}"
+      }
+    },
+    {
+      "input": {
+        "response_text": "preface {\"tool\": \"file_read\", \"params\": {\"path\": \"b\"}}",
+        "reasoning_text": "",
+        "tool_calls": null,
+        "truncated": false,
+        "streamed": false
+      },
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "b"
+            }
+          }
+        ],
+        "recovered_protocol_json": true
+      }
+    }
+  ],
+  "json": [
+    {
+      "input": "",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "reason": "EMPTY_RESPONSE"
+      }
+    },
+    {
+      "input": "",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "reason": "EMPTY_RESPONSE"
+      }
+    },
+    {
+      "input": "{\"type\": \"answer\", \"text\": \"42\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "detail": "JSON missing 'tool' or 'answer' key",
+        "reason": "PARSE_ERROR"
+      }
+    },
+    {
+      "input": "{\"type\": \"answer\", \"text\": \"42\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": \"42\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "42"
+      }
+    },
+    {
+      "input": "{\"answer\": \"42\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+      "truncated": false,
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+      "truncated": false,
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {
+              "path": "a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"error\", \"reason\": \"bad\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "detail": "JSON missing 'tool' or 'answer' key",
+        "reason": "PARSE_ERROR"
+      }
+    },
+    {
+      "input": "{\"type\": \"error\", \"reason\": \"bad\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"unknown\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "unknown"
+      }
+    },
+    {
+      "input": "{\"type\": \"unknown\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"temperature\": \"26\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "26"
+      }
+    },
+    {
+      "input": "{\"temperature\": \"26\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "not json",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "detail": "JSON parse failed after all repair attempts",
+        "reason": "PARSE_ERROR"
+      }
+    },
+    {
+      "input": "not json",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "```json\n{\"answer\": \"42\"}\n```",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "42"
+      }
+    },
+    {
+      "input": "```json\n{\"answer\": \"42\"}\n```",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": \"42\",}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "42"
+      }
+    },
+    {
+      "input": "{\"answer\": \"42\",}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "｛\"answer\"：\"42\"｝",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "42"
+      }
+    },
+    {
+      "input": "｛\"answer\"：\"42\"｝",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": \"line\nnext\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "line\nnext"
+      }
+    },
+    {
+      "input": "{\"answer\": \"line\nnext\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": \"unterminated}",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "detail": "JSON parse failed after all repair attempts",
+        "reason": "PARSE_ERROR"
+      }
+    },
+    {
+      "input": "{\"answer\": \"unterminated}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": \"quote \\\" inner\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "quote \" inner"
+      }
+    },
+    {
+      "input": "{\"answer\": \"quote \\\" inner\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"answer\", \"text\": \"x\", \"extra\": 1}",
+      "truncated": false,
+      "expected": {
+        "kind": "fault",
+        "detail": "JSON missing 'tool' or 'answer' key",
+        "reason": "PARSE_ERROR"
+      }
+    },
+    {
+      "input": "{\"type\": \"answer\", \"text\": \"x\", \"extra\": 1}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"a\": 1}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "1"
+      }
+    },
+    {
+      "input": "{\"a\": 1}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": 42}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "42"
+      }
+    },
+    {
+      "input": "{\"answer\": 42}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": true}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "True"
+      }
+    },
+    {
+      "input": "{\"answer\": true}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": null}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "None"
+      }
+    },
+    {
+      "input": "{\"answer\": null}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": {\"nested\": 1}}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "{'nested': 1}"
+      }
+    },
+    {
+      "input": "{\"answer\": {\"nested\": 1}}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"answer\": [\"a\", \"b\"]}",
+      "truncated": false,
+      "expected": {
+        "kind": "answer",
+        "text": "['a', 'b']"
+      }
+    },
+    {
+      "input": "{\"answer\": [\"a\", \"b\"]}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"missing\", \"params\": {}}",
+      "truncated": false,
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "missing",
+            "arguments": {}
+          }
+        ]
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"missing\", \"params\": {}}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"file_read\", \"params\": \"not-a-dict\"}",
+      "truncated": false,
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {}
+          }
+        ]
+      }
+    },
+    {
+      "input": "{\"type\": \"tool_call\", \"tool\": \"file_read\", \"params\": \"not-a-dict\"}",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    },
+    {
+      "input": "{\"tool\": \"file_read\", \"params\": {}} trailing",
+      "truncated": false,
+      "expected": {
+        "kind": "tools",
+        "tool_calls": [
+          {
+            "name": "file_read",
+            "arguments": {}
+          }
+        ]
+      }
+    },
+    {
+      "input": "{\"tool\": \"file_read\", \"params\": {}} trailing",
+      "truncated": true,
+      "expected": {
+        "kind": "fault",
+        "detail": "finish_reason=length",
+        "reason": "TRUNCATED"
+      }
+    }
+  ],
+  "strategy": [
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [],
+      "expected": "PROMPT_JSON"
+    },
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "PROMPT_JSON"
+    },
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "PROMPT_JSON"
+    },
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": false,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "PROMPT_JSON"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": false,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "PROMPT_JSON"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": true,
+      "json_mode": false,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [],
+      "expected": "NATIVE_TOOLS"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "tool_calling"
+      ],
+      "expected": "JSON_MODE"
+    },
+    {
+      "tool": true,
+      "json_mode": true,
+      "unknown": [
+        "tool_calling",
+        "json_mode"
+      ],
+      "failed": [
+        "json_mode"
+      ],
+      "expected": "NATIVE_TOOLS"
+    }
+  ]
+}

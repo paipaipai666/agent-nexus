@@ -1,0 +1,1996 @@
+{
+  "catalog": {
+    "schema_versions": [
+      1,
+      2
+    ],
+    "tables": {
+      "document_chunks": {
+        "columns": [
+          {
+            "default": null,
+            "name": "chunk_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "kb_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "document_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "document_version",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "chunk_index",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "raw_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "indexed_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "sparse_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "section_index",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "page_number",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "from": "document_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "source_documents",
+            "to": "document_id"
+          },
+          {
+            "from": "kb_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "knowledge_bases",
+            "to": "kb_id"
+          }
+        ],
+        "indexes": [
+          {
+            "columns": [
+              "document_id"
+            ],
+            "name": "idx_document_chunks_document_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "document_version"
+            ],
+            "name": "idx_document_chunks_document_version",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "kb_id"
+            ],
+            "name": "idx_document_chunks_kb_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "chunk_id"
+            ],
+            "name": "sqlite_autoindex_document_chunks_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "ingestion_runs": {
+        "columns": [
+          {
+            "default": null,
+            "name": "run_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "kb_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "source_uri",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "status",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "error_message",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "documents_seen",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "0",
+            "name": "chunks_written",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "started_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "finished_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "from": "kb_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "knowledge_bases",
+            "to": "kb_id"
+          }
+        ],
+        "indexes": [
+          {
+            "columns": [
+              "kb_id"
+            ],
+            "name": "idx_ingestion_runs_kb_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "status"
+            ],
+            "name": "idx_ingestion_runs_status",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "run_id"
+            ],
+            "name": "sqlite_autoindex_ingestion_runs_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "kb_content_revisions": {
+        "columns": [
+          {
+            "default": null,
+            "name": "kb_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "revision",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "kb_id"
+            ],
+            "name": "sqlite_autoindex_kb_content_revisions_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "kb_deletion_log": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "namespace",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "document_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "chunk_ids_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'failed'",
+            "name": "status",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "error_message",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "status"
+            ],
+            "name": "idx_kb_deletion_log_status",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        ]
+      },
+      "knowledge_bases": {
+        "columns": [
+          {
+            "default": null,
+            "name": "kb_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "namespace",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "display_name",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "collection_name",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "description",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "collection_name"
+            ],
+            "name": "idx_knowledge_bases_collection_name",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "kb_id"
+            ],
+            "name": "sqlite_autoindex_knowledge_bases_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          },
+          {
+            "columns": [
+              "namespace"
+            ],
+            "name": "sqlite_autoindex_knowledge_bases_2",
+            "origin": "u",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "schema_versions": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "version",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "applied_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": []
+      },
+      "source_documents": {
+        "columns": [
+          {
+            "default": null,
+            "name": "document_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "kb_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "source_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "source_uri",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "document_version",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "content",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "raw_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "indexed_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "sparse_text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "sections_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "from": "kb_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "knowledge_bases",
+            "to": "kb_id"
+          }
+        ],
+        "indexes": [
+          {
+            "columns": [
+              "document_version"
+            ],
+            "name": "idx_source_documents_document_version",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "kb_id"
+            ],
+            "name": "idx_source_documents_kb_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "source_id"
+            ],
+            "name": "idx_source_documents_source_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "document_id"
+            ],
+            "name": "sqlite_autoindex_source_documents_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "wiki_calibration": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "thresholds_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'{}'",
+            "name": "confusion_matrix_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "sample_size",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "calibrated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": []
+      },
+      "wiki_canonical_definitions": {
+        "columns": [
+          {
+            "default": null,
+            "name": "page_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "term",
+            "notnull": 1,
+            "pk": 2,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "definitions_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "consensus",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0.0",
+            "name": "divergence",
+            "notnull": 1,
+            "pk": 0,
+            "type": "REAL"
+          },
+          {
+            "default": null,
+            "name": "last_recalculated",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "from": "page_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "wiki_pages",
+            "to": "page_id"
+          }
+        ],
+        "indexes": [
+          {
+            "columns": [
+              "page_id",
+              "term"
+            ],
+            "name": "sqlite_autoindex_wiki_canonical_definitions_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "wiki_dependency_graph": {
+        "columns": [
+          {
+            "default": null,
+            "name": "source_page_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "dependent_page_id",
+            "notnull": 1,
+            "pk": 2,
+            "type": "TEXT"
+          },
+          {
+            "default": "'references'",
+            "name": "relation_type",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "dependent_page_id"
+            ],
+            "name": "idx_wiki_dep_dependent",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "source_page_id"
+            ],
+            "name": "idx_wiki_dep_source",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "source_page_id",
+              "dependent_page_id"
+            ],
+            "name": "sqlite_autoindex_wiki_dependency_graph_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "wiki_pages": {
+        "columns": [
+          {
+            "default": null,
+            "name": "page_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "title",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'concept'",
+            "name": "page_type",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "content",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'high'",
+            "name": "confidence",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "flags_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "source_namespace",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "confidence"
+            ],
+            "name": "idx_wiki_pages_confidence",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "source_namespace"
+            ],
+            "name": "idx_wiki_pages_source_namespace",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "page_id"
+            ],
+            "name": "sqlite_autoindex_wiki_pages_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "wiki_review_queue": {
+        "columns": [
+          {
+            "default": null,
+            "name": "item_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": "3",
+            "name": "priority",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "page_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "statement_id",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "description",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'pending'",
+            "name": "status",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "deadline",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "resolved_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "priority"
+            ],
+            "name": "idx_wiki_review_priority",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "status"
+            ],
+            "name": "idx_wiki_review_status",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "item_id"
+            ],
+            "name": "sqlite_autoindex_wiki_review_queue_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "wiki_statements": {
+        "columns": [
+          {
+            "default": null,
+            "name": "statement_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "page_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "text",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'synthesis'",
+            "name": "synthesis_level",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "source_chunk_ids_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "canonical_term",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "verified_synthesis_level",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [
+          {
+            "from": "page_id",
+            "match": "NONE",
+            "on_delete": "CASCADE",
+            "on_update": "NO ACTION",
+            "table": "wiki_pages",
+            "to": "page_id"
+          }
+        ],
+        "indexes": [
+          {
+            "columns": [
+              "canonical_term"
+            ],
+            "name": "idx_wiki_statements_canonical_term",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "page_id"
+            ],
+            "name": "idx_wiki_statements_page_id",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "statement_id"
+            ],
+            "name": "sqlite_autoindex_wiki_statements_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      }
+    },
+    "triggers": [
+      {
+        "name": "kb_chunks_delete_revision",
+        "sql": "CREATE TRIGGER kb_chunks_delete_revision AFTER DELETE ON document_chunks BEGIN INSERT INTO kb_content_revisions (kb_id, revision) VALUES (OLD.kb_id, 1) ON CONFLICT(kb_id) DO UPDATE SET revision = revision + 1; END",
+        "table": "document_chunks"
+      },
+      {
+        "name": "kb_chunks_insert_revision",
+        "sql": "CREATE TRIGGER kb_chunks_insert_revision AFTER INSERT ON document_chunks BEGIN INSERT INTO kb_content_revisions (kb_id, revision) VALUES (NEW.kb_id, 1) ON CONFLICT(kb_id) DO UPDATE SET revision = revision + 1; END",
+        "table": "document_chunks"
+      },
+      {
+        "name": "kb_chunks_update_revision",
+        "sql": "CREATE TRIGGER kb_chunks_update_revision AFTER UPDATE ON document_chunks BEGIN INSERT INTO kb_content_revisions (kb_id, revision) VALUES (OLD.kb_id, 1) ON CONFLICT(kb_id) DO UPDATE SET revision = revision + 1; INSERT INTO kb_content_revisions (kb_id, revision) SELECT NEW.kb_id, 1 WHERE NEW.kb_id != OLD.kb_id ON CONFLICT(kb_id) DO UPDATE SET revision = revision + 1; END",
+        "table": "document_chunks"
+      }
+    ]
+  },
+  "memory": {
+    "schema_versions": [
+      1,
+      2,
+      3
+    ],
+    "tables": {
+      "collaboration_messages": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "run_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "request_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "subagent_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "child_run_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "envelope",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'queued'",
+            "name": "delivery",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "step_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "''",
+            "name": "question_state",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "reason",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "1",
+            "name": "revision",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "ts",
+            "notnull": 1,
+            "pk": 0,
+            "type": "REAL"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "id"
+            ],
+            "name": "idx_collaboration_session",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "session_id",
+              "run_id",
+              "request_id"
+            ],
+            "name": "sqlite_autoindex_collaboration_messages_1",
+            "origin": "u",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "context_snapshots": {
+        "columns": [
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "run_id",
+            "notnull": 1,
+            "pk": 2,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "step_id",
+            "notnull": 1,
+            "pk": 3,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "ts",
+            "notnull": 1,
+            "pk": 0,
+            "type": "REAL"
+          },
+          {
+            "default": null,
+            "name": "message_count",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "char_count",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "messages",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "run_id",
+              "step_id"
+            ],
+            "name": "sqlite_autoindex_context_snapshots_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "conversation_checkpoints": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "parent_id",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "stm_snapshot",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "question",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "answer",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "created_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "message_count",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "created_at"
+            ],
+            "name": "idx_cp_session",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "id"
+            ],
+            "name": "sqlite_autoindex_conversation_checkpoints_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "conversation_messages": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "role",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "content",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "ts",
+            "notnull": 1,
+            "pk": 0,
+            "type": "REAL"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "id"
+            ],
+            "name": "idx_msg_session",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        ]
+      },
+      "conversation_redo": {
+        "columns": [
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "position",
+            "notnull": 1,
+            "pk": 2,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "checkpoint_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "position"
+            ],
+            "name": "sqlite_autoindex_conversation_redo_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "conversation_sessions": {
+        "columns": [
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "workspace_path",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "profile",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "head_checkpoint_id",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "preview",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "created_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "updated_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "total_input_tokens",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "0",
+            "name": "total_output_tokens",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "0",
+            "name": "step_count",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "workspace_path",
+              "updated_at"
+            ],
+            "name": "idx_sessions_workspace",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "session_id"
+            ],
+            "name": "sqlite_autoindex_conversation_sessions_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "long_term_memories": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'general'",
+            "name": "category",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "content",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0.5",
+            "name": "importance",
+            "notnull": 0,
+            "pk": 0,
+            "type": "REAL"
+          },
+          {
+            "default": "'{}'",
+            "name": "metadata_json",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "chroma_id",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "last_accessed_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "superseded_by",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "created_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "access_count",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "1",
+            "name": "embedding_synced",
+            "notnull": 0,
+            "pk": 0,
+            "type": "INTEGER"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "category"
+            ],
+            "name": "idx_ltm_category",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "session_id"
+            ],
+            "name": "idx_ltm_session",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        ]
+      },
+      "pending_memories": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": "'user'",
+            "name": "scope",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "workspace_path",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "kind",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'fact'",
+            "name": "category",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "content",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "''",
+            "name": "context",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0.8",
+            "name": "importance",
+            "notnull": 0,
+            "pk": 0,
+            "type": "REAL"
+          },
+          {
+            "default": "'curator'",
+            "name": "source",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'[]'",
+            "name": "source_ids",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'pending'",
+            "name": "status",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "created_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "status"
+            ],
+            "name": "idx_pending_status",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        ]
+      },
+      "schema_versions": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "version",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "datetime('now')",
+            "name": "applied_at",
+            "notnull": 0,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": []
+      },
+      "session_events": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 0,
+            "pk": 1,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "run_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "seq",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "ts",
+            "notnull": 1,
+            "pk": 0,
+            "type": "REAL"
+          },
+          {
+            "default": null,
+            "name": "event_type",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "0",
+            "name": "step_id",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": "'{}'",
+            "name": "payload",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "id"
+            ],
+            "name": "idx_session_events_session",
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          },
+          {
+            "columns": [
+              "session_id",
+              "run_id",
+              "seq"
+            ],
+            "name": "sqlite_autoindex_session_events_1",
+            "origin": "u",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      },
+      "session_todos": {
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "notnull": 1,
+            "pk": 2,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "name": "session_id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "description",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": "'pending'",
+            "name": "status",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "name": "updated_at",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "columns": [
+              "session_id",
+              "id"
+            ],
+            "name": "sqlite_autoindex_session_todos_1",
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        ]
+      }
+    },
+    "triggers": []
+  }
+}

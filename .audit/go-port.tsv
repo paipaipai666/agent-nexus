@@ -1,0 +1,127 @@
+2026-12-07T10:20	phase	program	Go rewrite of AgentNexus; Python implementation retained as parity oracle
+2026-12-07T10:20	decision	scope	Desktop Electron/React stays; Go replaces the Python backend and TUI
+2026-12-07T10:20	decision	storage	Keep ~/.agentnexus SQLite schemas and JSONL formats so existing data stays readable
+2026-12-07T10:20	decision	verification	Golden fixtures captured from Python; Go tests replay them
+2026-12-07T10:26	unit	jsonx	Robust JSON repair ported; parity fixture covers fences, mojibake, unclosed strings
+2026-12-07T10:26	unit	decisions	Native/JSON interpretation, thought splitting, strategy selection ported; parity green
+2026-12-07T10:27	unit	fsm	6-state/14-transition machine ported with auto-advance and cancellation; tests green
+2026-12-07T10:34	unit	config	Settings defaults, YAML, env precedence, provider migration, validation ported; 14 fixture cases green
+2026-12-07T10:41	unit	llm	OpenAI and Anthropic streaming codecs ported; request and response parity green
+2026-12-07T10:49	unit	store	Timeline, LTM, todos, checkpoints, RAG catalog, wiki schemas ported; schema parity green2026-12-07T10:58	unit	tools	file_read/list/write, shell_exec, grep_search, todo tools ported; 32 Python-captured cases green
+2026-12-07T11:02	unit	prompts	ReAct templates, persona, behavior fragments, environment block, AGENTS.md hierarchy ported; parity green
+2026-12-07T11:05	unit	agent	ReAct loop with native + JSON strategies, retries, degradation, tool batching, todo fast path; scripted-provider tests green
+2026-12-07T11:07	unit	trace	JSONL span writer/reader matches Python record shape; logs list/view read Python-produced traces
+2026-12-07T11:08	unit	sessions	conversation_sessions query, preview fallback, workspace scoping, latest-session lookup ported; read Python-created DB
+2026-12-07T11:09	unit	version	checkpoint commit, message journal, session stats persistence ported
+2026-12-07T11:10	unit	tui	line-mode chat REPL with interactive HITL approval, session commit, --continue and sessions --restore
+2026-12-07T11:10	verify	e2e	mock OpenAI SSE server: nexus tui -> answer, tool gateway, session persisted and listed
+2026-12-07T11:10	verify	gate	go vet clean; gofmt clean; 70 tests across 12 packages; fixtures regenerate via parity/capture_all.py
+2026-12-07T11:10	gap	memory	STM compression, LTM SQLite/Chroma, curator, project memory not ported
+2026-12-07T11:10	gap	rag	loaders, chunking, sentence-transformers embeddings, Chroma, BM25/RRF/rerank not ported
+2026-12-07T11:10	gap	wiki	store schema ported; service, verifier, confidence routing, lint not ported
+2026-12-07T11:10	gap	server	FastAPI HTTP/WS routes and desktop contract not ported
+2026-12-07T11:10	gap	agent-extra	MCP, subagents, skills routing, hooks, plan mode, collaboration mailbox not ported
+2026-12-07T11:10	gap	tools	web_search, web_fetch, kb_search, memory/history tools, subagent/reaction/plan tools not ported
+2026-12-07T11:10	gap	cli	kb, wiki, memory, eval, skill, hooks, health, alerts, serve not ported; Rich output formatting not byte-matched
+2026-12-07T11:10	gap	tui	Textual screens/keybindings not ported; current REPL is line-mode
+2026-12-07T11:10	gap	eval	observability stats/drift/alerting and evaluation suites not ported
+2026-12-07T15:20	unit	memory	STM WAL/compaction/snip/fold, LTM SQLite eviction/dedup/lexical search/pending/stats, project memory and extraction implemented
+2026-12-07T15:20	unit	rag	recursive/fixed/semantic chunking parity; fallback embeddings, catalog CRUD, go_vectors, hybrid BM25+dense RRF, context expansion, ingestion runs
+2026-12-07T15:20	unit	wiki	store CRUD, ingest with chunk extraction + mechanical verification, confidence routing, query fallback, lint/review/backfill/clone stats
+2026-12-07T15:20	unit	cli	kb, wiki, memory, skill, hooks, mcp, eval task/suite/RAG commands implemented; serve/tui/sessions/config/logs/stats/audit retained
+2026-12-07T15:20	unit	server	desktop core routes: chat/WS/recovery/submissions/context, config/providers/persona/capabilities/discover, memory, KB, wiki, skills, hooks, MCP, eval, stats/logs/audit/version, alerts
+2026-12-07T15:20	unit	hooks	config/user/project discovery, sha256 fingerprints, trust approve/revoke, command execution with scrubbed env, blocking exit 2, journal
+2026-12-07T15:20	unit	mcp	stdio and streamable HTTP JSON-RPC clients, initialize/tools/resources/prompts, proxy tool registration, status/retry/reload/enable/disable
+2026-12-07T15:20	unit	subagent	subagent_run with explorer/executor presets, tool restriction, concurrency cap, cancellation; runtime subagent listing routes
+2026-12-07T15:20	unit	plan	per-session plan mode, read-only enforcement, exit_plan_mode approval via HITL channel, plan persistence
+2026-12-07T15:20	unit	eval	embedded 65 tasks + 6 suites, weighted graders (llm rubric fallback, tool_calls, transcript), reports/baseline/compare/stats, 60-sample RAG eval
+2026-12-07T15:20	unit	tui	line-mode REPL now runs on Runtime: skills, plan mode, thinking effort, todos, memory, confirmations, MCP/hooks/web/subagents
+2026-12-07T15:20	verify	gate	go vet clean; gofmt clean; 80+ tests across 21 packages; TUI mock SSE smoke; KB/wiki CLI smoke; MCP stdio mock smoke; eval task and RAG eval smoke
+2026-12-07T15:20	gap	embeddings	sentence-transformers/ONNX real model not ported; deterministic hash embedding used, so dense ranking differs from Python installations with cached models
+2026-12-07T15:20	gap	chroma	existing Python Chroma vector directory is not read; Go uses additive go_vectors and requires reindex for old KBs
+2026-12-07T15:20	gap	tui-textual	Textual screens/keybindings/widgets not replicated; line-mode REPL covers chat, HITL, skills, plan, memory, todos
+2026-12-07T15:20	gap	subagent-async	subagent_start/send/wait collaboration mailbox not ported; synchronous subagent_run only
+2026-12-07T15:20	gap	eval-bench	beir-lite/multihop retrieval benchmarks and fine-grained memory/trajectory evaluators not ported
+2026-12-07T16:05	unit	loaders	md/txt/html/json/docx/xlsx/pdf text extraction implemented; docx/pdf/html/zip tests green
+2026-12-07T16:05	unit	cli-parity	eval task/suite nested commands, health, alerts, mcp, hooks, skill, memory, wiki, kb groups registered
+2026-12-07T16:05	unit	server-extra	runtime status without session, recovery/retry-save/submission receipts, context snapshots, config discover/settable keys, provider secret preservation
+2026-12-07T16:05	unit	subagent-collab	subagent_start/wait/send tools and runtime message storage; child does not yet consume queued messages
+2026-12-07T16:05	verify	gate	go vet clean; gofmt clean; 83 tests across 22 packages; race clean for app/server/hooks; fixtures regenerated; TUI/KB/wiki/MCP/eval/RAG smokes green
+2026-12-07T16:40	unit	recovery	run recovery persisted as run_recovery timeline event; restart snapshot lookup, submission receipts, retry-save, per-session token snapshot
+2026-12-07T16:40	unit	attachments	path/mime/size validation, image base64 inline content for OpenAI/Anthropic, absolute-path authorization for file_read, attachment manifest
+2026-12-07T16:40	unit	memory-api	long-term memory routes now operate without an active session; pending approve/reject and clear use runtime LTM
+2026-12-07T16:40	verify	e2e	TUI mock SSE answer; DOCX KB add/search smoke; go test 83 across 22 packages; vet/gofmt clean
+2026-12-07T17:10	unit	wiki-calibrate	threshold grid search over human labels with jaccard/embedding similarity, confusion rates, CLI command
+2026-12-07T17:10	unit	server-recovery	run_recovery persisted; restart recovery lookup; submission receipt fallback with interrupted status; session restore on todos/checkpoints/plan/effort/version
+2026-12-07T17:10	verify	gate	go vet clean; gofmt clean; 85 tests across 22 packages; race clean app/server/hooks; fixtures regenerated; TUI/KB/wiki/MCP/eval/RAG smoke green
+2026-12-07T17:30	unit	subagent-inbox	child agent drains injected user messages between rounds; subagent_send now affects a running child
+2026-12-07T17:30	verify	gate	go vet clean; gofmt clean; 85 tests across 22 packages; race clean app/server/hooks; fixtures regenerated
+2026-12-07T18:00	unit	desktop-binary	cmd/agentnexus produces the binary name Electron spawns (agentnexus[.exe]); cmd/nexus remains the CLI name
+2026-12-07T18:00	verify	gate	parity fixtures regenerated; gofmt clean; go vet clean; 85 tests across 23 packages; build both cmd/agentnexus and cmd/nexus
+2026-12-07T19:00	unit	subagent-mailbox	child subagent_report/subagent_ask tools, parent subagent_send question_id answers, subagent_wait surfaces pending questions
+2026-12-07T19:00	unit	skills-workflow	SKILL.md and workflow.yaml discovery, workflow prompt/fragments/success criteria context, keyword auto-route with min score and margin
+2026-12-07T19:00	unit	tui-commands	status/config/sessions/new/resume/history/search/plan/skills/skill/todos/memory/effort commands on the Runtime-backed REPL
+2026-12-07T19:00	unit	eval-bench-list	benchmark suite listing parity; dataset-backed BEIR/MultiHop execution remains unavailable offline
+2026-12-07T19:00	verify	gate	go vet clean; gofmt clean; 87 tests across 23 packages; race clean app/skills/server; fixtures regenerated; TUI smoke with /status /config /history /new
+2026-12-07T20:00	unit	memory-reflect	recent note/task/error memories, LLM pattern extraction, pending quarantine proposals, CLI and POST /api/memory/reflect
+2026-12-07T20:00	unit	wiki-lint	coverage gaps, definition conflicts, semantic drift, review enqueue; calibration persistence and GET /api/wiki/calibration
+2026-12-07T20:00	unit	kb-deletions	deletion log, failed list, retry, rollback when document still exists
+2026-12-07T20:00	verify	gate	go vet clean; gofmt clean; 88 tests across 23 packages; wiki lint/calibrate CLI smoke green
+2026-12-07T21:00	unit	tui-bubble	Bubble Tea full-screen TUI with chat log, streaming, tool cards, status bar, help, confirmation modal, slash commands; line REPL retained for non-TTY
+2026-12-07T21:00	unit	eval-agent	deterministic agent/trajectory report from JSONL spans: answer rate, tool success, truncation/error, latency percentiles, tool breakdown, CI gate
+2026-12-07T21:00	unit	eval-cli	agent, ci, trajectory, transcript list/show/failures, tool-selection, coherence, memory, benchmark list commands
+2026-12-07T21:00	verify	gate	go vet clean; gofmt clean; 91 tests across 23 packages; race clean app/skills/server/cli; parity fixtures regenerated; both binaries build
+2026-12-07T22:00	unit	eval-advanced	component/code-bench/fine-grained/memory-bench/hallucination commands; LLM faithfulness judge over trace task answers and tool context
+2026-12-07T22:00	unit	tui-bubble	Bubble Tea dependency added; full-screen chat UI with streaming, tool cards, confirmation modal, status/help, session/skill/plan/effort commands
+2026-12-07T22:00	verify	gate	go vet clean; gofmt clean; 91 tests across 23 packages; race clean cli/eval/app; both binaries build; parity fixtures regenerated
+2026-12-07T23:00	unit	rag-lazy-index	searches lazily embed catalog chunks missing from go_vectors, so legacy Python catalog/Chroma-derived KBs become searchable without manual reindex
+2026-12-07T23:00	unit	eval-cli-complete	calibrate sample export/agreement, fg report, component, code-bench, fine-grained, memory, memory-bench, hallucination, transcript, agent, ci, trajectory
+2026-12-07T23:00	verify	gate	go vet clean; gofmt clean; 91 tests across 23 packages; race clean app/rag/cli/eval; parity fixtures regenerated; both binaries build
+2026-12-07T23:00	gap	embedding-model	cached SentenceTransformer tensors require PyTorch; Go falls back exactly when Python has no cached snapshot, but cached-model inference is not implemented
+2026-12-07T23:45	unit	embedding-native	pure Go BERT inference from safetensors; BERT/WordPiece tokenizer; CLS pooling + L2 normalization; manual parity with SentenceTransformer on BGE-small-zh matched to 1e-7
+2026-12-07T23:45	unit	model-prepare	async /api/kb/models/embedding/prepare with download state; CLI kb prepare; Windows WinINET proxy detection; model status cached/missing/downloading/failed
+2026-12-07T23:45	unit	rag-reindex	legacy catalog chunks lazily embedded into go_vectors; vectors reset when a real model becomes available
+2026-12-07T23:45	verify	gate	go vet clean; gofmt clean; 92 tests across 23 packages; model inference parity checked manually against Python
+2026-12-08T00:30	unit	embedding-native	resolved: pure Go safetensors BERT + WordPiece tokenizer + CLS pooling/L2; prepare downloads HF assets; manual embedding parity with SentenceTransformer matched at 1e-7
+2026-12-08T00:30	unit	model-async	async prepare states downloading/cached/failed, runtime embedder hot-swap, go_vectors reset, memory embedders updated
+2026-12-08T00:30	unit	graders	code_execution grader runs Python test expressions against fenced answer code; all graders present in bundled tasks now supported
+2026-12-08T00:30	verify	gate	go vet clean; gofmt clean; 93 tests across 23 packages; race clean rag/app/server/cli
+2026-12-08T01:00	unit	benchmark	benchmark run/save/list over embedded 60-sample retrieval set for beir-lite/multihop suite names; NDCG/hit-rate/MRR output and reports
+2026-12-08T01:00	verify	final	go vet clean; gofmt clean; 93 tests across 23 packages; race clean rag/app/server/cli/eval; parity fixtures regenerated; both binaries build
+2026-12-08T02:00	unit	subagent-durable	subagent report/question/answer/user messages persist to collaboration_messages; server falls back to DB when runtime record is gone
+2026-12-08T02:00	unit	hook-journal	hooks append JSONL to {traces_dir}/hooks.jsonl and GET /api/hooks reads it after restart
+2026-12-08T02:00	verify	gate	go vet clean; gofmt clean; 94 tests across 23 packages; race clean rag/app/server/cli/hooks; both binaries build
+2026-12-08T03:00	unit	reranker-native	XLM-R cross-encoder inference from safetensors, sentencepiece tokenizer, pair encoding, classifier head, sigmoid scores; async prepare/status and search integration
+2026-12-08T03:00	unit	tui-visual	Bubble Tea full-screen layout with header, scrollback, tool cards, help overlay, confirmation modal, status bar
+2026-12-08T03:00	verify	gate	go vet clean; gofmt clean; 96 tests across 23 packages; race clean rag/app/server/cli/hooks; both binaries build
+2026-12-08T05:00	test-port	test-suite-golangization-1	ported config/cli/logs/audit/kb/memory/skill/session tests; RAG/agents/memory-store/tools-hooks-MCP/server-eval-wiki parity suites; 405 Python test files mapped by area
+2026-12-08T05:00	test-port	test-suite-golangization-2	security (11 files), property (26 invariants/6 skips), regression (28 cases/4 skips), integration (38 cases incl. uploads, fake MCP stdio, concurrency, cancellation, versioning, memory)
+2026-12-08T05:00	fix	parity-gaps	provider fatal errors now persist failed/provider_auth recovery; HITL confirmations reachable through WS; submission IDs idempotent; retry-save idempotent; vision gating; context_usage categories; WS confirm statuses accepted/rejected; audit/stats real trace output; skill init Python layout; pending dedup/supersede; circuit breaker; empty AllowedAgents deny; grep path boundary; recursive chunk blanks filtered; ingest_ run ids; MCP resource/prompt tools
+2026-12-08T05:00	verify	gate	go vet clean; gofmt clean; 831 tests across 27 packages; race clean 12 packages (580 tests); integration 45 tests; both binaries build
+2026-12-08T05:00	gap	parity-remaining	eval modules (component/coherence/hallucination/humaneval/swebench/tool_selection/trajectory/transcript), wiki propagation engine, memory projection/microcompact, PII scrubber, MCP async capability cache, Textual widget-identical TUI, reranker real-model validation remain
+2026-12-08T06:30	test-port	test-suite-golangization-3	observability alerting/drift audit data shapes; benchmark metrics/gate/suite/report math; memory projection/compaction/circuit breaker/project memory/context usage; app capability/attachments/runtime/completion contracts; CLI stats/eval benchmark gate
+2026-12-08T06:30	fix	parity-gaps-2	plain-text salvage no longer treated as protocol JSON; runaway loop/budget events; hook payload mutation; HEAD-aware GetMessages prefix; session stats restored on resume; GetSessionStats; FoldIndex folded_count int/float; ToolError codes; builtin review/code_review skill; duplicate skill errors; benchmark gate CLI; alert manager/rules/channels; trace EndSpan idempotent; MCP resource/prompt tools; canceled runs report interrupted
+2026-12-08T06:30	verify	gate	go vet clean; gofmt clean; 979 tests across 27 packages; race clean 5 changed packages + earlier 513 across 10; integration 45 tests
+2026-12-08T06:30	gap	parity-remaining	capability evidence/cache + runtime toggle; CompactionEngine/microcompact/maybe_compact; PII masking; alert drift detector + evaluator; context usage skill/MCP category split; eval correlation/BEIR/RGB runners; Textual pixel/widget parity; reranker real-model validation
+2026-12-08T07:30	fix	parity-gaps-3	alert manager/rules/channels, drift detector, PII masker, audit JSONL log, ComputeStats, ToolError, hook payload mutation, benchmark metric primitives/gate, builtin review skill, MCP structuredContent/isError/local include names, HEAD prefix reads, canceled run status
+2026-12-08T07:30	test-port	test-suite-golangization-4	added security/property/regression/integration waves; observability benchmark memory capability app contracts; 993 tests across 28 packages; 46 integration tests
+2026-12-08T07:30	verify	gate	go vet clean; gofmt clean; 993 tests; both binaries build; full race suite 993 passed in 28 packages
+2026-12-08T07:30	gap	parity-remaining	CompactionEngine/microcompact auto-compaction; capability evidence cache + runtime toggle; context fragment skill/MCP category split; real BEIR/RGB/MultiHop datasets; Textual widget-identical TUI; reranker real 2.3GB model validation; Python suite not yet fully mapped file-for-file
+2026-12-08T09:00	unit	capability-discovery	cache identity (model/base-url/credential), version 1/2 JSON, legacy migration, evidence merge, single-flight ensure/start, failure backoff, protocol rejection classifier, provider probe
+2026-12-08T09:00	unit	capability-runtime	states persistence/generation, enable/disable named skills/MCP, reload/unload hooks, refresh-if-stale
+2026-12-08T09:00	unit	compaction-5-layer	CompactionEngine: effective threshold, snip, microcompact (read/time), projection thresholds, segment summarize, indexed compaction, fold, LTM drain, transcript, history archive, file restore, circuit breaker; wired into Manager/Agent before model calls
+2026-12-08T09:00	unit	wiki-propagation	dependency graph CRUD, degradation min-inheritance, recovery re-verification, chunk-update reverse trigger, store update/find APIs, RAG ingest hook
+2026-12-08T09:00	unit	query-expansion	rewrite/multi-query/HyDE prompts, question gate, dedupe, RRF search over variants, runtime+CLI wiring
+2026-12-08T09:00	unit	benchmark-loaders	BEIR zip/cache/offline/qrels, RGB loader/sampling/prompt/rejection/rate limiter, MultiHop corpus/qrels/null queries, suite registry, dense+hybrid runner, metrics
+2026-12-08T09:00	unit	collaboration-lifecycle	create idempotent conflict detection, question answer state, apply receipts, close/recover/expire, session-scoped subagent listing
+2026-12-08T09:00	unit	code-gen-eval	HumanEval/SWE-bench dataset, fence stripping, subprocess test execution, pass@1/avg score/resolve rate, CLI humaneval/swe-bench
+2026-12-08T09:00	unit	server-infra	auth token generator, pagination, rate limiter, health disk/MCP/traces, Windows disk usage, PII masker, audit JSONL, stats/drift/alerts
+2026-12-08T09:00	unit	tui-commands	extended slash commands: think/stop/todo/subagents/timeline/context/recover/undo/redo/reset/compact/memory/kb/wiki/stats/logs/trace/health/alerts/audit/settings/model/providers/persona/plugin/eval/attach/draft
+2026-12-08T09:00	verify	gate	go vet clean; gofmt clean; 1053 tests across 29 packages; only 6 platform/helper skips; both binaries build; synthetic XLM-R reranker forward + malformed model safety verified
+2026-12-08T09:00	gap	parity-remaining	real 2.3GB reranker weights not downloaded; Textual widget/pixel parity not exact (Bubble Tea functional equivalent); real BEIR/RGB/MultiHop network datasets not downloaded (loaders/cache tested offline); symlink/unix-shell tests platform-skipped
+2026-12-08T11:00	unit	tui-redesign	research-driven redesign: borderless transcript, adaptive single accent (teal), one-line header, left-rail composer, tree tool rows, width>=110 sidebar (session/model/context/activity/todo/subagents), narrow single-column mode, spinner/elapsed status, PgUp/PgDn/Home/End scroll, slash command suggestions, grouped help, rounded confirmation dialog; removed boxed input and You/Agent labels
+2026-12-08T11:00	verify	gate	go vet clean; gofmt clean; 1058 tests across 29 packages; TUI layout previews at 120x30, 100x26 and 80x24; full race suite running
+2026-12-08T12:00	unit	tui-redesign	borderless transcript; adaptive teal accent + neutral hierarchy; one-line header with PLAN/effort/context; 30-col sidebar at >=110 (session, model, context meter, activity, todo, subagents, attachments); narrow single-column; left-rail composer with slash suggestions; tool tree rows with capped output pointer; busy spinner/elapsed; PgUp/PgDn/Home/End scroll; grouped help; rounded permission dialog; no boxed input or You:/Agent: labels
+2026-12-08T12:00	verify	visual	TUI previews 120x30, 100x26, 80x24; help/modal/suggestion/scroll layout assertions; help toggle + PgDown + Esc through Bubble Tea Update; full suite 1059 passed; full race running
+2026-12-08T12:30	unit	tui-redesign-2	assistant markdown code blocks (fences removed, code rail), context meter warning at 80/100%, compact workspace paths, body scroll bounded by real max, streaming assistant appended after tool rows, slash commands accepted while busy, composer preserves draft on busy Enter
+2026-12-08T12:30	verify	gate	go vet clean; gofmt clean; 1060 tests across 29 packages; TUI previews 120x30/100x26/80x24; help/modal/suggestion/scroll/markdown tests; full race 1060 passed; both binaries build

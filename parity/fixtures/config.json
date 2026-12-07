@@ -1,0 +1,1616 @@
+[
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 50,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        60
+      ]
+    },
+    "name": "defaults",
+    "yaml": null,
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "sk-secret-value",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "legacy-model",
+      "llm_base_url": "https://api.example.com",
+      "llm_timeout": 42,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "high",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [
+        {
+          "name": "default",
+          "models": [
+            {
+              "model_id": "legacy-model",
+              "override": null
+            }
+          ],
+          "base_url": "https://api.example.com",
+          "api_key": "sk-secret-value",
+          "timeout": 42
+        }
+      ],
+      "active_provider": "",
+      "active_model": "default/legacy-model",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 7,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "be brief",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "local_unsafe",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [
+        "C:/work"
+      ],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {
+          "file_read": true
+        },
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "Nexus",
+        "identity": "assistant",
+        "tone": "",
+        "projects": [
+          {
+            "name": "AgentNexus",
+            "focus": "进行中"
+          },
+          {
+            "name": "Other",
+            "focus": "paused"
+          }
+        ]
+      },
+      "_resolved": {
+        "model_id": "legacy-model",
+        "base_url": "https://api.example.com",
+        "api_key": "sk-secret-value",
+        "timeout": 42,
+        "provider": "default"
+      },
+      "_active_profile": [
+        "legacy-model",
+        "https://api.example.com",
+        "sk-secret-value",
+        42
+      ],
+      "_judge_profile": [
+        "legacy-model",
+        "https://api.example.com",
+        "sk-secret-value",
+        42
+      ]
+    },
+    "name": "flat_overrides",
+    "yaml": {
+      "llm_api_key": "sk-secret-value",
+      "llm_model_id": "legacy-model",
+      "llm_base_url": "https://api.example.com/",
+      "llm_timeout": 42,
+      "max_agent_steps": 7,
+      "model_thinking_effort": "HIGH",
+      "shell_execution_backend": "Local-Unsafe",
+      "append_system_prompt": "be brief",
+      "allowed_paths": [
+        "C:/work"
+      ],
+      "persona": {
+        "agent_name": "Nexus",
+        "identity": "assistant",
+        "projects": [
+          {
+            "name": "AgentNexus"
+          },
+          {
+            "name": "Other",
+            "focus": "paused"
+          }
+        ]
+      },
+      "capabilities": {
+        "tools": {
+          "file_read": true
+        }
+      }
+    },
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [
+        {
+          "name": "alpha",
+          "models": [
+            {
+              "model_id": "legacy-alpha",
+              "override": null
+            }
+          ],
+          "base_url": "https://alpha.example.com",
+          "api_key": "alpha-key",
+          "timeout": 30
+        },
+        {
+          "name": "beta",
+          "models": [
+            {
+              "model_id": "beta-1",
+              "override": {
+                "context_length": 128000,
+                "max_output_tokens": 8192,
+                "supports_vision": null,
+                "supports_tool_calling": true,
+                "supports_json_mode": null,
+                "supports_json_schema": null,
+                "supports_thinking": null,
+                "supports_parallel_tool_calls": null,
+                "input_price_cny_per_mtok": 2.5,
+                "output_price_cny_per_mtok": null
+              }
+            },
+            {
+              "model_id": "beta-2",
+              "override": null
+            }
+          ],
+          "base_url": "https://beta.example.com/",
+          "api_key": "",
+          "timeout": 60
+        }
+      ],
+      "active_provider": "",
+      "active_model": "beta/beta-1",
+      "judge_model": "alpha/legacy-alpha",
+      "tavily_api_key": "",
+      "max_agent_steps": 50,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": {
+        "model_id": "beta-1",
+        "base_url": "https://beta.example.com/",
+        "api_key": "",
+        "timeout": 60,
+        "provider": "beta"
+      },
+      "_active_profile": [
+        "beta-1",
+        "https://beta.example.com/",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "legacy-alpha",
+        "https://alpha.example.com",
+        "alpha-key",
+        30
+      ]
+    },
+    "name": "providers",
+    "yaml": {
+      "llm_providers": [
+        {
+          "name": "alpha",
+          "base_url": "https://alpha.example.com",
+          "api_key": "alpha-key",
+          "timeout": 30,
+          "model_id": "legacy-alpha"
+        },
+        {
+          "name": "beta",
+          "base_url": "https://beta.example.com/",
+          "models": [
+            {
+              "model_id": "beta-1",
+              "override": {
+                "context_length": 128000,
+                "max_output_tokens": 8192,
+                "supports_tool_calling": true,
+                "input_price_cny_per_mtok": 2.5
+              }
+            },
+            {
+              "model_id": "beta-2"
+            }
+          ]
+        }
+      ],
+      "active_model": "beta/beta-1",
+      "judge_model": "alpha/legacy-alpha"
+    },
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": false,
+          "factory": "custom.Agent"
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": true,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 50,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": true,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        60
+      ]
+    },
+    "name": "modules_partial",
+    "yaml": {
+      "modules": {
+        "agent": {
+          "enabled": false,
+          "factory": "custom.Agent"
+        }
+      },
+      "wiki_enabled": true
+    },
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": true,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 50,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": true,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        60
+      ]
+    },
+    "name": "wiki_top_level",
+    "yaml": {
+      "wiki_enabled": true
+    },
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 50,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [
+        {
+          "event": "before_tool_call",
+          "command": "guard.sh",
+          "matcher": null,
+          "timeout": 10.0,
+          "async": false,
+          "enabled": true,
+          "on_failure": "warn"
+        },
+        {
+          "event": "after_tool_call",
+          "command": "log.sh",
+          "matcher": null,
+          "timeout": 3.5,
+          "async": true,
+          "enabled": true,
+          "on_failure": "warn"
+        }
+      ],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [
+        {
+          "name": "local",
+          "enabled": true,
+          "transport": "stdio",
+          "command": "python",
+          "args": [
+            "server.py"
+          ],
+          "env": {},
+          "cwd": null,
+          "url": null,
+          "headers": {},
+          "tool_prefix": null,
+          "include_tools": [],
+          "exclude_tools": [],
+          "import_tools": true,
+          "import_resources": true,
+          "import_prompts": true,
+          "auto_context": true,
+          "auto_context_max_items": 20,
+          "auto_context_max_chars": 4000,
+          "health_check_interval_sec": 30,
+          "reconnect_initial_delay_sec": 1,
+          "reconnect_max_delay_sec": 60,
+          "reconnect_max_attempts": 0,
+          "max_concurrency_per_server": 4,
+          "allowed_agents": [
+            "react_agent",
+            "subagent_explorer",
+            "subagent_executor"
+          ],
+          "risk_level": "medium",
+          "require_hitl": false,
+          "timeout_sec": 60,
+          "rate_limit_per_min": 10
+        },
+        {
+          "name": "remote",
+          "enabled": true,
+          "transport": "streamable_http",
+          "command": null,
+          "args": [],
+          "env": {},
+          "cwd": null,
+          "url": "https://mcp.example.com",
+          "headers": {},
+          "tool_prefix": null,
+          "include_tools": [],
+          "exclude_tools": [],
+          "import_tools": true,
+          "import_resources": true,
+          "import_prompts": true,
+          "auto_context": true,
+          "auto_context_max_items": 20,
+          "auto_context_max_chars": 4000,
+          "health_check_interval_sec": 30,
+          "reconnect_initial_delay_sec": 1,
+          "reconnect_max_delay_sec": 60,
+          "reconnect_max_attempts": 0,
+          "max_concurrency_per_server": 4,
+          "allowed_agents": [
+            "react_agent",
+            "subagent_explorer",
+            "subagent_executor"
+          ],
+          "risk_level": "medium",
+          "require_hitl": false,
+          "timeout_sec": 60,
+          "rate_limit_per_min": 10
+        }
+      ],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        60
+      ]
+    },
+    "name": "mcp_hooks",
+    "yaml": {
+      "mcp_servers": [
+        {
+          "name": "local",
+          "command": "python",
+          "args": [
+            "server.py"
+          ]
+        },
+        {
+          "name": "remote",
+          "transport": "http",
+          "url": "https://mcp.example.com/"
+        }
+      ],
+      "hooks": [
+        {
+          "event": "before_tool_call",
+          "command": "guard.sh"
+        },
+        {
+          "event": "after_tool_call",
+          "command": "log.sh",
+          "async": true,
+          "timeout": 3.5,
+          "on_failure": "warn"
+        }
+      ]
+    },
+    "env": {}
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 17,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "low",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 12,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        17
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        17
+      ]
+    },
+    "name": "env_overrides",
+    "yaml": null,
+    "env": {
+      "AGENTNEXUS_MAX_AGENT_STEPS": "12",
+      "AGENTNEXUS_MODEL_THINKING_EFFORT": "low",
+      "AGENTNEXUS_MODULES__WIKI__ENABLED": "true",
+      "AGENTNEXUS_LLM_TIMEOUT": "17"
+    }
+  },
+  {
+    "settings": {
+      "llm_api_key": "",
+      "modules": {
+        "agent": {
+          "enabled": true,
+          "factory": ""
+        },
+        "short_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "long_term": {
+          "enabled": true,
+          "factory": ""
+        },
+        "wiki": {
+          "enabled": false,
+          "factory": ""
+        },
+        "evaluation": {
+          "enabled": true,
+          "factory": ""
+        },
+        "observability": {
+          "enabled": true,
+          "factory": ""
+        }
+      },
+      "llm_model_id": "",
+      "llm_base_url": "",
+      "llm_timeout": 60,
+      "model_tool_calling": null,
+      "model_json_mode": null,
+      "model_thinking": null,
+      "model_thinking_effort": "medium",
+      "judge_model_id": "",
+      "judge_api_key": "",
+      "judge_base_url": "",
+      "llm_providers": [],
+      "active_provider": "",
+      "active_model": "",
+      "judge_model": "",
+      "tavily_api_key": "",
+      "max_agent_steps": 9,
+      "subagent_max_concurrent": 3,
+      "subagent_timeout_sec": 1800,
+      "subagent_collaboration_enabled": true,
+      "append_system_prompt": "",
+      "hooks": [],
+      "hook_trust": "strict",
+      "hooks_enabled": true,
+      "hitl_hooks_may_approve": false,
+      "hook_schema_check": true,
+      "hooks_journal": true,
+      "plugins_allow_code": false,
+      "enable_contextual_retrieval": false,
+      "enable_user_reaction": true,
+      "enable_query_rewrite": true,
+      "enable_multi_query": true,
+      "enable_hyde": false,
+      "hyde_question_only": true,
+      "enable_context_expansion": true,
+      "rag_multi_query_count": 3,
+      "rag_context_window": 1,
+      "rag_context_max_chunks": 6,
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "reranker_model": "BAAI/bge-reranker-v2-m3",
+      "chroma_persist_dir": "<HOME>\\chroma",
+      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
+      "rag_default_namespace": "default",
+      "rag_collection_prefix": "kb_",
+      "memory_db_path": "<HOME>\\memory.db",
+      "traces_dir": "<HOME>\\traces",
+      "max_memories": 1000,
+      "memory_ttl_days": 90,
+      "memory_llm_gate": false,
+      "trace_retention_days": 30,
+      "mcp_enabled": false,
+      "mcp_startup_timeout": 15,
+      "mcp_servers": [],
+      "autocompact_buffer_tokens": 8000,
+      "memory_index_segment_size": 20,
+      "memory_index_max_tokens": 4000,
+      "large_result_threshold": 10240,
+      "offload_enabled": true,
+      "snip_enabled": true,
+      "time_microcompact_interval": 300,
+      "post_compact_max_files": 5,
+      "post_compact_token_per_file": 5000,
+      "post_compact_token_budget": 50000,
+      "transcript_enabled": true,
+      "shell_enabled": true,
+      "shell_confirm": true,
+      "shell_timeout": 30,
+      "shell_execution_backend": "auto",
+      "shell_execution_memory_mb": 256,
+      "shell_execution_docker_image": "python:3.11-slim",
+      "file_read_max_mb": 10.0,
+      "allowed_paths": [],
+      "shell_blacklist": [],
+      "extensions_enabled": true,
+      "extensions_dirs": [],
+      "plugins_auto_discover": true,
+      "skills_default_namespace": "default",
+      "default_skill": "",
+      "skill_auto_route": true,
+      "skill_auto_route_llm_fallback": true,
+      "skill_auto_route_min_score": 2.0,
+      "skill_auto_route_margin": 0.75,
+      "skill_context_token_ratio": 0.02,
+      "skill_context_max_tokens": 4000,
+      "runtime_profile": "default",
+      "budget_simple_max_tokens": 5000,
+      "budget_complex_max_tokens": 50000,
+      "budget_high_value_max_tokens": 200000,
+      "budget_exceed_strategy": "compress",
+      "wiki_enabled": false,
+      "wiki_namespace": "wiki",
+      "wiki_review_sla_p1_days": 7,
+      "wiki_review_sla_p2_days": 14,
+      "wiki_review_sla_p3_days": 30,
+      "wiki_propagation_max_depth": 3,
+      "wiki_calibration_retrigger_pct": 0.5,
+      "wiki_jaccard_direct_quote": 0.6,
+      "wiki_jaccard_paraphrase": 0.4,
+      "wiki_cosine_paraphrase": 0.7,
+      "wiki_cosine_source": 0.35,
+      "wiki_drift_threshold": 0.5,
+      "capabilities": {
+        "mcp_servers": {},
+        "plugins": {},
+        "skills": {},
+        "tools": {},
+        "states": {}
+      },
+      "persona": {
+        "agent_name": "",
+        "identity": "",
+        "tone": "",
+        "projects": []
+      },
+      "_resolved": null,
+      "_active_profile": [
+        "",
+        "",
+        "",
+        60
+      ],
+      "_judge_profile": [
+        "",
+        "",
+        "",
+        60
+      ]
+    },
+    "name": "env_precedence",
+    "yaml": {
+      "max_agent_steps": 9
+    },
+    "env": {
+      "AGENTNEXUS_MAX_AGENT_STEPS": "12"
+    }
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_effort",
+    "yaml": {
+      "model_thinking_effort": "extreme"
+    },
+    "env": {}
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_backend",
+    "yaml": {
+      "shell_execution_backend": "magic"
+    },
+    "env": {}
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_url",
+    "yaml": {
+      "llm_base_url": "api.example.com"
+    },
+    "env": {}
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_bounds",
+    "yaml": {
+      "max_agent_steps": 201
+    },
+    "env": {}
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_mcp_transport",
+    "yaml": {
+      "mcp_servers": [
+        {
+          "name": "x",
+          "transport": "carrier-pigeon",
+          "command": "x"
+        }
+      ]
+    },
+    "env": {}
+  },
+  {
+    "error": "ValidationError",
+    "name": "invalid_hook_event",
+    "yaml": {
+      "hooks": [
+        {
+          "event": "whenever",
+          "command": "x"
+        }
+      ]
+    },
+    "env": {}
+  }
+]

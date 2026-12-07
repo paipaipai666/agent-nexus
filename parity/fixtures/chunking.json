@@ -1,0 +1,323 @@
+[
+  {
+    "name": "english-50-10",
+    "text": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+    "size": 50,
+    "overlap": 10,
+    "fixed": [
+      "The quick brown fox jumps over the lazy dog. The q",
+      "dog. The quick brown fox jumps over the lazy dog.",
+      "lazy dog. The quick brown fox jumps over the lazy",
+      "the lazy dog. The quick brown fox jumps over the",
+      "over the lazy dog. The quick brown fox jumps over",
+      "jumps over the lazy dog. The quick brown fox jumps",
+      "fox jumps over the lazy dog. The quick brown fox",
+      "brown fox jumps over the lazy dog. The quick brown",
+      "uick brown fox jumps over the lazy dog. The quick",
+      "The quick brown fox jumps over the lazy dog. The q",
+      "dog. The quick brown fox jumps over the lazy dog.",
+      "lazy dog. The quick brown fox jumps over the lazy",
+      "the lazy dog. The quick brown fox jumps over the",
+      "over the lazy dog. The quick brown fox jumps over",
+      "jumps over the lazy dog. The quick brown fox jumps",
+      "fox jumps over the lazy dog. The quick brown fox",
+      "brown fox jumps over the lazy dog. The quick brown",
+      "uick brown fox jumps over the lazy dog. The quick",
+      "The quick brown fox jumps over the lazy dog. The q",
+      "dog. The quick brown fox jumps over the lazy dog.",
+      "lazy dog. The quick brown fox jumps over the lazy",
+      "the lazy dog. The quick brown fox jumps over the",
+      "over the lazy dog."
+    ],
+    "recursive": [
+      "The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog."
+    ]
+  },
+  {
+    "name": "english-100-0",
+    "text": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+    "size": 100,
+    "overlap": 0,
+    "fixed": [
+      "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick",
+      "brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox",
+      "jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over",
+      "the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy",
+      "dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The q",
+      "uick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown",
+      "fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps",
+      "over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the",
+      "lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog."
+    ],
+    "recursive": [
+      "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog."
+    ]
+  },
+  {
+    "name": "english-512-50",
+    "text": "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. ",
+    "size": 512,
+    "overlap": 50,
+    "fixed": [
+      "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown f",
+      "own fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog."
+    ],
+    "recursive": [
+      "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog",
+      ". The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog."
+    ]
+  },
+  {
+    "name": "chinese-50-10",
+    "text": "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。",
+    "size": 50,
+    "overlap": 10,
+    "fixed": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个",
+      "检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔",
+      "和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；",
+      "？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗",
+      "子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有",
+      "它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多",
+      "的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ],
+    "recursive": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ]
+  },
+  {
+    "name": "chinese-100-0",
+    "text": "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。",
+    "size": 100,
+    "overlap": 0,
+    "fixed": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试",
+      "分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。",
+      "它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ],
+    "recursive": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符",
+      "。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ]
+  },
+  {
+    "name": "chinese-512-50",
+    "text": "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。",
+    "size": 512,
+    "overlap": 50,
+    "fixed": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ],
+    "recursive": [
+      "这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。这是一个用于测试分块的中文段落。它包含多个句子！还有问号？以及逗号，和分号；用于检查分隔符。"
+    ]
+  },
+  {
+    "name": "markdown-50-10",
+    "text": "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail text.",
+    "size": 50,
+    "overlap": 10,
+    "fixed": [
+      "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item",
+      "on\n\n- item one\n- item two\n\n```python\nprint('x')\n``",
+      "nt('x')\n```\n\nTail text."
+    ],
+    "recursive": [
+      "# Title\n\nIntro paragraph here.\n\n## Section",
+      "- item one\n- item two\n\n```python\nprint('x')\n```",
+      "Tail text."
+    ]
+  },
+  {
+    "name": "markdown-100-0",
+    "text": "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail text.",
+    "size": 100,
+    "overlap": 0,
+    "fixed": [
+      "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail te",
+      "xt."
+    ],
+    "recursive": [
+      "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```",
+      "Tail text."
+    ]
+  },
+  {
+    "name": "markdown-512-50",
+    "text": "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail text.",
+    "size": 512,
+    "overlap": 50,
+    "fixed": [
+      "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail text."
+    ],
+    "recursive": [
+      "# Title\n\nIntro paragraph here.\n\n## Section\n\n- item one\n- item two\n\n```python\nprint('x')\n```\n\nTail text."
+    ]
+  },
+  {
+    "name": "mixed-50-10",
+    "text": "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 ",
+    "size": 50,
+    "overlap": 10,
+    "fixed": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。",
+      "and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段",
+      "长段落 长段落 长段落"
+    ],
+    "recursive": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落"
+    ]
+  },
+  {
+    "name": "mixed-100-0",
+    "text": "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 ",
+    "size": 100,
+    "overlap": 0,
+    "fixed": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落"
+    ],
+    "recursive": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落"
+    ]
+  },
+  {
+    "name": "mixed-512-50",
+    "text": "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 ",
+    "size": 512,
+    "overlap": 50,
+    "fixed": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。\n\n长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落"
+    ],
+    "recursive": [
+      "Go 语言 RAG pipeline.\n\n第二段包含 English words and 中文内容。",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落",
+      "长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落 长段落"
+    ]
+  },
+  {
+    "name": "short-50-10",
+    "text": "hello",
+    "size": 50,
+    "overlap": 10,
+    "fixed": [
+      "hello"
+    ],
+    "recursive": [
+      "hello"
+    ]
+  },
+  {
+    "name": "short-100-0",
+    "text": "hello",
+    "size": 100,
+    "overlap": 0,
+    "fixed": [
+      "hello"
+    ],
+    "recursive": [
+      "hello"
+    ]
+  },
+  {
+    "name": "short-512-50",
+    "text": "hello",
+    "size": 512,
+    "overlap": 50,
+    "fixed": [
+      "hello"
+    ],
+    "recursive": [
+      "hello"
+    ]
+  }
+]

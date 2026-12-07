@@ -1,0 +1,241 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "system rules"
+    },
+    {
+      "role": "user",
+      "content": "read a"
+    },
+    {
+      "role": "assistant",
+      "content": "calling",
+      "tool_calls": [
+        {
+          "id": "call_0",
+          "type": "function",
+          "function": {
+            "name": "file_read",
+            "arguments": "{\"path\": \"a\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_0",
+      "name": "file_read",
+      "content": "content of a"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "file_read",
+        "description": "Read a file",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    }
+  ],
+  "openai": {
+    "sse": "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"lo 1024\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"think\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"file_\",\"arguments\":\"{\\\"pa\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"read\",\"arguments\":\"th\\\":\\\"a\\\"}\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15,\"prompt_cache_hit_tokens\":3,\"prompt_cache_miss_tokens\":7}}\n\ndata: [DONE]\n\n",
+    "request": {
+      "path": "/v1/chat/completions",
+      "body": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "system rules"
+          },
+          {
+            "role": "user",
+            "content": "read a"
+          },
+          {
+            "role": "assistant",
+            "content": "calling",
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "file_read",
+                  "arguments": "{\"path\": \"a\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "name": "file_read",
+            "content": "content of a"
+          }
+        ],
+        "model": "model-x",
+        "max_tokens": 1234,
+        "parallel_tool_calls": true,
+        "reasoning_effort": "medium",
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        },
+        "temperature": 0.2,
+        "tool_choice": "auto",
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "file_read",
+              "description": "Read a file",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        ],
+        "thinking": {
+          "type": "enabled"
+        }
+      },
+      "authorization": "Bearer secret",
+      "x_api_key": null,
+      "anthropic_version": null
+    },
+    "response": {
+      "text": "Hello 1024",
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "name": "file_read",
+          "arguments": {
+            "path": "a"
+          }
+        }
+      ],
+      "reasoning_content": "think",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "total_tokens": 15,
+        "cache_hit_tokens": 3,
+        "cache_miss_tokens": 7
+      },
+      "finish_reason": "tool_calls"
+    }
+  },
+  "anthropic": {
+    "sse": "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"usage\":{\"input_tokens\":11,\"cache_read_input_tokens\":2,\"cache_creation_input_tokens\":4}}}\n\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"plan\"}}\n\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"Hi\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" there\"}}\n\ndata: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"file_read\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\"}}\n\ndata: {\"type\":\"content_block_delta\",\"index\":2,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"a\\\"}\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":7}}\n\n",
+    "request": {
+      "path": "/v1/messages",
+      "body": {
+        "model": "claude-x",
+        "max_tokens": 1234,
+        "messages": [
+          {
+            "role": "user",
+            "content": "read a"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "calling"
+              },
+              {
+                "type": "tool_use",
+                "id": "call_0",
+                "name": "file_read",
+                "input": {
+                  "path": "a"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "call_0",
+                "content": "content of a"
+              }
+            ]
+          }
+        ],
+        "temperature": 0.2,
+        "stream": true,
+        "system": "system rules",
+        "tools": [
+          {
+            "name": "file_read",
+            "description": "Read a file",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "auto"
+        },
+        "thinking": {
+          "type": "enabled",
+          "budget_tokens": 4096
+        }
+      },
+      "authorization": null,
+      "x_api_key": "secret",
+      "anthropic_version": "2023-06-01"
+    },
+    "response": {
+      "text": "Hi there",
+      "tool_calls": [
+        {
+          "id": "toolu_1",
+          "name": "file_read",
+          "arguments": {
+            "path": "a"
+          }
+        }
+      ],
+      "reasoning_content": "plan",
+      "usage": {
+        "input_tokens": 11,
+        "cache_hit_tokens": 2,
+        "cache_miss_tokens": 4,
+        "output_tokens": 7,
+        "total_tokens": 18
+      },
+      "finish_reason": "tool_calls"
+    }
+  }
+}

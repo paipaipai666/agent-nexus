@@ -1,0 +1,291 @@
+[
+  {
+    "input": "",
+    "parse": {
+      "type": "error",
+      "reason": "empty response"
+    },
+    "fix": null,
+    "normalized": "",
+    "answer": "",
+    "parsed": {
+      "type": "error",
+      "reason": "empty response"
+    }
+  },
+  {
+    "input": "42",
+    "parse": {
+      "type": "error",
+      "reason": "JSON is not an object"
+    },
+    "fix": null,
+    "normalized": "42",
+    "answer": "42",
+    "parsed": {
+      "type": "error",
+      "reason": "not valid JSON"
+    }
+  },
+  {
+    "input": "{}",
+    "parse": {
+      "type": "error",
+      "reason": "JSON missing 'tool' or 'answer' key"
+    },
+    "fix": {},
+    "normalized": "{}",
+    "answer": "{}",
+    "parsed": {
+      "type": "error",
+      "reason": "not valid JSON"
+    }
+  },
+  {
+    "input": "{\"a\": 1}",
+    "parse": {
+      "type": "answer",
+      "text": "1"
+    },
+    "fix": {
+      "a": 1
+    },
+    "normalized": "{\"a\": 1}",
+    "answer": "1",
+    "parsed": {
+      "type": "answer",
+      "text": "1"
+    }
+  },
+  {
+    "input": "{\"a\": 1,}",
+    "parse": {
+      "type": "answer",
+      "text": "1"
+    },
+    "fix": {
+      "a": 1
+    },
+    "normalized": "{\"a\": 1,}",
+    "answer": "1",
+    "parsed": {
+      "type": "answer",
+      "text": "1"
+    }
+  },
+  {
+    "input": "```json\n{\"a\": 1}\n```",
+    "parse": {
+      "type": "answer",
+      "text": "1"
+    },
+    "fix": {
+      "a": 1
+    },
+    "normalized": "```json\n{\"a\": 1}\n```",
+    "answer": "1",
+    "parsed": {
+      "type": "answer",
+      "text": "1"
+    }
+  },
+  {
+    "input": "{\"answer\": \"x\"}",
+    "parse": {
+      "type": "answer",
+      "text": "x"
+    },
+    "fix": {
+      "answer": "x"
+    },
+    "normalized": "{\"answer\": \"x\"}",
+    "answer": "x",
+    "parsed": {
+      "type": "answer",
+      "text": "x"
+    }
+  },
+  {
+    "input": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+    "parse": {
+      "type": "tool_call",
+      "tool": "file_read",
+      "params": {
+        "path": "a"
+      }
+    },
+    "fix": {
+      "tool": "file_read",
+      "params": {
+        "path": "a"
+      }
+    },
+    "normalized": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+    "answer": "{\"tool\": \"file_read\", \"params\": {\"path\": \"a\"}}",
+    "parsed": {
+      "type": "tool_call",
+      "tool": "file_read",
+      "params": {
+        "path": "a"
+      }
+    }
+  },
+  {
+    "input": "{\"answer\": \"line\nnext\"}",
+    "parse": {
+      "type": "answer",
+      "text": "line\nnext"
+    },
+    "fix": null,
+    "normalized": "{\"answer\": \"line\nnext\"}",
+    "answer": "line\nnext",
+    "parsed": {
+      "type": "answer",
+      "text": "line\nnext"
+    }
+  },
+  {
+    "input": "{\"answer\": \"unterminated}",
+    "parse": {
+      "type": "error",
+      "reason": "JSON parse failed after all repair attempts",
+      "raw": "{\"answer\": \"unterminated}"
+    },
+    "fix": null,
+    "normalized": "{\"answer\": \"unterminated}",
+    "answer": "{\"answer\": \"unterminated}",
+    "parsed": {
+      "type": "error",
+      "reason": "not valid JSON"
+    }
+  },
+  {
+    "input": "{\"answer\": \"quote \\\" inner\"}",
+    "parse": {
+      "type": "answer",
+      "text": "quote \" inner"
+    },
+    "fix": {
+      "answer": "quote \" inner"
+    },
+    "normalized": "{\"answer\": \"quote \\\" inner\"}",
+    "answer": "quote \" inner",
+    "parsed": {
+      "type": "answer",
+      "text": "quote \" inner"
+    }
+  },
+  {
+    "input": "｛“answer”：“42”｝",
+    "parse": {
+      "type": "answer",
+      "text": "42"
+    },
+    "fix": {
+      "answer": "42"
+    },
+    "normalized": "{\"answer\":\"42\"}",
+    "answer": "42",
+    "parsed": {
+      "type": "answer",
+      "text": "42"
+    }
+  },
+  {
+    "input": "prefix {\"a\": 1} suffix",
+    "parse": {
+      "type": "answer",
+      "text": "1"
+    },
+    "fix": {
+      "a": 1
+    },
+    "normalized": "prefix {\"a\": 1} suffix",
+    "answer": "1",
+    "parsed": {
+      "type": "answer",
+      "text": "1"
+    }
+  },
+  {
+    "input": "{\"nested\": {\"a\": {\"b\": 2}}}",
+    "parse": {
+      "type": "answer",
+      "text": "{'a': {'b': 2}}"
+    },
+    "fix": {
+      "nested": {
+        "a": {
+          "b": 2
+        }
+      }
+    },
+    "normalized": "{\"nested\": {\"a\": {\"b\": 2}}}",
+    "answer": "{'a': {'b': 2}}",
+    "parsed": {
+      "type": "answer",
+      "text": "{'a': {'b': 2}}"
+    }
+  },
+  {
+    "input": "{\"a\": \"x}y\"}",
+    "parse": {
+      "type": "answer",
+      "text": "x}y"
+    },
+    "fix": null,
+    "normalized": "{\"a\": \"x}y\"}",
+    "answer": "{\"a\": \"x}y\"}",
+    "parsed": {
+      "type": "error",
+      "reason": "not valid JSON"
+    }
+  },
+  {
+    "input": "not json at all",
+    "parse": {
+      "type": "error",
+      "reason": "JSON parse failed after all repair attempts",
+      "raw": "not json at all"
+    },
+    "fix": null,
+    "normalized": "not json at all",
+    "answer": "not json at all",
+    "parsed": {
+      "type": "error",
+      "reason": "not valid JSON"
+    }
+  },
+  {
+    "input": "{\"a\": 1} {\"b\": 2}",
+    "parse": {
+      "type": "answer",
+      "text": "1"
+    },
+    "fix": {
+      "a": 1
+    },
+    "normalized": "{\"a\": 1} {\"b\": 2}",
+    "answer": "1",
+    "parsed": {
+      "type": "answer",
+      "text": "1"
+    }
+  },
+  {
+    "input": "{\"answer\": \"tab\\there\"}",
+    "parse": {
+      "type": "answer",
+      "text": "tab\there"
+    },
+    "fix": {
+      "answer": "tab\there"
+    },
+    "normalized": "{\"answer\": \"tab\\there\"}",
+    "answer": "tab\there",
+    "parsed": {
+      "type": "answer",
+      "text": "tab\there"
+    }
+  }
+]
