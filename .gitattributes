@@ -3,3 +3,4 @@ log/prompt-benchmark-2026-10-27/** -text whitespace=blank-at-eol,-blank-at-eof,s
 log/prompt-holdout-2026-10-28/** -text whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 log/prompt-holdout-2026-10-28-invalid-pilot/** -text whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
 log/prompt-holdout-2026-10-28-invalid-syntax-run/** -text whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
+go/** text eol=lf
