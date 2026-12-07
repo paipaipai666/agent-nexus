@@ -32,18 +32,18 @@ The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`,
 
 ## Path Sandbox (file tools)
 
-Paths passed to `file_read` / `file_write` / `file_list` go through `_resolve_safe` with two layers (normpath blocks `..` traversal; resolve blocks symlink escapes). Allowed roots: session workspace + `~/.agentnexus` + package dir + per-run attachments + **user-approved paths** + config `allowed_paths`.
+Paths passed to `file_read` / `file_write` / `file_list` go through `ResolvePath` with two layers (normpath blocks `..` traversal; symlink resolution blocks escapes). Allowed roots: session workspace + `~/.agentnexus` + per-run attachments + **user-approved paths** + config `allowed_paths`.
 
 When a path escapes, two explicit-consent channels widen the sandbox:
 
 1. **Session-scoped prompt**: tool_runner pre-flights the guard before invoking; if it escapes and a confirmation channel exists, the user is asked once — approval adds the path to a workspace-scoped session approval set (process lifetime; concurrent sessions don't inherit) and also covers file_write's HITL gate; denial skips execution (`HITL_BLOCKED`). With no channel (non-interactive), the legacy hard error remains.
 2. **Persistent list**: `allowed_paths` in config.yaml (list of file/dir paths). Deliberately **not** in the config API's settable keys — widening the sandbox is the same trust class as `shell_blacklist` and stays YAML-only.
 
-`shell_exec`'s `cwd` also passes `_resolve_safe`, but escapes there have no prompt channel (hard error by design).
+`shell_exec`'s `cwd` also passes `ResolvePath`; escapes are hard errors.
 
 ## PII Masking
 
-`MemoryManager._mask_pii()` implements partial masking. All text written to LTM passes through this function:
+The Go PII masker implements partial masking. All text written to LTM passes through it:
 
 | Type | Original | Masked |
 |------|------|--------|

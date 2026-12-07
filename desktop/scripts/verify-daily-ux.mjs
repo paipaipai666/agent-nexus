@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const desktop = join(root, 'desktop')
-const temporaryRoot = join(root, '.tmp_pytest')
+const temporaryRoot = join(root, '.tmp_verify')
 mkdirSync(temporaryRoot, { recursive: true })
 const output = mkdtempSync(join(temporaryRoot, 'daily-ux-proof-'))
 const checks = []
@@ -32,17 +32,11 @@ function run(name, command, args, cwd = root) {
 }
 
 run('TypeScript', process.execPath, [join(desktop, 'node_modules/typescript/bin/tsc'), '--noEmit'], desktop)
-run('Settings metadata', 'python', ['scripts/generate_desktop_settings.py', '--check'])
-run('No-comment gate', 'python', ['scripts/check_no_comments.py'])
+run('Go backend regression', 'go', ['-C', 'go', 'test', './internal/store', './internal/server', './internal/agent', '-count=1'])
 const unitReport = verifiedOutput('unit-tests.json')
 run('Desktop regression tests', process.execPath, [join(desktop, 'node_modules/vitest/vitest.mjs'), 'run', '--silent', '--reporter=json', `--outputFile=${unitReport}`], desktop)
 const unit = JSON.parse(readFileSync(unitReport, 'utf8'))
 process.stdout.write(`${unit.numPassedTests} desktop tests passed.\n`)
-run('Session search and storage', 'python', [
-  '-m', 'pytest', 'tests/unit/test_session_search.py', 'tests/unit/test_versioned.py',
-  'tests/unit/test_workspace_isolation.py', 'tests/unit/test_session_api_isolation.py',
-  '-q', '-p', 'no:cacheprovider', `--basetemp=${verifiedOutput('pytest')}`, '--tb=short',
-])
 if (!process.argv.includes('--unit-only')) {
   run('Browser acceptance tests', process.execPath, [
     join(desktop, 'node_modules/@playwright/test/cli.js'), 'test',

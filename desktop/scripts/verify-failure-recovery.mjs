@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const desktop = join(root, 'desktop')
-const temporaryRoot = join(root, '.tmp_pytest')
+const temporaryRoot = join(root, '.tmp_verify')
 mkdirSync(temporaryRoot, { recursive: true })
 const output = mkdtempSync(join(temporaryRoot, 'recovery-proof-'))
 const checks = []
@@ -32,20 +32,8 @@ function run(name, command, arguments_, cwd = root) {
 }
 
 run('TypeScript', process.execPath, [join(desktop, 'node_modules/typescript/bin/tsc'), '--noEmit'], desktop)
-run('No-comment gate', 'python', ['scripts/check_no_comments.py'])
-run('Python lint', 'python', ['-m', 'ruff', 'check',
-  'agentnexus/core/failure.py', 'agentnexus/services/turn.py', 'agentnexus/services/chat.py',
-  'agentnexus/memory/versioned.py', 'agentnexus/observability/timeline.py',
-  'agentnexus/server/routes/chat.py', 'agentnexus/server/routes/version.py',
-  'tests/unit/test_failure_recovery.py', 'tests/unit/test_confirmation_recovery.py', 'scripts/run_recovery_tests.py',
-])
+run('Go recovery and contracts', 'go', ['-C', 'go', 'test', './internal/app', './internal/server', './internal/store', './internal/cli', '-count=1'])
 run('Desktop tests', process.execPath, [join(desktop, 'node_modules/vitest/vitest.mjs'), 'run', '--silent', '--maxWorkers=4', '--reporter=json', `--outputFile=${artifact('desktop-tests.json')}`], desktop)
-run('Backend recovery and existing contracts', 'python', ['scripts/run_recovery_tests.py',
-  ...['failure_recovery', 'confirmation_recovery', 'versioned', 'checkpoint_head', 'turn_runtime', 'per_round_commit',
-    'chat_service', 'ws_agent_stream', 'ws_disconnect_cancels', 'gui_event_mapping', 'session_switch',
-    'execution_context', 'realtime_events', 'session_search', 'context_usage', 'subagent_timeline', 'reconnect_resume',
-    'workspace_isolation', 'session_api_isolation'].map(name => `tests/unit/test_${name}.py`),
-])
 run('Renderer build', process.execPath, [join(desktop, 'node_modules/vite/bin/vite.js'), 'build', '--config', 'vite.e2e.config.ts', '--outDir', artifact('renderer')], desktop)
 run('Electron bundle', process.execPath, [join(desktop, 'node_modules/esbuild/bin/esbuild'), 'electron/main.ts', '--bundle', '--platform=node', '--external:electron', `--outfile=${artifact('electron-main.cjs')}`], desktop)
 if (!process.argv.includes('--unit-only')) {

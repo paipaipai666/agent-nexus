@@ -6,7 +6,6 @@
 
 **A production-grade, fully local AI agent with FSM-driven safety and 384 test files.**
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
 [![Tests](https://img.shields.io/badge/Tests-384%20files-00C853)](tests/)
@@ -19,7 +18,7 @@ Unlike prompt-only agents, AgentNexus uses a **formal finite state machine** (6 
 ```text
 User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
        → Tool Gateway (7 Security Gates) → 15 Built-in Tools + MCP
-       → Local Storage: ChromaDB | SQLite | JSONL
+       → Local Storage: Go vectors | SQLite | JSONL
 ```
 
 ## Why AgentNexus?
@@ -40,7 +39,7 @@ User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
 | Capability | Description |
 | --- | --- |
 | 🗣️ **Conversation & Tasks** | TUI interface with ReAct loop: plan→execute→observe |
-| 🧠 **Local Memory** | STM compression pyramid + LTM (SQLite+ChromaDB, score-based eviction) |
+| 🧠 **Local Memory** | STM compression pyramid + LTM (SQLite + Go vectors, score-based eviction) |
 | 📚 **Knowledge Base RAG** | Hybrid retrieval (dense+sparse+RRF+rerank), 8 file formats |
 | 📖 **Wiki System** | Hybrid Wiki + RAG knowledge management, Karpathy's LLM Wiki pattern, mechanical verification, confidence-based routing |
 | 🔒 **Security Sandbox** | Workspace path sandbox with one-click out-of-bounds approval; shell chain: bubblewrap/Seatbelt/Low-IL → Docker → local fallback |
@@ -54,7 +53,7 @@ User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
 
 ## Quick Start
 
-The release backend is Go. Python remains available as the parity oracle.
+The backend, CLI and TUI are Go. The desktop app remains Electron/React.
 
 ```bash
 cd go
@@ -106,7 +105,7 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 | 🤖 [ReAct Agent](docs/ReAct-Agent.en.md) | FSM state machine, 3-tier LLM strategy, JSON fault tolerance |
 | 🔧 [Tool Governance](docs/Tool-Governance.en.md) | 7 security gates, 18 tool parameter tables |
 | 🧠 [Memory System](docs/Memory-System.en.md) | STM/LTM architecture, compression pyramid, score eviction |
-| 📚 [RAG System](docs/RAG-System.en.md) | Hybrid retrieval pipeline, dual ChromaDB clients |
+| 📚 [RAG System](docs/RAG-System.en.md) | Hybrid retrieval pipeline, native Go vector store |
 | 📖 [Wiki System](docs/Wiki-System.en.md) | Hybrid Wiki + RAG, Karpathy pattern, confidence routing |
 | 📖 [Wiki System (Detailed)](docs/Wiki-System-Detailed.en.md) | Wiki internals, verification pipeline, routing logic |
 | 🎭 [Persona System](docs/Persona.en.md) | Agent identity, behavioral principles, mission map |
@@ -130,7 +129,7 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 │                        AgentNexus                                │
 ├──────────────┬──────────────┬──────────────┬────────────────────┤
 │  CLI/TUI     │  Desktop     │  API Server  │  MCP Client        │
-│  (Typer)     │  (Electron)  │  (FastAPI)   │  (stdio/HTTP)      │
+│  (Cobra)     │  (Electron)  │  (net/http)   │  (stdio/HTTP)      │
 ├──────────────┴──────────────┴──────────────┴────────────────────┤
 │                    ReAct Agent Core                              │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────────┐        │
@@ -148,18 +147,18 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 │  memory_project_status · todo_*                                 │
 │  subagent_run · express_reaction · exit_plan_mode · MCP         │
 ├──────────┬──────────────┬───────────────────────────────────────┤
-│ ChromaDB │   SQLite     │  JSONL Trace Logs                     │
+│ Go vectors│  SQLite      │  JSONL Trace Logs                     │
 │ (vectors)│  (relational)│  (observability)                      │
 └──────────┴──────────────┴───────────────────────────────────────┘
 ```
 
 ## Tech Stack
 
-**Backend**: Python 3.11+ · OpenAI-compatible + Anthropic Messages codecs · Pydantic · Typer+Rich · FastAPI · ChromaDB · sentence-transformers
+**Backend**: Go 1.26 · OpenAI-compatible + Anthropic Messages codecs · Cobra · Bubble Tea · net/http · SQLite · native vector store
 
 **Desktop**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**Testing**: pytest · 384 test files — 299 unit · 40 performance · 16 integration · 13 security (229 cases) · 9 regression · 4 eval · 3 misc
+**Testing**: Go · 1066 tests across 29 packages; desktop · 257 Vitest tests and 43 Playwright tests
 
 ## Contributing
 

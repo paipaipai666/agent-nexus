@@ -5,9 +5,9 @@
 ## Issue 规范
 
 ### Bug 报告
-- AgentNexus 版本、Python 版本、操作系统
+- AgentNexus 版本、Go 版本、操作系统
 - 最小复现步骤
-- 预期行为 vs 实际行为
+- 预期行为与实际行为
 - `~/.agentnexus/traces/` 中对应 Trace ID
 
 ### 功能请求
@@ -19,11 +19,16 @@
 
 1. Fork 仓库 → `git checkout -b feat/my-feature`
 2. 阅读 [Architecture](Architecture.md) 和 [Development](Development.md) 理解系统
-3. 代码通过 lint + 全量测试
+3. 代码通过格式化、静态检查和测试
 
 ```bash
-ruff check agentnexus/ tests/
-python -m pytest tests/ -v
+cd go
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+cd ../desktop
+npx tsc --noEmit
+npx vitest run
 ```
 
 4. PR 标题格式：`<type>: <简短描述>`
@@ -40,21 +45,23 @@ python -m pytest tests/ -v
 
 ## 代码规范
 
-- Python 3.11+, 行 120 字符
-- 所有新函数参数需类型标注
-- 提示词用 `str.format()`，不用 Jinja2
+- Go 版本以 `go/go.mod` 为准
+- 使用 `gofmt` 和 `go vet`
+- 新行为先写失败测试
+- 工具实现在 `go/internal/tools/`，运行时在 `go/internal/app/`
 - 一个函数只做一件事
 
 ## 安全要求
 
 - 不添加逃逸沙箱的代码
-- 密钥字段用 `SecretStr`，日志脱敏
-- PII 增强脱敏规则时同步更新测试
+- 路径必须经过 `ResolvePath`
+- 密钥不得写入日志或 trace
+- 修改 PII 规则时同步更新 `go/internal/pii` 测试
+- 修改 shell 后端时运行 `go test ./internal/tools ./security`
 
 ## 测试要求
 
-- 新功能附单元测试
+- 新功能附 Go 单元测试
 - 跨模块功能附集成测试
-- 涉及 ChromaDB/SQLite 用 `temp_agentnexus_home` fixture
-- 涉及 LLM 用 `mock_llm` fixture
-- 外部服务必须 mock
+- 使用 `t.TempDir()` 隔离数据目录
+- LLM 和外部服务使用 `httptest` mock

@@ -147,9 +147,9 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
+          node-version: '22'
       - name: Download backend binaries
         uses: actions/download-artifact@v4
         with:
@@ -193,55 +193,7 @@ jobs:
           "$BIN" serve --port "$PORT" --no-auth >server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-          if ! python - "$PORT" <<'PY'
-          import json
-          import sys
-          import time
-          import urllib.error
-          import urllib.request
-
-          port = sys.argv[1]
-          base = f"http://127.0.0.1:{port}"
-
-
-          def probe(path):
-              try:
-                  with urllib.request.urlopen(f"{base}{path}", timeout=2) as response:
-                      return response.status, response.read()
-              except urllib.error.HTTPError as error:
-                  return error.code, error.read()
-              except Exception:
-                  return None, b""
-
-
-          deadline = time.time() + 120
-          alive = None
-          while time.time() < deadline:
-              alive = probe("/alive")
-              if alive[0] is not None:
-                  break
-              time.sleep(0.5)
-
-          if alive[0] != 200:
-              print(f"liveness probe failed: GET /alive returned {alive[0]} (expected 200)")
-              sys.exit(1)
-
-          health_code, health_body = probe("/health")
-          if health_code != 503:
-              print(f"readiness probe failed: GET /health returned {health_code} without a provider (expected 503): {health_body[:200]!r}")
-              sys.exit(1)
-
-          try:
-              health_status = json.loads(health_body)["status"]
-          except Exception:
-              health_status = None
-          if health_status != "degraded":
-              print(f"readiness probe failed: GET /health status {health_status!r} without a provider (expected 'degraded'): {health_body[:200]!r}")
-              sys.exit(1)
-
-          print(f"probes agree: /alive 200, /health 503 degraded on port {port}")
-          PY
-          then
+          if ! node scripts/probe_backend.mjs --port "$PORT"; then
             echo "::error::probe smoke test failed"
             tail -n 40 server.log || true
             exit 1
@@ -268,12 +220,12 @@ jobs:
           export AGENTNEXUS_LLM_API_KEY=sk-stub
           export AGENTNEXUS_LLM_BASE_URL="http://127.0.0.1:$STUB_PORT/v1"
           export AGENTNEXUS_LLM_MODEL_ID=stub-model
-          python scripts/stub_chat_completions.py --port "$STUB_PORT" >stub.log 2>&1 &
+          node scripts/smoke_provider.mjs --port "$STUB_PORT" >stub.log 2>&1 &
           STUB_PID=$!
           "$BIN" serve --port "$PORT" --no-auth >turn.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" "$STUB_PID" 2>/dev/null || true' EXIT
-          if python scripts/smoke_turn.py --port "$PORT"; then
+          if node scripts/smoke_turn.mjs --port "$PORT"; then
             echo "packaged turn smoke test passed"
           else
             tail -n 40 turn.log || true

@@ -6,7 +6,7 @@
 
 ```
 ┌───────────────────────────────────────────────────────────┐
-│              CLI 层 (Typer + Rich)                          │
+│              CLI 层 (Cobra + Bubble Tea)                          │
 │  10 顶层命令 + 7 子命令组 = 83 个叶子命令                   │
 │  nexus init / config / tui / stats / audit / serve          │
 │  nexus health / alerts / sessions / version                 │
@@ -35,7 +35,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              本地基础设施层                                  │
-│  ChromaDB(向量)  SQLite(关系型)  JSONL(追踪)                │
+│  Go 向量  SQLite(关系型)  JSONL(追踪)                │
 │  SentenceTransformers + BM25 + BGE-Reranker                │
 │  bubblewrap / Seatbelt / Low-IL / Docker / 本地沙箱         │
 │  外部浏览器 MCP 工具                                        │
@@ -44,28 +44,29 @@
 
 ## 项目结构
 
-```
-agentnexus/
-├── __main__.py              ── python -m 入口
-├── app/runtime.py            ── AppRuntime 依赖组装
-├── cli/                      ── Typer CLI 层
-├── agents/                   ── ReActAgent + FSM
-├── core/                     ── Settings + LLM
-├── builtin_extensions/       ── 内置插件发现目录（当前为空）
-├── capabilities/             ── 能力运行时（tools/skills/MCP 热重载）
-├── eval/                     ── 基准套件与评测数据
-├── evaluation/               ── 9 个评估器
-├── memory/                   ── STM/LTM/版本控制/压缩/反射/卸载/投影/提取
-├── observability/            ── Trace + Token 统计
-├── prompts/                  ── 提示词模板
-├── rag/                      ── ChromaDB 客户端/检索/分块
-├── server/                   ── FastAPI API 服务器
-├── services/                 ── 服务外观层
-├── skills/                   ── Skill 发现/路由/运行时
-├── storage/                  ── 存储抽象层
-├── tools/                    ── 注册表/提供者/MCP
-├── tui/                      ── Textual 界面
-└── wiki/                     ── 混合 Wiki + RAG 知识管理
+```text
+go/
+├── cmd/nexus                ── CLI 入口
+├── cmd/agentnexus           ── 桌面端后端入口
+├── internal/agent           ── ReAct 循环与运行时
+├── internal/agents          ── 决策与 FSM
+├── internal/app             ── Runtime 依赖组装
+├── internal/capabilities    ── 能力发现与热重载
+├── internal/cli             ── CLI 与 Bubble Tea TUI
+├── internal/config          ── 配置加载与校验
+├── internal/eval            ── 评估器、数据集与基准
+├── internal/memory          ── STM/LTM/压缩/反射/投影
+├── internal/observability   ── Trace、统计、告警
+├── internal/prompts         ── 提示词模板
+├── internal/rag             ── 检索、分块、嵌入、重排序
+├── internal/server          ── HTTP/WebSocket 服务
+├── internal/skills          ── Skill 发现与路由
+├── internal/store           ── SQLite 与版本存储
+├── internal/tools           ── 工具注册表与原生 shell 沙箱
+├── internal/wiki            ── Wiki 与 RAG 知识管理
+├── integration/             ── 跨组件集成测试
+├── security/                ── 安全与沙箱测试
+└── regression/              ── 回归测试
 ```
 
 ## 工具提供者 (Tool Providers)
@@ -122,8 +123,8 @@ agentnexus/
 | Evaluation 评估 | [Evaluation-Detailed.md](Evaluation-Detailed.md) | 9 个评估器、任务系统 |
 | Observability | [Observability-Detailed.md](Observability-Detailed.md) | Trace/Token 统计/审计/告警 |
 | Extensions 扩展 | [Extensions-Detailed.md](Extensions-Detailed.md) | 插件系统、能力运行时 |
-| Server + Services | [Server-Services-Detailed.md](Server-Services-Detailed.md) | FastAPI 服务器、服务外观层 |
-| Storage | [Storage-Detailed.md](Storage-Detailed.md) | ChromaDB、SQLite 存储抽象 |
+| Server + Services | [Server-Services-Detailed.md](Server-Services-Detailed.md) | net/http 服务器、服务外观层 |
+| Storage | [Storage-Detailed.md](Storage-Detailed.md) | Go 向量、SQLite 存储抽象 |
 | CLI + TUI | [CLI-TUI-Detailed.md](CLI-TUI-Detailed.md) | 83 个 CLI 命令、Textual TUI |
 | MCP 集成 | [MCP-Integration.md](MCP-Integration.md) | 动态工具导入 |
 
@@ -141,7 +142,7 @@ agentnexus/
 
 ## API 路由
 
-服务器提供以下 REST 路由（FastAPI，前缀 `/api`）：
+服务器提供以下 REST 路由（net/http，前缀 `/api`）：
 
 | 路由前缀 | 模块 | 说明 |
 | --- | --- | --- |

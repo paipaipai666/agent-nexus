@@ -73,7 +73,7 @@ No explanatory comments in code. Comments rot; the code and its tests are the do
   - CSS: `/*! ... */` license banners
   - YAML / shell: shebang, `# yaml-language-server: ...`, `# shellcheck ...`
 - Docstrings are documentation, not comments — keep writing them for public modules, classes, and functions.
-- CI enforces this: `python scripts/check_no_comments.py` runs in the lint job and locally under pytest (`tests/unit/test_comment_gate.py`); a red gate blocks merge.
+- The Python-only comment gate was removed with the Python tree. Comments are checked in review.
 - Code that seems to need a comment needs clearer code or a stronger test instead.
 
 ## Technical Standards
@@ -110,11 +110,11 @@ rtk ls <path>           rtk read <file>         rtk grep <pattern>
 rtk find <pattern>      rtk diff <file>
 
 # Test (90-99% savings) — shows failures only
-rtk pytest tests/       rtk cargo test          rtk test <cmd>
+rtk cargo test          rtk test <cmd>
 
 # Build & Lint (80-90% savings) — shows errors only
 rtk tsc                 rtk lint                rtk cargo build
-rtk prettier --check    rtk mypy                rtk ruff check
+rtk prettier --check
 
 # Analysis (70-90% savings)
 rtk err <cmd>           rtk log <file>          rtk json <file>

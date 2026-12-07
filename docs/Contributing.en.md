@@ -5,7 +5,7 @@
 ## Issue Guidelines
 
 ### Bug Reports
-- AgentNexus version, Python version, OS
+- AgentNexus version, Go version, OS
 - Minimal reproduction steps
 - Expected vs actual behavior
 - Corresponding Trace ID from `~/.agentnexus/traces/`
@@ -17,19 +17,24 @@
 
 ## PR Process
 
-1. Fork repo → `git checkout -b feat/my-feature`
-2. Read [Architecture](Architecture.en.md) and [Development](Development.en.md) to understand the system
-3. Code must pass lint + full test suite
+1. Fork repo -> `git checkout -b feat/my-feature`
+2. Read [Architecture](Architecture.en.md) and [Development](Development.en.md)
+3. Code must pass formatting, vet and tests
 
 ```bash
-ruff check agentnexus/ tests/
-python -m pytest tests/ -v
+cd go
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+cd ../desktop
+npx tsc --noEmit
+npx vitest run
 ```
 
 4. PR title format: `<type>: <short description>`
 
 | Type | Scenario |
-|------|------|
+|------|----------|
 | `feat` | New feature |
 | `fix` | Bug fix |
 | `docs` | Documentation |
@@ -40,21 +45,23 @@ python -m pytest tests/ -v
 
 ## Code Standards
 
-- Python 3.11+, 120 char lines
-- All new function parameters must have type annotations
-- Prompts use `str.format()`, not Jinja2
+- Go version follows `go/go.mod`
+- Use `gofmt` and `go vet`
+- Write a failing test before new behavior
+- Tools live in `go/internal/tools/`; runtime lives in `go/internal/app/`
 - One function does one thing
 
 ## Security Requirements
 
-- No code that escapes sandbox
-- Secret fields use `SecretStr`, logs masked
-- Update tests when enhancing PII masking rules
+- No code that escapes the sandbox
+- Paths must pass through `ResolvePath`
+- Secrets must not appear in logs or traces
+- Update `go/internal/pii` tests when masking rules change
+- Run `go test ./internal/tools ./security` when changing shell backends
 
 ## Testing Requirements
 
-- New features include unit tests
+- New features include Go unit tests
 - Cross-module features include integration tests
-- ChromaDB/SQLite tests use `temp_agentnexus_home` fixture
-- LLM-dependent tests use `mock_llm` fixture
-- External services must be mocked
+- Use `t.TempDir()` to isolate data directories
+- Mock LLMs and external services with `httptest`

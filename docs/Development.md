@@ -17,12 +17,6 @@ npm run build
 
 可选运行时：`bubblewrap`（Linux 原生沙箱）、Docker、`sandbox-exec`（macOS 自带）、Windows 10/11 的 Low Integrity 沙箱。
 
-Python 仍作为 parity oracle 保留：
-
-```bash
-pip install -e ".[dev,eval]"
-```
-
 ## 开发命令
 
 ```bash
@@ -46,34 +40,24 @@ npm run test:electron:real # 真实 Electron + Go 后端联调
 npm run build           # Go 后端 + Vite + electron-builder
 ```
 
-Python oracle：
-
-```bash
-ruff check agentnexus/ tests/
-python -m pytest tests/ -v
-```
-
 ## 测试目录
 
 | 目录 | 风格 | 内容 |
 |------|------|------|
-| `tests/unit/` | class-based | 各模块单元测试 |
-| `tests/integration/` | function-based | 跨组件集成 |
-| `tests/regression/` | function-based | 全功能回归 |
-| `tests/perf/` | function-based + benchmark | 性能基准（26 个）|
-| `tests/security/` | function-based | 安全渗透（8 类）|
-| `tests/evals/` | JSONL | 9 个评估数据集 |
+| `go/internal/*/*_test.go` | Go testing | 各模块单元测试 |
+| `go/integration/` | Go testing | 跨组件集成 |
+| `go/regression/` | Go testing | 回归 |
+| `go/security/` | Go testing | 安全与沙箱 |
+| `go/property/` | Go testing | 不变量与性质测试 |
+| `parity/fixtures/` | JSON | 已冻结的 Python oracle 输出 |
 
 ## Fixtures
 
-```python
-temp_agentnexus_home  # 临时隔离数据目录
-mock_llm              # Mock AgentLLM.think()
-```
+Go 测试使用 `t.TempDir()` 隔离数据目录，使用 `httptest` 模拟 LLM 和外部服务。
 
 ## 发布构建
 
-`desktop/scripts/build-backend.mjs` 用交叉编译生成 Go 后端。`electron-builder` 只复制 Go 二进制，不再打包 `_internal` 或 PyInstaller 目录。
+`desktop/scripts/build-backend.mjs` 用交叉编译生成 Go 后端。`electron-builder` 只复制 Go 二进制。
 
 CI 流程：
 
@@ -94,8 +78,7 @@ tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → s
 
 ## 已知问题
 
-- **ChromaDB 双客户端**：RAG 和 LTM 各自创建独立 `PersistentClient` 指向同一目录
-- **BM25 不持久化**：仅内存，每会话重建
-- **Trace 崩溃安全**：仅 `end_trace()` 时 flush，异常崩溃丢数据
-- **PII 脱敏**：12 个单元测试覆盖
-- **ChromaDB 1.5.8 numpy 兼容**：`get("embeddings")` 需显式 `is not None`
+- **真实模型验证**：reranker 真实权重和 BEIR/RGB/MultiHop 数据仍需网络环境验证
+- **Windows 沙箱**：Low Integrity 不保证读取隔离；需要严格隔离时使用 Docker
+- **macOS 沙箱**：`sandbox-exec` 已 deprecated；读取隔离不保证
+- **TUI parity**：Bubble Tea 功能等价，但没有 Textual 像素级快照

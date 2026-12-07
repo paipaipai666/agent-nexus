@@ -47,7 +47,7 @@ perf_report.md
 security_test_report.md
 PLAN.md
 error.txt
-**/.tmp_pytest/
+**/.tmp_verify/
 **/.agentnexus/
 perf_test_compact_*.json
 perf_test_compact_*.jsonl

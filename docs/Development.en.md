@@ -17,12 +17,6 @@ npm run build
 
 Optional runtimes: `bubblewrap` (Linux native sandbox), Docker, `sandbox-exec` (macOS built in), Windows 10/11 Low Integrity sandbox.
 
-Python remains the parity oracle:
-
-```bash
-pip install -e ".[dev,eval]"
-```
-
 ## Development Commands
 
 ```bash
@@ -46,13 +40,6 @@ npm run test:electron:real # real Electron + Go backend integration
 npm run build           # Go backend + Vite + electron-builder
 ```
 
-Python oracle:
-
-```bash
-ruff check agentnexus/ tests/
-python -m pytest tests/ -v
-```
-
 ## Test Directory
 
 | Directory | Style | Content |
@@ -66,14 +53,11 @@ python -m pytest tests/ -v
 
 ## Fixtures
 
-```python
-temp_agentnexus_home  # Temporary isolated data directory
-mock_llm              # Mock AgentLLM.think()
-```
+Go tests use `t.TempDir()` for isolated homes and `httptest` for LLM and external services.
 
 ## Release Build
 
-`desktop/scripts/build-backend.mjs` cross-compiles the Go backend. `electron-builder` copies only Go binaries; it no longer packages `_internal` or a PyInstaller directory.
+`desktop/scripts/build-backend.mjs` cross-compiles the Go backend. `electron-builder` copies only Go binaries.
 
 CI pipeline:
 
@@ -94,8 +78,7 @@ tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> s
 
 ## Known Issues
 
-- **Dual ChromaDB clients**: RAG and LTM each create independent `PersistentClient` pointing to same directory
-- **BM25 not persisted**: In-memory only, rebuilt per session
-- **Trace crash safety**: Only flushes on `end_trace()`, crash loses data
-- **PII masking**: 12 unit tests covering
-- **ChromaDB 1.5.8 numpy compat**: `get("embeddings")` needs explicit `is not None`
+- **Real model validation**: reranker weights and BEIR/RGB/MultiHop datasets still need a network-enabled validation run
+- **Windows sandbox**: Low Integrity does not guarantee read isolation; use Docker when strict isolation is required
+- **macOS sandbox**: `sandbox-exec` is deprecated; read isolation is not guaranteed
+- **TUI parity**: Bubble Tea is functionally equivalent but has no Textual pixel snapshots

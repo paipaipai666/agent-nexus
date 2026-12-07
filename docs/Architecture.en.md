@@ -6,7 +6,7 @@
 
 ```text
 ┌───────────────────────────────────────────────────────────┐
-│              CLI Layer (Typer + Rich)                       │
+│              CLI Layer (Cobra + Bubble Tea)                       │
 │  10 top-level commands + 7 subcommand groups = 83 leaves    │
 │  nexus init / config / tui / stats / audit / serve          │
 │  nexus health / alerts / sessions / version                 │
@@ -38,7 +38,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              Local Infrastructure Layer                      │
-│  ChromaDB (Vectors)  SQLite (Relational)                    │
+│  Go vectors  SQLite (Relational)                    │
 │  JSONL (Traces)                                             │
 │  SentenceTransformers + BM25 + BGE-Reranker                 │
 │  bubblewrap / Seatbelt / Low-IL / Docker / Local sandbox   │
@@ -49,27 +49,28 @@
 ## Project Structure
 
 ```text
-agentnexus/
-├── __main__.py              ── python -m entry point
-├── app/runtime.py            ── AppRuntime dependency assembly
-├── cli/                      ── Typer CLI layer
-├── agents/                   ── ReActAgent + FSM
-├── core/                     ── Settings + LLM
-├── builtin_extensions/       ── built-in plugin discovery root (currently empty)
-├── capabilities/             ── capability runtime (tools/skills/MCP hot reload)
-├── eval/                     ── benchmark suites and eval data
-├── evaluation/               ── 9 evaluators
-├── memory/                   ── STM/LTM/version control/compaction/reflection/offload/projection/extraction
-├── observability/            ── Trace + Token statistics
-├── prompts/                  ── prompt templates
-├── rag/                      ── ChromaDB client/retrieval/chunking
-├── server/                   ── FastAPI API server
-├── services/                 ── service facade
-├── skills/                   ── Skill discovery/routing/runtime
-├── storage/                  ── storage abstraction layer
-├── tools/                    ── registry/providers/MCP
-├── tui/                      ── Textual interface
-└── wiki/                     ── hybrid Wiki + RAG knowledge management
+go/
+├── cmd/nexus                ── CLI entry point
+├── cmd/agentnexus           ── desktop backend entry point
+├── internal/agent           ── ReAct loop and runtime
+├── internal/agents          ── decisions and FSM
+├── internal/app             ── runtime dependency assembly
+├── internal/capabilities    ── capability discovery and hot reload
+├── internal/cli             ── CLI and Bubble Tea TUI
+├── internal/config          ── configuration loading and validation
+├── internal/eval            ── evaluators, datasets and benchmarks
+├── internal/memory          ── STM/LTM/compaction/reflection/projection
+├── internal/observability   ── traces, statistics and alerts
+├── internal/prompts         ── prompt templates
+├── internal/rag             ── retrieval, chunking, embeddings and reranking
+├── internal/server          ── HTTP/WebSocket server
+├── internal/skills          ── skill discovery and routing
+├── internal/store           ── SQLite and version storage
+├── internal/tools           ── tool registry and native shell sandboxes
+├── internal/wiki            ── Wiki and RAG knowledge management
+├── integration/             ── cross-component integration tests
+├── security/                ── security and sandbox tests
+└── regression/              ── regression tests
 ```
 
 ## Tool Providers
@@ -113,7 +114,7 @@ On failure, the `ExitStack` closes created MCP/memory resources in reverse order
 
 ## API Routes
 
-The server exposes the following REST routes (FastAPI, prefix `/api`):
+The server exposes the following REST routes (net/http, prefix `/api`):
 
 | Route Prefix | Module | Description |
 | --- | --- | --- |

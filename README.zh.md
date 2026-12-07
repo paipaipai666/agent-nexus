@@ -6,7 +6,6 @@
 
 **生产级、纯本地 AI Agent — FSM 驱动安全循环 + 384 个测试文件。**
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
 [![Tests](https://img.shields.io/badge/Tests-384%20files-00C853)](tests/)
@@ -19,7 +18,7 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 ```text
 用户 → CLI/TUI/桌面端 → ReAct Agent (FSM + 三级 LLM 策略)
        → 工具网关 (7 道安全关卡) → 15 种内置工具 + MCP
-       → 本地存储: ChromaDB | SQLite | JSONL
+       → 本地存储: Go vectors | SQLite | JSONL
 ```
 
 ## 为什么选择 AgentNexus？
@@ -40,7 +39,7 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 | 能力 | 说明 |
 | --- | --- |
 | 🗣️ **对话与任务执行** | TUI 交互界面，ReAct 循环自动规划→执行→观察 |
-| 🧠 **本地记忆** | 短期（STM 压缩金字塔）+ 长期（SQLite+ChromaDB，评分驱逐） |
+| 🧠 **本地记忆** | 短期（STM 压缩金字塔）+ 长期（SQLite + Go vectors，评分驱逐） |
 | 📚 **知识库 RAG** | 混合检索（稠密+稀疏+RRF+重排序），8 种文件格式导入 |
 | 📖 **Wiki 系统** | 混合 Wiki + RAG 知识管理，Karpathy 的 LLM Wiki 模式，机械验证，置信度路由 |
 | 🔒 **安全沙箱** | 工作区路径沙箱 + 越界一键放行提示；Shell 链：bubblewrap/Seatbelt/Low-IL → Docker → 本地兜底 |
@@ -54,7 +53,7 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 
 ## 快速开始
 
-发布后端是 Go。Python 继续作为 parity oracle 保留。
+后端、CLI 和 TUI 均为 Go。桌面端继续使用 Electron/React。
 
 ```bash
 cd go
@@ -106,7 +105,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 | 🤖 [ReAct Agent](docs/ReAct-Agent.md) | FSM 状态机、三级 LLM 策略、JSON 容错 |
 | 🔧 [工具治理](docs/Tool-Governance.md) | 7 道关卡、18 个工具参数表 |
 | 🧠 [记忆系统](docs/Memory-System.md) | STM/LTM 架构、压缩金字塔、评分驱逐 |
-| 📚 [RAG 检索](docs/RAG-System.md) | 混合检索管线、ChromaDB 双客户端 |
+| 📚 [RAG 检索](docs/RAG-System.md) | 混合检索管线、原生 Go 向量存储 |
 | 📖 [Wiki 系统](docs/Wiki-System.md) | 混合 Wiki + RAG、Karpathy 模式、置信度路由 |
 | 📖 [Wiki 系统（详细）](docs/Wiki-System-Detailed.md) | Wiki 内部机制、验证管线、路由逻辑 |
 | 🎭 [Persona 系统](docs/Persona.md) | Agent 身份、行为原则、任务地图 |
@@ -130,7 +129,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 │                        AgentNexus                                │
 ├──────────────┬──────────────┬──────────────┬────────────────────┤
 │  CLI/TUI     │  桌面端       │  API Server  │  MCP Client        │
-│  (Typer)     │  (Electron)  │  (FastAPI)   │  (stdio/HTTP)      │
+│  (Cobra)     │  (Electron)  │  (net/http)   │  (stdio/HTTP)      │
 ├──────────────┴──────────────┴──────────────┴────────────────────┤
 │                    ReAct Agent 核心                              │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────────┐        │
@@ -148,18 +147,18 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 │  memory_project_status · todo_*                                 │
 │  subagent_run · express_reaction · exit_plan_mode · MCP         │
 ├──────────┬──────────────┬───────────────────────────────────────┤
-│ ChromaDB │   SQLite     │  JSONL Trace 日志                     │
+│ Go 向量   │  SQLite      │  JSONL Trace 日志                     │
 │ (向量)   │  (关系型)    │  (可观测性)                           │
 └──────────┴──────────────┴───────────────────────────────────────┘
 ```
 
 ## 技术栈
 
-**后端**: Python 3.11+ · OpenAI 兼容 + Anthropic Messages 编解码 · Pydantic · Typer+Rich · FastAPI · ChromaDB · sentence-transformers
+**后端**: Go 1.26 · OpenAI 兼容 + Anthropic Messages 编解码 · Cobra · Bubble Tea · net/http · SQLite · 原生向量存储
 
 **桌面端**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**测试**: pytest · 384 个测试文件 —— 299 单元 · 40 性能基准 · 16 集成 · 13 安全（229 用例）· 9 回归 · 4 评估 · 3 其他
+**测试**: Go · 29 个包 1066 个测试；桌面端 · 257 个 Vitest 测试和 43 个 Playwright 测试
 
 ## 贡献
 
