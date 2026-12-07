@@ -26,7 +26,7 @@ function withResolvers<T>(): { promise: Promise<T>; resolve: (value: T) => void 
   return { promise, resolve }
 }
 
-const BACKEND_PORT = 18765
+const BACKEND_PORT = Number(process.env.AGENTNEXUS_BACKEND_PORT) || 18765
 const ALIVE_URL = `http://127.0.0.1:${BACKEND_PORT}/alive`
 const HEALTH_CHECK_INTERVAL_MS = 500
 const HEALTH_CHECK_TIMEOUT_MS = 120_000
@@ -85,6 +85,8 @@ function killBackendTree(signal: NodeJS.Signals, proc = backendProcess) {
 }
 
 function getBackendBinaryPath(): string {
+  const override = process.env.AGENTNEXUS_BACKEND_BINARY
+  if (override) return path.resolve(override)
   const backendDir = isDev()
     ? path.join(__dirname, '..', 'backend')
     : path.join(process.resourcesPath || path.join(__dirname, '..'), 'backend')
@@ -283,6 +285,8 @@ async function createWindow() {
     await firstFrame
     if (window.isDestroyed()) return
     const starting = backendRecovery.recover()
+    const ready = await starting
+    backendReady = ready
 
     if (development) {
       const devUrl = (process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173/')
@@ -305,16 +309,12 @@ async function createWindow() {
         }
       }
       await loadDev()
-      const ready = await starting
-      backendReady = ready
       if (!window.isDestroyed() && !ready) {
         window.webContents.send('backend-error', backendError || '后端启动失败，请重试连接或重启后端。')
       }
       if (!window.isDestroyed()) window.webContents.openDevTools()
     } else {
       await window.loadFile(path.join(assetsDirectory, 'index.html'))
-      const ready = await starting
-      backendReady = ready
       if (window.isDestroyed()) return
       if (!ready) {
         console.error('Failed to start backend')

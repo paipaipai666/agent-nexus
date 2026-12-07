@@ -42,6 +42,7 @@ npm run build:backend   # 当前平台 Go 后端 → desktop/backend
 npm run electron:dev    # 构建后端并启动 Electron 开发模式
 npx tsc --noEmit
 npx vitest run
+npm run test:electron:real # 真实 Electron + Go 后端联调
 npm run build           # Go 后端 + Vite + electron-builder
 ```
 

@@ -42,6 +42,7 @@ npm run build:backend   # current-platform Go backend -> desktop/backend
 npm run electron:dev    # build backend and start Electron in dev mode
 npx tsc --noEmit
 npx vitest run
+npm run test:electron:real # real Electron + Go backend integration
 npm run build           # Go backend + Vite + electron-builder
 ```
 

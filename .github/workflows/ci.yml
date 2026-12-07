@@ -55,22 +55,17 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ripgrep -y --no-progress
       - name: Check formatting
-        working-directory: go
         shell: bash
-        run: test -z "$(gofmt -l .)"
+        run: test -z "$(gofmt -l go)"
       - name: Vet
-        working-directory: go
-        run: go vet ./...
+        run: go -C go vet ./...
       - name: Test
-        working-directory: go
-        run: go test ./... -count=1
+        run: go -C go test ./... -count=1
       - name: Race
         if: runner.os == 'Linux'
-        working-directory: go
-        run: go test -race ./... -count=1
+        run: go -C go test -race ./... -count=1
       - name: Build
-        working-directory: go
-        run: go build ./cmd/nexus ./cmd/agentnexus
+        run: go -C go build ./cmd/nexus ./cmd/agentnexus
 
   test:
     name: Test (Python ${{ matrix.python-version }}, ${{ matrix.os }})
@@ -156,6 +151,27 @@ jobs:
           path: desktop/playwright-report/
           retention-days: 7
 
+  desktop-real:
+    name: Desktop (real Go backend)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run test:electron:real
+
   eval-gate:
     name: Eval Gate
     runs-on: ubuntu-latest
@@ -167,9 +183,7 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - name: Validate eval dataset
-        working-directory: go
-        run: go run ./cmd/nexus eval validate
+        run: go -C go run ./cmd/nexus eval validate
       - name: Run eval CI gate (agent quality)
         if: github.event_name != 'pull_request'
-        working-directory: go
-        run: go run ./cmd/nexus eval ci -d 1
+        run: go -C go run ./cmd/nexus eval ci -d 1

@@ -1,0 +1,115 @@
+import { test, expect } from '@playwright/test'
+import { _electron as electron, type ElectronApplication } from 'playwright'
+import http from 'node:http'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const ANSWER = '冒烟测试回答'
+
+function modelList(): string {
+  return JSON.stringify({ object: 'list', data: [{ id: 'stub-model', object: 'model', owned_by: 'stub' }] })
+}
+
+function completion(): string {
+  return JSON.stringify({
+    id: 'stub-completion',
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model: 'stub-model',
+    choices: [{ index: 0, message: { role: 'assistant', content: ANSWER }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  })
+}
+
+function stream(): string {
+  const chunks = [
+    { id: 'stub-completion', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: 'stub-model', choices: [{ index: 0, delta: { role: 'assistant', content: ANSWER }, finish_reason: null }] },
+    { id: 'stub-completion', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: 'stub-model', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+  ]
+  return chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n'
+}
+
+async function startStub(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = http.createServer((request, response) => {
+    if (request.method === 'GET' && request.url?.endsWith('/models')) {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(modelList())
+      return
+    }
+    let raw = ''
+    request.setEncoding('utf8')
+    request.on('data', chunk => { raw += chunk })
+    request.on('end', () => {
+      let payload: Record<string, unknown> = {}
+      try { payload = JSON.parse(raw) as Record<string, unknown> } catch { payload = {} }
+      if (payload.stream) {
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        response.end(stream())
+      } else {
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(completion())
+      }
+    })
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve())
+  })
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : 0
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    close: () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
+  }
+}
+
+test('real Electron renderer completes a turn against the real Go backend', async () => {
+  const desktopRoot = path.resolve(__dirname, '..')
+  const binary = path.join(desktopRoot, 'backend', process.platform === 'win32' ? 'agentnexus.exe' : 'agentnexus')
+  if (!fs.existsSync(binary)) throw new Error(`Go backend binary not found at ${binary}; run npm run build:backend`)
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentnexus-electron-real-'))
+  const stub = await startStub()
+  const port = 18765
+  try {
+    const existing = await fetch(`http://127.0.0.1:${port}/alive`)
+    if (existing.ok) throw new Error(`port ${port} is already serving a backend`)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('already serving')) throw error
+  }
+  let app: ElectronApplication | undefined
+  try {
+    const env = {
+      ...process.env,
+      AGENTNEXUS_HOME: home,
+      AGENTNEXUS_BACKEND_BINARY: binary,
+      AGENTNEXUS_BACKEND_PORT: String(port),
+      AGENTNEXUS_LLM_API_KEY: 'stub-key',
+      AGENTNEXUS_LLM_BASE_URL: stub.url,
+      AGENTNEXUS_LLM_MODEL_ID: 'stub-model',
+    }
+    delete env.VITE_DEV_SERVER_URL
+    app = await electron.launch({ args: ['.'], cwd: desktopRoot, env })
+    app.process().stdout?.on('data', chunk => console.log(`[electron] ${String(chunk).trim()}`))
+    app.process().stderr?.on('data', chunk => console.error(`[electron] ${String(chunk).trim()}`))
+    const page = await app.firstWindow()
+    page.on('console', message => console.log(`[renderer:${message.type()}] ${message.text()}`))
+    const input = page.getByRole('textbox', { name: '消息输入' })
+    await expect(input).toBeVisible({ timeout: 60_000 })
+    await expect.poll(async () => {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/alive`)
+        return response.status
+      } catch {
+        return 0
+      }
+    }, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(200)
+    await input.fill('你好，做个自我介绍')
+    await page.getByRole('button', { name: '发送消息', exact: true }).click()
+    await expect(page.getByText(ANSWER, { exact: true })).toBeVisible({ timeout: 120_000 })
+  } finally {
+    if (app) await app.close()
+    await stub.close()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

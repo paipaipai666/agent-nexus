@@ -21,8 +21,8 @@ if (process.platform === 'darwin') {
 
 for (const target of targets) {
   const output = path.join(outDir, target.name)
-  const result = spawnSync('go', ['build', '-trimpath', '-ldflags=-s -w', '-o', output, './cmd/agentnexus'], {
-    cwd: goDir,
+  const result = spawnSync('go', ['-C', goDir, 'build', '-trimpath', '-ldflags=-s -w', '-o', output, './cmd/agentnexus'], {
+    cwd: root,
     env: {
       ...process.env,
       CGO_ENABLED: '0',

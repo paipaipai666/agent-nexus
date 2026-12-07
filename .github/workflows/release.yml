@@ -31,15 +31,14 @@ jobs:
           fi
           echo "Versions match: $TAG_VERSION"
       - name: Build Go backend binaries
-        working-directory: go
         env:
           CGO_ENABLED: "0"
         run: |
-          mkdir -p ../dist/agentnexus-windows-x64 ../dist/agentnexus-linux-x64 ../dist/agentnexus-macos-x64 ../dist/agentnexus-macos-arm64
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-windows-x64/agentnexus.exe ./cmd/agentnexus
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-linux-x64/agentnexus ./cmd/agentnexus
-          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-x64/agentnexus ./cmd/agentnexus
-          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-arm64/agentnexus ./cmd/agentnexus
+          mkdir -p dist/agentnexus-windows-x64 dist/agentnexus-linux-x64 dist/agentnexus-macos-x64 dist/agentnexus-macos-arm64
+          GOOS=windows GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-windows-x64/agentnexus.exe ./cmd/agentnexus
+          GOOS=linux GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-linux-x64/agentnexus ./cmd/agentnexus
+          GOOS=darwin GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-x64/agentnexus ./cmd/agentnexus
+          GOOS=darwin GOARCH=arm64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-arm64/agentnexus ./cmd/agentnexus
       - name: List dist contents
         shell: bash
         run: ls -lh dist/agentnexus-*/*
