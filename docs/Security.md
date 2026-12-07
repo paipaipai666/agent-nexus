@@ -18,7 +18,7 @@
 | 平台 | 隔离方式 | 网络 | 文件 |
 |------|----------|------|------|
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | 独立 network namespace，默认断网 | 系统目录只读；workspace 可写；`/tmp` 为 tmpfs |
-| macOS | Seatbelt `sandbox-exec`，`deny default` | 默认拒绝 network | 系统目录只读；workspace 和临时目录可写 |
+| macOS | Seatbelt `sandbox-exec`，允许默认读取，拒绝写和网络 | 拒绝 network | workspace 和临时目录可写，其他路径不可写 |
 | Windows | 受限令牌移除全部特权，令牌降为 Low Integrity；Job Object 限制进程树 | Job 网络限速 1 byte/s | workspace 递归标记 Low IL；低完整性进程无法写入 Medium/High IL 对象 |
 
 Windows 细节：
@@ -26,7 +26,7 @@ Windows 细节：
 - 工作区会被持久标记为 Low Integrity，沙箱创建的文件会保留该标签。需要恢复时执行 `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`。
 - Low Integrity 限制写入和提权，不限制读取。需要读取隔离时使用 Docker 后端。
 - Job Object 设置 `KILL_ON_JOB_CLOSE`、64 进程上限、桌面/剪贴板 UI 限制；超时会终止整棵进程树。
-- `sandbox-exec` 已被 Apple 标记为 deprecated，但目前仍是任意命令行进程可用的 Seatbelt 入口。
+- `sandbox-exec` 已被 Apple 标记为 deprecated，但目前仍是任意命令行进程可用的 Seatbelt 入口。macOS 26+ 对窄读取规则的 `deny default` profile 会静默 SIGABRT，因此这里采用 allow-default 加写/网络拒绝，读取隔离与 Windows 一样不保证。
 
 Docker 后端使用 `--network none`、`--cap-drop ALL`、`no-new-privileges`、进程数限制和内存限制。所有原生后端都不可用时，`auto` 才会带警告退回本地执行；显式 `native` 或 `docker` 不会静默降级。
 

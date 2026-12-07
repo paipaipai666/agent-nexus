@@ -48,8 +48,12 @@ func TestResolvePathNormalAndWorkspaceRoots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve dot: %v", err)
 	}
-	if resolved != filepath.Clean(workspace) {
-		t.Fatalf("dot resolved to %q, want workspace %q", resolved, workspace)
+	expectedWorkspace := workspace
+	if evaluated, err := filepath.EvalSymlinks(workspace); err == nil {
+		expectedWorkspace = evaluated
+	}
+	if resolved != filepath.Clean(expectedWorkspace) {
+		t.Fatalf("dot resolved to %q, want workspace %q", resolved, expectedWorkspace)
 	}
 
 	resolved, err = toolkit.ResolvePath("")
@@ -103,6 +107,9 @@ func TestResolvePathTripleDotStaysInsideWorkspace(t *testing.T) {
 		t.Fatalf("triple dot should not escape: %v", err)
 	}
 	cleanWorkspace := filepath.Clean(workspace)
+	if evaluated, err := filepath.EvalSymlinks(workspace); err == nil {
+		cleanWorkspace = filepath.Clean(evaluated)
+	}
 	if !strings.HasPrefix(filepath.Clean(resolved), cleanWorkspace) {
 		t.Fatalf("triple dot escaped workspace: %q", resolved)
 	}

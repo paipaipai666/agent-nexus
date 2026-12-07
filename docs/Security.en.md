@@ -18,7 +18,7 @@ All tools pass through [ToolRegistry](Tool-Governance.en.md) gates: RBAC → Sch
 | Platform | Isolation | Network | Files |
 |----------|-----------|---------|-------|
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace writable; `/tmp` is tmpfs |
-| macOS | Seatbelt `sandbox-exec`, `deny default` | Network denied by default | System directories read-only; workspace and temp writable |
+| macOS | Seatbelt `sandbox-exec`, reads allowed by default, writes and network denied | Network denied | Workspace and temp writable; other paths not writable |
 | Windows | Restricted token removes all privileges; token lowered to Low Integrity; Job Object contains the process tree | Job network rate limited to 1 byte/s | Workspace recursively labeled Low IL; low-integrity processes cannot write Medium/High IL objects |
 
 Windows details:
@@ -26,7 +26,7 @@ Windows details:
 - The workspace is persistently labeled Low Integrity. Files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
 - Low Integrity restricts writes and privilege escalation, not reads. Use the Docker backend when read isolation matters.
 - The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, desktop and clipboard UI restrictions, and terminates the full tree on timeout.
-- Apple marks `sandbox-exec` deprecated, but it remains the available Seatbelt entry point for arbitrary command-line processes.
+- Apple marks `sandbox-exec` deprecated, but it remains the available Seatbelt entry point for arbitrary command-line processes. macOS 26+ aborts narrow read-rule `deny default` profiles with SIGABRT, so this uses allow-default plus write and network denial. Read isolation is not guaranteed, matching the Windows native backend.
 
 The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`, process limits, and a memory limit. `auto` falls back to warned local execution only after every native backend fails. Explicit `native` or `docker` never degrades silently.
 
