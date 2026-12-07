@@ -12,19 +12,20 @@ Persona 系统填补了这个空白，分为两层：
 
 ### 第一层：平台行为原则（无条件加载）
 
-三个 fragment 文件，在每次 Agent 运行时自动注入，不受 Skill Profile 影响：
+`go/internal/prompts/prompts.go` 的 `CoreFragments()` 在每次 Agent 运行时组装以下片段，不受 Skill Profile 影响：
 
 | Fragment | 文件 | 职责 |
 | --- | --- | --- |
-| **Stance** | `fragments/stance.txt` | 立场总纲：不无脑同意，反对必须带证据 |
-| **Autonomy** | `fragments/autonomy.txt` | 自主权边界：按风险等级决定是否需要确认 |
-| **Accountability** | `fragments/accountability.txt` | 问责闭环：用户跳过建议时主动提醒 |
+| 优先级前言 | 代码内置 | 安全约束 > 用户操作边界 > 核心准则 > 问责机制 |
+| **Stance** | `go/internal/prompts/assets/stance.txt` | 立场总纲：不无脑同意，反对必须带证据 |
+| **Autonomy** | `go/internal/prompts/assets/autonomy.txt` | 自主权边界：按风险等级决定是否需要确认 |
+| **Accountability** | `go/internal/prompts/assets/accountability.txt` | 问责闭环：用户跳过建议时主动提醒 |
 
 这些原则是 Agent 的核心行为准则，优先于任何用户设定的语气偏好。
 
 ### 第二层：用户个性化配置
 
-在 `config.yaml` 的 `persona` 区块定义，运行时编译为 prompt fragment 注入：
+在 `config.yaml` 的 `persona` 区块定义，运行时由 `prompts.CompilePersona` 编译为 prompt fragment 注入：
 
 ```yaml
 persona:
@@ -84,20 +85,23 @@ Agent 必须说明意图、影响范围和不可逆程度，等用户确认：
 
 ## 注入顺序
 
-在 prompt 的 context 消息中，各部分的注入顺序：
+Agent 在 `agent.Agent.buildMessages` 中把 Persona 与 `CoreFragments()` 追加到 `conversation` section 末尾，再交给 `prompts.AssembleMessages`：
 
 ```text
-memory_context
-conversation_context
-available_skill_context
-mcp_context
-compiled_profile.fragments_text   ← Skill 特定 fragment（如有）
-persona_text                      ← 用户个性化（如有）
-behavior_fragments_text           ← 行为原则（最后注入，权重最高）
-todo_context
+系统规则（react.txt / react_think.txt）
+memory
+conversation
+  └── 对话历史 / 近期对话
+  └── persona_text
+  └── 优先级前言 + stance + autonomy + accountability
+静态组：skills / mcp / profile_fragments / profile_guidance /
+        project_instructions / append_system_prompt
+工具清单（仅 JSON 策略）
+易变组：environment / todo
+当前任务
 ```
 
-行为原则放在最后，利用 LLM 对末尾内容注意力更强的特性，确保优先级最高。
+行为原则位于 `conversation` section 的末尾，紧随 Persona；之后仍有静态组与易变组消息。
 
 ## 配置方式
 
@@ -119,7 +123,9 @@ persona:
 
 - Agent Name / Identity / Tone 文本输入
 - Projects 动态列表（增删改）
-- 即时保存到 config.yaml
+- 保存到 `config.yaml`
+
+服务端对应 `PUT /api/config/persona`。
 
 ### 不配置会怎样？
 

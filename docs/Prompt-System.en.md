@@ -2,37 +2,46 @@
 
 # 📝 Prompt System
 
-All prompts reside in `agentnexus/prompts/*.txt` and use `str.format()` for variable injection (not Jinja2).
+Prompts are embedded with `go:embed` from each package's own `assets/` directory. There is no Jinja2 and no runtime file-path dependency:
+
+| Package | Directory | Contents |
+|------|------|------|
+| `go/internal/prompts` | `assets/` | `react.txt`, `react_think.txt`, `stance.txt`, `autonomy.txt`, `accountability.txt`, `eval_*.txt` |
+| `go/internal/memory` | `assets/` | `memory_extract.txt`, `memory_gate.txt`, `memory_segment_summarize.txt` |
+| `go/internal/rag` | `assets/` | `rag_query_rewrite.txt`, `rag_multi_query.txt`, `rag_hyde.txt` |
+
+Variables are injected with `fmt.Sprintf` or `strings.ReplaceAll` (e.g. `{query}`, `{rewritten_query}`, `{count}`); there is no template engine.
 
 ## Template Categories
 
 | Category | Files | Purpose |
-| --- | --- | --- |
-| **Agent** | `react.txt` | ReAct loop system prompt |
-| **Contextual Retrieval** | `contextual.txt`, `contextual_generation.txt`, `contextual_retrieval.txt` | Context-augmented generation |
-| **Memory** | `memory_extract.txt`, `memory_summarize.txt` | Memory extraction and summarization |
-| **RAG Enhancement** | `rag_hyde.txt`, `rag_multi_query.txt`, `rag_query_rewrite.txt` | Pre-retrieval query enhancement |
-| **Evaluation** | `eval_answer_relevancy.txt`, `eval_correctness.txt`, `eval_faithfulness.txt`, `eval_generate.txt`, `eval_precision.txt`, `eval_recall.txt`, `eval_relevancy.txt` | RAG evaluation metrics |
-| **Behavioral** | `fragments/stance.txt`, `fragments/autonomy.txt`, `fragments/accountability.txt` | Platform-level behavioral principles, always loaded |
-| **Security** | `fragments/security.txt` | Security constraint fragment (referenced by Skill Profiles) |
+|------|------|------|
+| **Agent** | `react.txt`, `react_think.txt` | ReAct system prompt (normal / thinking) |
+| **Memory** | `memory_extract.txt`, `memory_gate.txt`, `memory_segment_summarize.txt` | Memory extraction, write gate, segment compaction |
+| **RAG Enhancement** | `rag_query_rewrite.txt`, `rag_multi_query.txt`, `rag_hyde.txt` | Pre-retrieval query rewrite, multi-query, HyDE |
+| **Evaluation** | `eval_answer_relevancy.txt`, `eval_citation.txt`, `eval_correctness.txt`, `eval_faithfulness.txt`, `eval_generate.txt`, `eval_precision.txt`, `eval_quality_batch.txt`, `eval_recall.txt`, `eval_refusal.txt`, `eval_relevancy.txt` | RAG and quality metrics |
+| **Behavioral** | `assets/stance.txt`, `assets/autonomy.txt`, `assets/accountability.txt` | Platform-level behavioral principles, always loaded |
+
+The repository has no built-in `security.txt` template; safety constraints come from the system prompt rules and runtime tool governance.
 
 ## Behavioral Fragments
 
-Three platform-level behavioral fragments are **unconditionally loaded** on every agent run, regardless of Skill Profile:
+`prompts.CoreFragments()` unconditionally loads the following on every prompt build, regardless of Skill Profile:
 
 | Fragment | Purpose | Core Rule |
 | --- | --- | --- |
+| Priority preamble | Conflict resolution order | Safety > user boundary > core principles > accountability |
 | `stance.txt` | Stance | No blind agreement; objections must come with evidence |
 | `autonomy.txt` | Autonomy boundary | Low/medium/high risk triage; high-risk ops need confirmation |
 | `accountability.txt` | Accountability loop | Proactively remind when user skips suggestions |
 
-Injection order: `stance` → `autonomy` → `accountability`, placed at the end of context for highest attention weight.
+Injection order: priority preamble → `stance` → `autonomy` → `accountability`. These texts are appended, together with Persona, to the end of the `conversation` section.
 
 See [Persona System](Persona.en.md) for details.
 
 ## Persona Fragment
 
-Users can define the agent's identity, tone, and mission map in the `persona` section of `config.yaml`. Compiled into a prompt fragment at runtime.
+Users can define the agent's identity, tone, and mission map in the `persona` section of `config.yaml`. At runtime `prompts.CompilePersona(config.PersonaConfig)` compiles it into a prompt fragment.
 
 ```yaml
 persona:
@@ -46,7 +55,7 @@ persona:
 
 ## Runtime Environment Block
 
-Injected on every prompt build (`agents/runtime_context.py`): OS, working directory (session-level workspace aware), terminal (`TERM_PROGRAM`/`TERM`), and local current time (minute precision, with UTC offset). CLAUDE.md is intentionally not read.
+`prompts.EnvironmentBlock(cwd, now)` renders `== 运行环境 ==`: OS and version, working directory (session workspace), terminal (`TERM_PROGRAM`/`TERM`), and local current time (minute precision, with UTC offset). CLAUDE.md is intentionally not read.
 
 ## Project Instructions (AGENTS.md Hierarchy)
 
@@ -55,57 +64,77 @@ AGENTS.md discovery with Codex semantics, lowest → highest precedence:
 1. `~/.agentnexus/AGENTS.md` (user-global; directory overridable via `AGENTNEXUS_HOME`)
 2. `AGENTS.md` at each directory from filesystem root down to the working directory
 
-Deeper files override shallower ones on conflict; the block states this precedence explicitly, and safety constraints always rank above project instructions. Per-file cap 8000 chars, total cap 20000 chars; on overflow the higher-precedence files are kept.
+Deeper files override shallower ones on conflict; the block states this precedence explicitly, and safety constraints always rank above project instructions. Per-file cap 8000 chars, total cap 20000 chars; on overflow the higher-precedence files are kept. Implemented by `prompts.ProjectInstructions(cwd, globalPath)`.
 
 ## User Appendix
 
-`append_system_prompt` in `config.yaml` (multi-line text) is injected verbatim at the **very end** of the system context — the highest-priority slot for personal instructions: above platform defaults, never above safety constraints.
+`append_system_prompt` in `config.yaml` (multi-line text) is injected verbatim into the `append_system_prompt` section. It sits in the static section group, before the tool list and environment block — above platform defaults, never above safety constraints.
 
 ## Tool Description Policy
 
-- **NATIVE_TOOLS strategy**: only native function-calling schemas are sent; the text tool list is no longer duplicated (dual-track redundancy removed)
-- **JSON_MODE / PROMPT_JSON strategies**: no native schemas, so the `== 可用工具 ==` text list is kept as the sole tool surface
-- Mid-run strategy degradation to a JSON strategy rebuilds the initial message block to restore the text list
+- **Native strategy**: only native function-calling schemas are sent; no text tool list.
+- **JSON_MODE / PROMPT_JSON strategies**: no native schemas, so the `== 可用工具 ==` text list generated by `Registry.AvailableDescription` is the sole tool surface.
+- When degrading to a JSON strategy, `Agent.degradeAndContinue` rebuilds the initial message block to restore the text list.
 
-## Section Assembly & Incremental Maintenance
+## Section Assembly
 
-Context blocks are a **named section dict** (`build_react_sections`), not anonymous text concatenation. On rebuild, `diff_sections` compares against the last render; only message groups containing a changed section are re-rendered — unchanged groups stay byte-identical, so the provider's prefix cache keeps hitting up to the first change.
+`prompts.BuildSections` produces named sections, and `prompts.AssembleMessages` assembles them **stable → volatile**:
 
-Messages are grouped stable → volatile (a change invalidates only itself and what follows):
-
-| Order | Group | Content | Volatility |
+| Order | Message Group | Section Keys | Volatility |
 | --- | --- | --- | --- |
-| 0 | rules | react.txt rules prefix | nearly static |
-| 1 | memory | Memory context | changes on compaction |
-| 2 | conversation | Conversation + persona + behavior fragments | changes on compaction |
-| 3 | static | skills / mcp / profile / project instructions / user appendix | fixed within a run |
-| 4 | tools | Text tool list (JSON strategies only) | inserted on degrade |
-| 5 | volatile | Environment (minute timestamp) / todo | may change every rebuild |
+| 0 | System rules | `react.txt` / `react_think.txt` | nearly static |
+| 1 | Memory | `memory` | changes on compaction |
+| 2 | Conversation | `conversation` (includes Persona and behavioral fragments) | changes on compaction |
+| 3 | Static | `skills`, `mcp`, `profile_fragments`, `profile_guidance`, `project_instructions`, `append_system_prompt` | fixed within a run |
+| 4 | Tool list | tool description (JSON strategies only) | inserted on degrade |
+| 5 | Volatile | `environment`, `todo` | may change every rebuild |
+| 6 | Workflow context | optional `workflowContext` | passed per run |
+| 7 | Current task | `== 当前任务 ==` + question | every run |
 
-Each rebuild logs `prompt sections rebuilt: <changed section names>` for precise audit of what moved in the context.
+Empty sections produce no message. The current Go implementation rebuilds the full message list each time; it does not do diff rendering or prefix-cache partitioning.
 
 ## Main Prompt
 
-Both `react.txt` and `react_think.txt` contain four sections: identity (default when Persona is unset), output contract (follow the user's language, concise first, self-contained final answers), workflow, and key rules.
+Both `react.txt` and `react_think.txt` contain: identity (default when Persona is unset), output contract (follow the user's language, concise first, self-contained final answers), workflow, and key rules.
 
 ## API
 
-```python
-load_prompt(name: str) -> str
-# Reads {name}.txt raw text
+`go/internal/prompts/prompts.go`:
 
-format_prompt(name: str, **kwargs) -> str
-# Reads + auto-injects {date} (UTC current date)
+```go
+func SystemRules(thinking bool) string
+// Returns react.txt or react_think.txt based on thinking mode
 
-load_core_fragments() -> str
-# Loads platform-level behavioral fragments (stance + autonomy + accountability)
+func CoreFragments() string
+// Priority preamble + stance + autonomy + accountability
 
-compile_persona_fragment(persona_config: PersonaConfig) -> str
-# Compiles a PersonaConfig into a prompt fragment string
+func CompilePersona(persona config.PersonaConfig) string
+// Compiles a PersonaConfig into a prompt fragment string
 
-build_environment_block(cwd=None, now=None) -> str
-# Renders the == 运行环境 == block (OS/cwd/terminal/local time to the minute)
+func JSONFormatSection() string
+// Returns the JSON output format instructions
 
-load_project_instructions(cwd=None, global_path=None) -> str
-# AGENTS.md hierarchical discovery, renders the == 项目指令 == block
+func EnvironmentBlock(cwd string, now time.Time) string
+// Renders the == 运行环境 == block
+
+func ProjectInstructions(cwd, globalPath string) string
+// AGENTS.md hierarchical discovery, renders the == 项目指令 == block
+
+type Sections struct {
+    Memory, Conversation, Skills, MCP string
+    ProfileFragments, ProfileGuidance  string
+    Project, Appendix                  string
+    Environment, Todo                  string
+}
+
+func BuildSections(sections Sections) map[string]string
+func AssembleMessages(systemRules, toolsDesc string, sections map[string]string,
+    question, workflowContext string, includeToolsDesc bool) []map[string]any
+```
+
+`go/internal/prompts/eval_prompts.go`:
+
+```go
+func LoadEvalPrompt(name string) string
+func EvalPromptNames() []string
 ```

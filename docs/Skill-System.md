@@ -2,61 +2,116 @@
 
 # 🎯 Skill 系统
 
-Skill 是通过 `SKILL.md` 或 `workflow.yaml` 定义的可复用工作流模板。
+Skill 是通过 `SKILL.md` 或 `workflow.yaml` 定义的可复用工作流模板。实现位于 `go/internal/skills`，技能在会话初始化时把正文注入到 agent 的 `SkillContext`。
 
-## 生命周期
+## 发现
+
+`skills.FromConfig(home, extensionsDirs, workspace, defaultNamespace)` 构建注册表并立即扫描：
+
+1. `${AGENTNEXUS_HOME}/skills/`（数据根目录默认 `~/.agentnexus`）
+2. `${AGENTNEXUS_HOME}/../.agents/skills/`，通常即 `~/.agents/skills/`
+3. `extensions_dirs` 中的每个目录
+4. `<workspace>/.agents/skills/`
+
+此外内置一份 `review/code_review` 工作流；若同名技能已存在则不添加。
+
+规则：
+
+- 目录不存在时跳过，不创建目录
+- 识别 `SKILL.md`、`workflow.yaml`、`workflow.yml`、`*.workflow.yaml`、`*.workflow.yml`
+- 同一物理文件只加载一次
+- 同一 `namespace/id` 重复时先发现者保留，后出现者写入 `Errors`
+- 命名空间取相对根目录的第一级子目录；若该子目录名等于工作流 ID，则归入默认命名空间
+- 没有文件监听；`POST /api/skills/refresh` 或 `nexus skill` 命令重新扫描
+
+CLI 使用当前工作目录作为 workspace；`nexus serve` 使用启动时的工作目录。技能服务在运行时内共享，不按会话隔离。
+
+## 路由
+
+`Service.Recommend(text, limit)` 对输入做小写化并按空白分词，忽略少于 2 个字符的词，统计有多少词出现在技能的 `display_name + description + aliases` 中：
 
 ```
-发现 → 索引 → 路由 → 选择 → 执行前步骤 → Agent 执行
+score = 匹配词数量
 ```
 
-**发现**：`SkillRegistry.discover()` 默认递归扫描以下目录，无需配置 `extensions_dirs` 即可使用两级 `.agents/skills`：
+自动路由在会话尚未绑定技能时触发：
 
-- `$AGENTNEXUS_HOME/skills/`，未设置时为 `~/.agentnexus/skills/`。
-- 用户级 `~/.agents/skills/`。
-- 配置中的 `extensions_dirs`。
-- 内置技能目录。
-- 项目级 `<workspace>/.agents/skills/`。
+1. 取前两名候选
+2. 最高分 < `skill_auto_route_min_score` → 不路由
+3. 最高分与第二名分差 < `skill_auto_route_margin` → 不路由
+4. 否则选中第一名，把正文写入 `SkillContext`
 
-CLI 使用当前工作目录作为 workspace。应用启动时使用传入的 `workspace_path`，未传入时使用当前工作目录。聊天会话绑定其他 workspace 时，技能服务只加载该工作区的项目技能，用户级和配置中的共享技能仍然可用。不同会话分别持有技能选择和路由索引，不会混用其他项目的技能。
-
-目录不存在时跳过，不会创建目录。同一物理技能文件只加载一次。用户级和项目级定义相同的 `namespace/id` 时继续报告冲突，不进行覆盖。
-
-启动或首次访问会话技能时执行发现。文件修改后需要显式刷新，没有文件监听。全局刷新和单项启停会在下次访问会话技能时同步。刷新会更新已选技能的正文，技能删除或产生冲突后会清除选择。
-
-技能 API 支持可选查询参数 `session_id`。例如 `GET /api/skills?session_id=<id>` 和 `POST /api/skills/refresh?session_id=<id>` 查询或刷新该会话的工作区。省略参数时操作应用启动工作区的技能服务。带参数的选择、重置和启停操作只作用于该会话；未找到会话时返回 404。
-
-**路由**：`SkillRouter` 使用 TF-IDF 模型匹配用户输入：
-- 对每个 skill 的 id/name/description 分词计算 IDF
-- 评分 = 匹配词 IDF 之和 × 奖励系数
-- 确定性匹配 + 可选 LLM 回退（分差 < margin 时）
-
-**执行前步骤**：`WorkflowRuntime.prepare()` 顺序执行：
-- `prompt` — 格式化提示文本
-- `tool_call` — 调用指定工具
-- `retrieve` — 检索知识库
-- `checkpoint` — 记录检查点
-- `finalize` — 验证成功标准
+当前路由是纯词匹配，没有语义模型或 LLM 回退；`skill_auto_route_llm_fallback` 只被解析和校验。`skill_context_token_ratio` 与 `skill_context_max_tokens` 同样是声明字段，正文当前整段注入。
 
 ## SKILL.md 格式
 
 ```markdown
 ---
 id: my-skill
-display_name: My Skill
+name: My Skill
 description: 描述
-max_risk: medium
-allow_tools: [web_search, file_read]
-fragments: [react, security]
-system: react
+aliases: [ms, 我的技能]
 ---
 
-这里是 skill 的指导提示词（Markdown 正文）。
+# My Skill
+
+正文即注入模型上下文的指导内容。
 ```
 
-## 路由决策
+解析字段：`id`、`name` / `display_name`、`description`、`aliases`。正文最多读取 500 行；缺少 `id` 时使用父目录名，缺少标题时从正文首个 `#` 标题或首行生成显示名。
 
-1. 计算用户输入与每个 skill 的 TF-IDF 得分
-2. 最高分 < `min_score` → 不走路由
-3. 最高分 - 次高分 < `margin` → LLM 回退
-4. 满足确定性条件 → 自动选择
+## workflow.yaml 格式
+
+```yaml
+id: my-workflow
+display_name: My Workflow
+description: 描述
+aliases: [mw]
+prompt_profile:
+  system: react
+  fragments: [security]
+steps:
+  - type: prompt
+    id: scope
+    prompt: Clarify the goal and constraints.
+success_criteria:
+  - The answer addresses the request.
+```
+
+加载器会把 `system`、`fragments`、每个步骤的 `prompt` 和 `success_criteria` 拼成注入正文；步骤不会作为运行时流程逐步执行。`tool_policy`、`retrieval_policy`、`memory_policy` 等字段不会被 Go 技能加载器消费。
+
+## CLI
+
+```text
+nexus skill list [--namespace NAME]
+nexus skill get ID
+nexus skill validate [ID]
+nexus skill use ID
+nexus skill reset
+nexus skill status
+nexus skill init ID [--name NAME] [--description TEXT] [--force] [--workflow]
+```
+
+`use` 写入 `default_skill`；`init` 在 `${HOME}/skills/<namespace>/` 下生成 `SKILL.md` 或旧式 `workflow.yaml`，普通技能还会创建 `scripts/`、`references/`、`assets/` 目录。
+
+## HTTP API
+
+```text
+GET  /api/skills
+GET  /api/skills/status
+GET  /api/skills/{skillID}
+GET  /api/skills/recommend?query=...
+GET  /api/skills/context?query=...
+POST /api/skills/refresh
+POST /api/skills/use
+POST /api/skills/recommend
+POST /api/skills/validate
+POST /api/skills/bulk-toggle
+POST /api/skills/{skillID}/use
+POST /api/skills/{skillID}/validate
+POST /api/skills/{skillID}/enable
+POST /api/skills/{skillID}/disable
+POST /api/skills/reset
+```
+
+接口不接受 `session_id`；操作作用于运行时共享的技能服务。

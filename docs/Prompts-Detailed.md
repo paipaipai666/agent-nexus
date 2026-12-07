@@ -4,61 +4,165 @@
 
 ## 概述
 
-`prompts` 模块管理 AgentNexus 的提示词模板系统，支持模板加载、片段组合和动态注入。
+`go/internal/prompts` 管理 Agent 的系统提示词、行为片段、Persona 编译、运行环境块、项目指令与评估模板。记忆和 RAG 的专用提示词由各自包通过 `go:embed` 管理。
 
 ## 模块结构
 
+```text
+go/internal/prompts/
+├── prompts.go            # 系统规则、行为片段、Persona、环境块、项目指令、section 组装
+├── eval_prompts.go       # 评估模板加载
+├── os_windows.go         # Windows 系统名称/版本
+├── os_other.go           # 其他系统名称/版本
+└── assets/
+    ├── react.txt
+    ├── react_think.txt
+    ├── stance.txt
+    ├── autonomy.txt
+    ├── accountability.txt
+    └── eval_*.txt
 ```
-prompts/
-├── __init__.py           # 提示词加载入口
-└── fragments/            # 提示词片段目录
-    ├── react.md          # ReAct 系统提示词
-    ├── react_think.md    # ReAct 思考模式提示词
-    ├── memory_summarize.md  # 记忆压缩提示词
-    ├── rag_query_rewrite.md # RAG 查询改写提示词
-    ├── rag_multi_query.md   # RAG 多查询提示词
-    ├── rag_hyde.md          # RAG HyDE 提示词
-    └── ...              # 更多提示词模板
-```
+
+另外：
+
+- `go/internal/memory/assets/` 存放 `memory_extract.txt`、`memory_gate.txt`、`memory_segment_summarize.txt`；
+- `go/internal/rag/assets/` 存放 `rag_query_rewrite.txt`、`rag_multi_query.txt`、`rag_hyde.txt`。
 
 ## 核心函数
 
-```python
-def load_prompt(name: str) -> str:
-    """加载指定名称的提示词模板"""
+```go
+func SystemRules(thinking bool) string
+func CoreFragments() string
+func CompilePersona(persona config.PersonaConfig) string
+func JSONFormatSection() string
+func EnvironmentBlock(cwd string, now time.Time) string
+func ProjectInstructions(cwd, globalPath string) string
+func BuildSections(sections Sections) map[string]string
+func AssembleMessages(systemRules, toolsDesc string, sections map[string]string,
+    question, workflowContext string, includeToolsDesc bool) []map[string]any
+func LoadEvalPrompt(name string) string
+func EvalPromptNames() []string
 ```
 
-## 提示词类型
+### SystemRules
 
-| 类型 | 说明 | 示例 |
+按 `thinking` 选择 `assets/react_think.txt` 或 `assets/react.txt`，统一换行并去掉末尾空行。
+
+### CoreFragments
+
+返回优先级前言与三个行为片段的组合：
+
+```text
+== 准则优先级 ==
+1. 安全约束 > 用户操作边界 > 核心准则 > 问责机制
+...
+```
+
+空片段会被跳过，片段之间用空行分隔。
+
+### CompilePersona
+
+把 `config.PersonaConfig` 编译为文本，只输出已配置的字段：
+
+```text
+== Persona ==
+你的名字是 Nexus。...
+你的角色：开发搭档。...
+沟通风格：直接、简洁。...
+当前关注：
+- AgentNexus：v0.2.0 发布
+```
+
+没有配置时返回空字符串，调用方跳过注入。
+
+### EnvironmentBlock
+
+渲染操作系统、工作目录、终端与当前时间。终端优先取 `TERM_PROGRAM`，其次 `TERM`，都没有时为 `unknown`。
+
+### ProjectInstructions
+
+按从低到高的优先级收集：
+
+1. `globalPath` 或 `~/.agentnexus/AGENTS.md`；
+2. 从文件系统根到 `cwd` 每一级的 `AGENTS.md`。
+
+每个文件用 `<project_instructions path="...">...</project_instructions>` 包裹；单文件超过 8000 字符截断，总预算 20000 字符，超出时从低优先级开始丢弃。
+
+### BuildSections / AssembleMessages
+
+`Sections` 字段：
+
+| 字段 | section 键 | 分组 |
 | --- | --- | --- |
-| 系统提示词 | 定义代理行为和能力 | `react.md` |
-| 任务提示词 | 特定任务的指令 | `memory_summarize.md` |
-| 格式提示词 | 输出格式约束 | `rag_query_rewrite.md` |
-| 片段提示词 | 可组合的提示词片段 | `fragments/` 目录下 |
+| `Memory` | `memory` | memory |
+| `Conversation` | `conversation` | conversation |
+| `Skills` | `skills` | static |
+| `MCP` | `mcp` | static |
+| `ProfileFragments` | `profile_fragments` | static |
+| `ProfileGuidance` | `profile_guidance` | static |
+| `Project` | `project_instructions` | static |
+| `Appendix` | `append_system_prompt` | static |
+| `Environment` | `environment` | volatile |
+| `Todo` | `todo` | volatile |
+
+`AssembleMessages` 的消息顺序：
+
+1. 系统规则；
+2. `memory`；
+3. `conversation`；
+4. 静态 section 组；
+5. `== 可用工具 ==`（`includeToolsDesc` 为 true 时）；
+6. 易变 section 组；
+7. 可选 `workflowContext`；
+8. `== 当前任务 ==` + question。
 
 ## 使用方式
 
-```python
-from agentnexus.prompts import load_prompt
+```go
+rules := prompts.SystemRules(agent.Client.Caps.SupportsThinking)
+fragments := prompts.CoreFragments()
+persona := prompts.CompilePersona(cfg.Persona)
+env := prompts.EnvironmentBlock(workspace, time.Now())
+project := prompts.ProjectInstructions(workspace, "")
 
-# 加载 ReAct 系统提示词
-react_prompt = load_prompt("react")
-
-# 加载记忆压缩提示词
-summarize_prompt = load_prompt("memory_summarize")
+sections := prompts.BuildSections(prompts.Sections{
+    Memory:       memoryContext,
+    Conversation: conversation + "\n\n" + persona + "\n\n" + fragments,
+    Skills:       skillContext,
+    MCP:          mcpContext,
+    Project:      project,
+    Appendix:     cfg.AppendSystemPrompt,
+    Environment:  env,
+    Todo:         todoContext,
+})
+messages := prompts.AssembleMessages(rules, toolsDesc, sections, question, "", includeToolsDesc)
 ```
+
+## 与记忆/RAG 提示词的关系
+
+记忆与 RAG 包直接嵌入自己的模板并在包内使用，不经过 `prompts` 包：
+
+| 包 | 模板 | 使用位置 |
+| --- | --- | --- |
+| `memory` | `memory_extract.txt` | 长期记忆提取 |
+| `memory` | `memory_gate.txt` | 记忆写入门控 |
+| `memory` | `memory_segment_summarize.txt` | 分段压缩 |
+| `rag` | `rag_query_rewrite.txt` | 查询改写 |
+| `rag` | `rag_multi_query.txt` | 多查询扩展 |
+| `rag` | `rag_hyde.txt` | HyDE 假设文档 |
 
 ## 模块依赖关系
 
-```
-prompts/__init__.py
-    └── load_prompt()
-         └── fragments/*.md
+```text
+prompts
+    └── config.PersonaConfig
+    └── assets/*.txt (go:embed)
 
 使用方:
-    ├── agents/re_act_agent.py    # 加载 react, react_think
-    ├── memory/manager.py         # 加载 memory_summarize
-    ├── rag/retriever.py          # 加载 rag_query_rewrite, rag_multi_query, rag_hyde
-    └── skills/router/llm_decider.py  # 加载路由决策提示词
+    ├── agent/agent.go       # SystemRules, CoreFragments, CompilePersona,
+    │                        # EnvironmentBlock, ProjectInstructions,
+    │                        # BuildSections, AssembleMessages, JSONFormatSection
+    ├── eval/                # 评估逻辑；eval_*.txt 模板由 prompts 统一嵌入
+    ├── memory/              # 自带 assets
+    └── rag/                 # 自带 assets
 ```

@@ -4,195 +4,171 @@
 
 ## Overview
 
-`AppRuntime` is the **unified assembly layer** of AgentNexus. It turns LLM, tools, agents, memory, skills, Wiki, evaluation, and observability into one application instance shared by the CLI, TUI, and Server entry points.
+`app.Runtime` is the **unified assembly layer** of AgentNexus. It turns configuration, SQLite storage, RAG, Wiki, skills, hooks, MCP, evaluation, and session lifecycle into one application instance. The CLI, TUI, server, and desktop backend all read dependencies from this Runtime.
 
-Assembly is built on **six replaceable modules** (`agentnexus/core/modules.py`): `agent`, `short_term`, `long_term`, `wiki`, `evaluation`, and `observability`. Disabled modules are never imported; selection comes from `Settings.modules` or from factories injected through `ModuleFactories`.
+**File**: `go/internal/app/runtime.go`
 
 **Design principles**:
 
-- Explicit dependencies: implementations receive `settings`, `llm`, `tools`, `session_id`, `workspace_path`, and other dependencies through `ModuleContext`.
-- Resource ledger: `build()` registers heavy resources such as MCP and memory in an `ExitStack`; failures release them in reverse order, while success calls `pop_all()` to transfer ownership to the runtime.
-- Entry points own the activation scope: `build()` activates `ModuleHost` only during assembly. The CLI wraps an entire invocation with `ModuleCommandGroup`; the server activates modules per request through `RuntimeContextMiddleware`.
+- Explicit dependencies: `Runtime` holds services in exported fields; `Session` holds one session's Agent, memory, version manager, todo list, and toolkit.
+- Fail fast during construction: `NewRuntime` closes already-opened resources and returns an error when opening a database or building a service fails.
+- Sessions are created lazily: Runtime startup creates no Agent; `CreateSession` / `RestoreSession` assemble tools, memory, and the Agent for a concrete workspace.
 
-## Assembly Flow
+## Core Types
 
-```text
-AppRuntime.build()
-  │
-  ├─ ModuleHost (agent / short_term / long_term / wiki / evaluation / observability)
-  ├─ Settings
-  ├─ AgentLLM ─────────────── created only when the agent module is enabled
-  ├─ ToolRegistry + ConfirmBridge
-  ├─ MCPToolManager ──────── optional; start() runs immediately
-  ├─ SessionTodoList ─────── SQLite-backed per-session todo list
-  ├─ ReActAgent ──────────── modules.optional("agent")
-  ├─ register_all_tools() ── 9 providers + MCP + todo
-  ├─ MemoryManager + ConversationVersionManager
-  ├─ SkillRegistry + SkillService
-  ├─ CapabilityRuntime ───── hot reload for tools / skills / MCP
-  ├─ ChatService ─────────── sessions, events, run lifecycle
-  └─ ExitStack ───────────── closes MCP / memory, then ModuleHost, on failure
+```go
+type Runtime struct {
+    Config        *config.Config
+    MemoryStore   *store.MemoryStore
+    Catalog       *store.CatalogStore
+    AuthToken     string
+    StartTime     time.Time
+    Sessions      map[string]*Session
+    mu            sync.RWMutex
+    Audit         []tools.AuditEntry
+    Shutdown      func()
+    RAG           *rag.Service
+    Wiki          *wiki.Service
+    Skills        *skills.Service
+    Hooks         *hooks.Manager
+    MCP           *mcp.Manager
+    Eval          *eval.Service
+    ReflectionLLM func(prompt string) (string, error)
+    // private: subagents, subagentSem, confirmations, ltm, ...
+}
 ```
 
-## Core Class
+Key `Session` fields:
 
-**File**: `agentnexus/app/runtime.py`
-
-```python
-@dataclass
-class AppRuntime:
-    settings: Settings
-    llm: AgentLLM | None
-    executor: ToolRegistry
-    agent: Any
-    memory_manager: MemoryManager | None
-    version_manager: ConversationVersionManager
-    mcp_manager: MCPManager | None
-    capability_runtime: CapabilityRuntime
-    chat: ChatService
-    skill: SkillService
-    subagent_confirm: ConfirmBridge
-    session_id: str
-    wiki_service: WikiService | None = None
-    modules: ModuleHost | None = None
+```go
+type Session struct {
+    ID        string
+    Workspace string
+    Skill     string
+    Profile   string
+    Version   *store.VersionManager
+    Agent     *agent.Agent
+    Memory    *memory.Manager
+    Todo      *tools.TodoList
+    Toolkit   *tools.Toolkit
+    PlanMode  bool
+    // private: running, cancel, lastRunID, submissions, emit, ...
+}
 ```
 
-`wiki_service` is reserved: the server resolves the Wiki implementation on demand through `ModuleHost` (`deps.get_wiki_service()`); the builder does not create it.
+## Assembly Flow: NewRuntime
 
-## Core Method: build()
-
-`AppRuntime.build()` is a classmethod that assembles components in this order:
+`app.NewRuntime(cfg)` builds global services in this order:
 
 | Step | Operation | Description |
 |------|-----------|-------------|
-| 1 | Resolve `ModuleHost` | Use the supplied host, or create one from `settings` / `module_factories` |
-| 2 | Activate and fire `BEFORE_APP_BUILD` | Bind module selection for the assembly scope |
-| 3 | Create core dependencies | `AgentLLM` (when agent is enabled), `ToolRegistry`, `ConfirmBridge` |
-| 4 | Create the MCP manager | `create_mcp_manager_from_settings()` calls `start()` immediately; registered for failure cleanup |
-| 5 | Generate `session_id` | `{profile}_{uuid12}` unless supplied |
-| 6 | Create `SessionTodoList` | SQLite-backed, bound to the current session |
-| 7 | Create the build-time agent | `modules.optional("agent", ModuleContext(...))`; custom factories supported |
-| 8 | Register tools | `register_all_tools()`: 9 providers + MCP + session-scoped `todo_*` |
-| 9 | Normalize the workspace | Falls back to `Path.cwd()` when `workspace_path` is omitted |
-| 10 | Create memory and version management | `MemoryManager` (registered for cleanup) + `ConversationVersionManager` |
-| 11 | Restore short-term memory | Reads the head STM snapshot when `restore_session=True` |
-| 12 | Install the MCP context provider | Resolves `auto_context()` at prompt-build time |
-| 13 | Create per-session factories | Each session gets its own Agent / MemoryManager |
-| 14 | Discover skills | `SkillRegistry.discover()` + `SkillService` |
-| 15 | Create the capability runtime | `CapabilityRuntime` reloads tools / skills / MCP at runtime |
-| 16 | Fire `AFTER_APP_BUILD` | Allows hooks to observe the assembled runtime |
-| 17 | Create the service layer | `ChatService`, with the initial session attached |
-| 18 | Adopt historical sessions | Loads handles for the 50 most recent sessions; STM is restored lazily by `ensure_session_restored()` |
-| 19 | Return the runtime | `ExitStack.pop_all()` transfers resource ownership to the caller |
+| 1 | Open memory store | `store.OpenMemory(cfg.MemoryDBPath)` |
+| 2 | Open RAG catalog | `store.OpenCatalog(cfg.RAGCatalogDBPath)`; closes the memory store on failure |
+| 3 | Build RAG | `rag.NewCatalog` → `rag.NewEmbedder` → `rag.NewService`; inject `agent.NewLLMClient`, reranker, and query-enhancement switches |
+| 4 | Build Wiki | `wiki.NewStore` + `wiki.NewService`, sharing the RAG catalog and embedder |
+| 5 | Build skills | `skills.FromConfig(home, cfg.ExtensionsDirs, cwd, cfg.SkillsDefaultNamespace)` + `skills.NewService` |
+| 6 | Build hooks | `hooks.NewManager(cfg, home, cwd)` |
+| 7 | Build MCP | `mcp.NewManager(cfg)`; entrypoints call `runtime.MCP.Start()` |
+| 8 | Build evaluation | `eval.NewService(cfg.TracesDir, nil, judgeFn)` and install `runtime.evalRunner` |
+| 9 | Initialize fields | `Sessions`, audit, subagent maps, confirmations, subagent semaphore |
+| 10 | Return | `*app.Runtime` |
 
-On failure:
+`NewRuntime` does not start MCP and creates no session. `nexus serve` and the TUI call `MCP.Start()` explicitly after receiving the Runtime.
 
-1. The `ExitStack` closes MCP managers, MemoryManagers, and other created resources in reverse order;
-2. `ModuleHost` closes module implementations;
-3. The original exception is re-raised; cleanup errors are logged only.
+## Session Assembly: CreateSession
 
-## Module Boundaries
+`Runtime.CreateSession(skill, profile, workspace)` creates a session for one workspace:
 
-`ModuleHost` manages six modules. Defaults come from `Settings.modules`:
+| Step | Operation | Description |
+|------|-----------|-------------|
+| 1 | Normalize workspace | Empty value falls back to `os.Getwd()`; validate the directory and call `store.NormalizeWorkspace` |
+| 2 | Generate session ID | `store.NewSessionID()` |
+| 3 | Validate skill | Return an error when the requested skill does not exist |
+| 4 | Version manager | `store.NewVersionManager(memoryStore, sessionID, workspace, profile)` |
+| 5 | Session todo | `tools.NewTodoList(memoryStore.DB, sessionID)` |
+| 6 | LLM client | `agent.NewLLMClient(cfg)`: resolve the active model and detect/cache capabilities |
+| 7 | Memory | `memory.NewShortTerm` + `memory.NewLongTerm` + `memory.NewManager` |
+| 8 | Tool registry | `tools.NewRegistry` with a HITL approver; `tools.NewToolkit` gets Todo/Memory/RAG |
+| 9 | Register tools | `RegisterCoreTools` → `RegisterWebTools` → `MCP.RegisterTools` → `registerSubagentTool` |
+| 10 | Create Agent | `agent.New(cfg, client, registry, workspace)`, wiring Todo, Memory, Hooks, confirm/plan callbacks, and context recorder |
+| 11 | Inject context | Live MCP context provider, skill context, plan-mode callback, usage stats |
+| 12 | Skill routing | If auto-routing is enabled, register the `SkillRouter` closure (score and margin thresholds) |
+| 13 | Cache limits | Store `client.Caps.MaxContextTokens` in `session.ctxMax` |
 
-| Module | Default | Description |
-|--------|---------|-------------|
-| `agent` | enabled | `ReActAgent`; when disabled, read-only services still run but sessions cannot execute tasks |
-| `short_term` | enabled | Per-session short-term memory; falls back to `TurnMemory` when disabled |
-| `long_term` | enabled | SQLite + vector long-term memory |
-| `wiki` | disabled | Hybrid Wiki + RAG service |
-| `evaluation` | enabled | Evaluation service and evaluators |
-| `observability` | enabled | Trace, audit, and alerting backend |
-
-Replace an implementation in two ways:
-
-```python
-from agentnexus.core.modules import ModuleFactories
-
-factories = ModuleFactories(agent=my_agent_factory)
-runtime = AppRuntime.build(module_factories=factories)
-```
-
-Or set `modules.<name>.factory` to `package.module:factory` in `config.yaml`. `ModuleFactories.disabled()` builds a runtime with no optional implementations.
-
-## Sessions and Memory
-
-**Build-time restore**: with `restore_session=True`, `_restore_memory_from_version()` injects the head STM snapshot from `ConversationVersionManager` into `MemoryManager.short_term`.
-
-**Historical session adoption**: `build()` puts the 50 most recent `SessionHandle` objects into `ChatService` (the desktop per-session workspace model lists sessions across all workspaces). These handles carry no STM; context is injected when a WebSocket connects or the restore flow calls `ChatService.ensure_session_restored()`.
+`RestoreSession(sessionID, workspace)` returns an existing in-memory session immediately; otherwise it validates the stored session, restores workspace and profile, and runs the same `initializeSession`.
 
 ## Lifecycle
 
-```python
-def close(self) -> None:
-    chat.close()        # cancel active runs, close every session MemoryManager
-    mcp_manager.close() # stop the MCP event loop and connections
-    modules.close()     # close ModuleHost instances in reverse order
+```go
+runtime, err := app.NewRuntime(cfg)
+if err != nil { ... }
+defer runtime.Close()
+
+session, err := runtime.CreateSession("", "tui", workspace)
 ```
 
-- `close()` is idempotent and guarded by `_closed`.
-- `with AppRuntime.build(...) as runtime:` re-activates `ModuleHost` for the scope and calls `close()` on exit.
-- Without `with`, callers must call `runtime.close()` on every exit path.
+`Runtime.Close()`:
+
+1. Iterates `Sessions` and closes each `memory.Manager`;
+2. Closes `MCP`;
+3. Closes `MemoryStore` and `Catalog`.
+
+The CLI/TUI and server call `Close()` explicitly on exit. `Runtime` has no context-manager semantics and uses no resource stack.
+
+## Module Boundaries
+
+The Go version uses packages directly. The six conceptual modules map to packages held by `app.Runtime`:
+
+| Conceptual module | Go packages | Runtime field |
+|------|-------------|---------------|
+| agent | `internal/agent`, `internal/agents` | `Session.Agent` |
+| short_term / long_term | `internal/memory` | `Session.Memory` |
+| RAG / knowledge | `internal/rag`, `internal/store` | `RAG`, `Catalog` |
+| wiki | `internal/wiki` | `Wiki` |
+| evaluation | `internal/eval` | `Eval` |
+| observability | `internal/trace`, `internal/observability` | Agent `Tracer`, `Audit`, Hooks |
+
+`config.ModulesConfig` still carries selection fields for `agent`, `short_term`, `long_term`, `wiki`, `evaluation`, and `observability` for configuration compatibility and `wiki_enabled` mapping; the current Go Runtime constructs each service directly and does not skip construction based on these fields.
+
+## Sessions and Memory
+
+**Historical sessions**: `Runtime.RecentSessions(limit, offset, query)` reads recent sessions across workspaces from `MemoryStore`; `RestoreSession` restores one on demand.
+
+**Short-term memory**: created by `memory.NewShortTerm(50, 0, "")` and maintained by `memory.Manager` through `InitSession` / `MaybeCompact`. Version management stores messages and checkpoints separately.
+
+**Long-term memory**: `memory.NewLongTerm` binds `memory.db` and the RAG embedder; `Runtime.LongTermMemory()` lazily loads a shared instance.
 
 ## Usage
 
 ### CLI / TUI
 
-```python
-from agentnexus.app import AppRuntime
-
-runtime = AppRuntime.build(profile="tui")
-try:
-    result = runtime.chat.send_message(runtime.session_id, "Hello")
-finally:
-    runtime.close()
+```go
+runtime, err := app.NewRuntime(cfg)
+if err != nil {
+    return err
+}
+defer runtime.Close()
+if runtime.MCP != nil {
+    runtime.MCP.Start()
+}
+session, err := runtime.CreateSession("", "", workspace)
 ```
 
-### Context Manager
+### Server
 
-```python
-with AppRuntime.build(
-    profile="tui",
-    session_id="my_session_123",
-    restore_session=True,
-) as runtime:
-    result = runtime.chat.send_message(runtime.session_id, "Continue our conversation")
-```
-
-### Server Mode
-
-```python
-runtime = AppRuntime.build(profile="server")
-```
-
-With `profile="server"`:
-
-- `llm.silent = True`;
-- the agent's streaming output callback becomes a no-op;
-- `RuntimeContextMiddleware` activates `runtime.modules` inside every HTTP/WebSocket request.
-
-### Custom Modules
-
-```python
-from agentnexus.app import AppRuntime
-from agentnexus.core.modules import ModuleFactories
-
-with AppRuntime.build(module_factories=ModuleFactories.disabled()) as runtime:
-    assert runtime.llm is None
-    assert runtime.agent is None
-```
+`nexus serve` listens on `127.0.0.1:18765` by default; `--host` and `--port` override it. It generates a per-process WebSocket auth token unless `--no-auth` is set. The server calls `Runtime.CreateSession` / `RestoreSession` per request.
 
 ## Module Relationships
 
 | Module | Relationship |
 |--------|--------------|
-| `core/modules` | `ModuleHost`, `ModuleContext`, `ModuleFactories`, six module boundaries |
-| `core` | `Settings`, `AgentLLM`, hooks, telemetry facade |
-| `agents` | Build-time agent and per-session agent factory |
-| `tools` | `ToolRegistry`, 9 `ToolProvider`s, MCP, `SessionTodoList` |
-| `memory` | `MemoryManager`, `ConversationVersionManager`, STM restore |
-| `skills` | `SkillRegistry`, `SkillService` |
-| `capabilities` | `CapabilityRuntime`: hot reload for tools / skills / MCP |
-| `services` | `ChatService`, `SkillService`, and other service modules |
-| `server` | `deps.get_*` resolves services through `runtime.modules` / runtime fields |
-| `core/hooks` | `BEFORE_APP_BUILD` / `AFTER_APP_BUILD` |
+| `config` | `Config` provides model, path, MCP, skill, RAG, Wiki, Persona and other settings |
+| `store` | `MemoryStore` and `Catalog` are the SQLite base for sessions, versions, vectors and Wiki tables |
+| `agent` / `agents` | The per-session `agent.Agent` drives the FSM run loop |
+| `tools` | One `Registry` and `Toolkit` per session, delegating to session todos and memory tools |
+| `memory` | Per-session `memory.Manager`; long-term memory shares the RAG embedder |
+| `rag` / `wiki` | Runtime-level services used by the knowledge base, Wiki and `kb_search` |
+| `skills` | Runtime-level registry/service providing skill context and auto-routing |
+| `hooks` | Runtime-level command hook manager invoked by the Agent on key events |
+| `mcp` | Runtime-level MCP manager registering external tools into each session |
+| `eval` | Runtime-level evaluation service; `evalRunner` executes tasks in a temporary session |

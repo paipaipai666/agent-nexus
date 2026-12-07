@@ -2,86 +2,115 @@
 
 # 🔧 工具治理系统
 
-所有工具调用必经 `ToolRegistry.invoke()`，顺序执行 7 道安全关卡。
+所有工具调用都经过 `tools.Registry.Invoke()`（`go/internal/tools/registry.go`）。治理逻辑集中在注册表，而不是各个工具内部。
 
-## 七道关卡
+## 调用链
+
+注册表查找是前置分派，不计入安全关卡。七道治理关卡是 RBAC、启用状态、参数 Schema、限流、HITL、超时和审计；风险级别只是确认摘要、UI 与审计使用的元数据，不单独阻断调用。
+
+### 前置：注册表查找
+工具名不存在时返回 `Tool '<name>' not found in registry`，不执行任何代码。
 
 ### ① RBAC
-`ToolMeta.allowed_agents` 控制调用方。`"*"` 通配。高风险工具仅白名单 Agent 可用。
+`ToolMeta.AllowedAgents` 控制调用方。未设置（nil）表示不限制；非 nil 的空切片会拒绝所有调用方；`"*"` 是通配。内置工具均未设置该字段。`react_agent`、`subagent_explorer`、`subagent_executor` 是内置 agent ID。
 
-### ② Schema 校验
-JSON Schema 校验参数结构，注册时自动编译缓存校验器。
+### ② 启用状态
+`ToolMeta.Enabled == false` 时返回 `Tool '<name>' is disabled`。注册表列表与 OpenAI 工具描述都会跳过禁用工具。
 
-### ③ 速率限制
-滑动窗口计数器（60 秒），`shell_exec` 无限速。
+### ③ 参数 Schema
+`ToolMeta.ParamSchema` 是 JSON Schema；`ValidateSchema` 校验必填项与类型。Schema 为空则跳过。
 
-### ④ 超时控制
-`ThreadPoolExecutor(max_workers=4)` + `future.result(timeout=N)`。
+### ④ 速率限制
+`RateLimitPerMin > 0` 时使用 60 秒滑动窗口；0 表示不限流。`shell_exec`、`express_reaction`、`todo_*`、子代理工具默认不限流。
 
-### ⑤ 风险分级
+### ⑤ HITL 确认
+`ToolMeta.RequireHITL` 为 true 时调用 `Registry.SetApprover` 注入的确认函数。没有确认通道返回 `[blocked] ...没有可用的确认通道`；用户拒绝返回 `[blocked] 用户取消了该工具调用`。桌面端/TUI 会弹出确认；非交互执行模式（如子代理）把 `RequireHITL` 置为 false。
 
-| 级别 | 行为 |
-| --- | --- |
-| LOW | 直接放行 |
-| MEDIUM | 需 HITL 确认 |
-| HIGH | 需确认 + 安全沙箱 |
+风险级别（`low` / `medium` / `high`）是元数据，用于工具描述、确认摘要和审计；**是否确认由 `RequireHITL` 决定，不由风险级别自动推导**。
 
-### ⑥ HITL 确认
-`ConfirmBridge` 可插拔：TUI 窗口 / 标准输入 / 自动批准。
+### ⑥ 执行与超时
+工具在独立 goroutine 中执行，`TimeoutSec` 超时后返回错误；panic 被 recover 并转为错误。超时不会杀死工具内部线程，但调用方立即得到失败结果。
 
-### ⑦ 审计日志
-每次调用记 `AuditEntry{tool, caller, params(脱敏), duration, hitl, error}`。
+## ⑦ 审计
+
+`AuditEnabled` 的工具每次调用都会写一条 `AuditEntry`：
+
+```go
+type AuditEntry struct {
+    ToolName, Caller, Params, ResultSummary string
+    DurationMS                             float64
+    HITLTriggered                          bool
+    Error                                  *string
+    Timestamp                              float64
+    RiskLevel, SchemaValid, HITLDecision   string
+}
+```
+
+`Params` 会脱敏（`api_key`、`token`、`password`、`authorization` 等键替换为 `[REDACTED]`）并截断到 300 字符。`HITLDecision` 为 `no_channel` / `user_denied` / `user_allowed`。审计记录保存在注册表内存中，可通过 `GET /api/audit` 查询。
 
 ## 工具注册
 
-`ToolProvider` 协议，9 个提供者按顺序注册：
+Go 没有提供者接口，注册直接按函数分组：
 
 ```text
-MemoryToolProvider       → memory_search, memory_save
-SearchToolProvider       → grep_search, web_search, web_fetch, kb_search
-FilesystemToolProvider   → file_read, file_list, file_write
-ExecutionToolProvider    → shell_exec
-SubagentToolProvider     → subagent_run
-McpBridgeToolProvider    → MCP 动态导入
-TodoToolProvider         → todo_add, todo_update, todo_list
-ReactionToolProvider     → express_reaction
-PlanModeToolProvider     → exit_plan_mode
+tools.RegisterCoreTools
+  ├── file_read, file_list, file_write, grep_search, shell_exec
+  ├── kb_search                （RAG 可用时）
+  ├── history_search, memory_search, memory_save,
+  │   memory_project_status    （Memory 可用时）
+  └── todo_add, todo_update, todo_list（Todo 可用时）
+
+tools.RegisterWebTools
+  └── web_search, web_fetch, express_reaction
+
+app 会话级注册
+  ├── subagent_run, subagent_start, subagent_wait, subagent_send
+  ├── exit_plan_mode
+  └── subagent_report, subagent_ask（仅子代理注册表）
+
+mcp.Manager.RegisterTools
+  └── mcp_{prefix}__{tool}，以及资源/提示桥接工具
 ```
 
-## 内置工具参数
+## 内置工具
 
-| 工具 | 参数 | 限流 | 风险 |
-| --- | --- | --- | --- |
-| `memory_search` | `query` | 10/min | LOW |
-| `memory_save` | `content`, `category?`, `importance?`, `scope?`, `kind?`, `tags?` | 10/min | LOW |
-| `memory_project_status` | 无参数 | 10/min | LOW |
-| `history_search` | `query`, `max_results?` | 15/min | LOW |
-| `grep_search` | `pattern`, `path?`, `glob?`, `max_results?`, `literal?` | 20/min | LOW |
-| `web_search` | `query`, `max_results?`, `search_depth?`, `time_range?`, `topic?`, `include_answer?`, `include_domains?`, `exclude_domains?` | 10/min | LOW |
-| `web_fetch` | `urls`, `extract_depth?`, `format?` | 5/min | LOW |
-| `kb_search` | `query`, `namespace?`, `top_k?`, `view?`, 8 种过滤 | 20/min | LOW |
-| `file_read` | `path`, `offset?`, `limit?` | 30/min | LOW |
-| `file_list` | `path?`, `pattern?` | 20/min | LOW |
-| `file_write` | `path`, `content`, `mode?`, `expected_version?` | 20/min | MEDIUM |
-| `shell_exec` | `command`, `cwd?`, `timeout?` | 无限 | HIGH |
-| `subagent_run` | `task`, `role?`, `allowed_tools?`, `name?` | 10/min | LOW |
-| `express_reaction` | `reaction`, `comment?` | 10/min | LOW |
-| `exit_plan_mode` | `plan` | 无限 | LOW |
-| `todo_add` | `description` | 无限 | LOW |
-| `todo_update` | `item_id`, `status` | 无限 | LOW |
-| `todo_list` | 无参数 | 无限 | LOW |
+| 工具 | 参数 | 限流 | 超时 | 风险 |
+| --- | --- | --- | --- | --- |
+| `file_read` | `path`, `offset?`, `limit?` | 30/min | 30s | LOW |
+| `file_list` | `path?`, `pattern?` | 20/min | 30s | LOW |
+| `file_write` | `path`, `content`, `mode?`, `expected_version?` | 20/min | 10s | MEDIUM，交互式需确认 |
+| `grep_search` | `pattern`, `path?`, `glob?`, `max_results?`, `literal?` | 20/min | 30s | LOW |
+| `shell_exec` | `command`, `cwd?`, `timeout?` | 不限 | 60s | HIGH，交互式需确认 |
+| `kb_search` | `query`, `namespace?`, `top_k?`, `view?`, 8 种过滤 | 20/min | 30s | LOW |
+| `history_search` | `query`, `max_results?` | 15/min | 30s | LOW |
+| `memory_search` | `query` | 10/min | 30s | LOW |
+| `memory_save` | `content`, `category?`, `importance?`, `scope?`, `kind?`, `tags?` | 10/min | 30s | LOW |
+| `memory_project_status` | 无参数 | 10/min | 30s | LOW |
+| `todo_add` | `description` | 不限 | 30s | LOW |
+| `todo_update` | `item_id`, `status` | 不限 | 30s | LOW |
+| `todo_list` | 无参数 | 不限 | 30s | LOW |
+| `web_search` | `query`, `max_results?`, `search_depth?`, `time_range?`, `topic?`, `include_answer?`, `include_domains?`, `exclude_domains?` | 10/min | 30s | LOW |
+| `web_fetch` | `urls`, `url?`, `extract_depth?`, `format?` | 10/min | 60s | LOW |
+| `express_reaction` | `reaction`, `comment?` | 不限 | 10s | LOW |
+| `subagent_run` | `task`, `role?`, `name?`, `allowed_tools?` | 不限 | 300s | MEDIUM |
+| `subagent_start` | 同 `subagent_run` | 不限 | 30s | MEDIUM |
+| `subagent_wait` | `subagent_id?`, `timeout?` | 不限 | 65s | LOW |
+| `subagent_send` | `subagent_id`, `content`, `question_id?` | 不限 | 30s | LOW |
+| `subagent_report` | `content`, `request_id?` | 不限 | 30s | LOW |
+| `subagent_ask` | `content`, `timeout?` | 不限 | 125s | LOW |
+| `exit_plan_mode` | `plan` | 不限 | 120s | LOW |
 
-> `todo_*` 按会话绑定（交互式 TUI/桌面端）；其余 15 个在启动时注册。
+`kb_search` 仅在 RAG 服务可用时注册；记忆工具在会话记忆可用时注册；`todo_*` 在会话 Todo 列表可用时注册；子代理与计划工具按会话注册。MCP 工具数量取决于已连接的服务器。
 
-> 见 [MCP-Integration](MCP-Integration.md) 了解外部工具集成（含外部浏览器 MCP 工具）。
+> 见 [MCP 集成](MCP-Integration.md) 了解外部工具接入。
 
 ## grep_search glob 模式
 
 | 模式 | 说明 |
 | --- | --- |
-| `*.py` | 匹配所有 .py 文件（包括子目录） |
-| `**/*.py` | 等同于 `*.py` |
+| `*.md` | 匹配所有 .md 文件（包括子目录） |
+| `**/*.md` | 等同于 `*.md` |
 | `test_*` | 匹配所有以 test_ 开头的文件（包括子目录） |
 | `**/test_*` | 等同于 `test_*` |
-| `[abc].py` | 匹配 a.py, b.py, c.py |
-| `[!abc].py` | 匹配非 a.py, b.py, c.py 的文件 |
+| `[abc].md` | 匹配 a.md, b.md, c.md |
+| `[!abc].md` | 匹配非 a.md, b.md, c.md 的文件 |

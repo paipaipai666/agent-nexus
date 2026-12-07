@@ -4,8 +4,10 @@
 
 ## 概述
 
-- **Memory** 模块：管理代理的短期记忆 (STM)、长期记忆 (LTM)、会话版本控制、上下文压缩、反射、卸载、投影和提取
-- **RAG** 模块：实现检索增强生成，包括文档摄入、分块、嵌入、检索、重排和评估
+- **Memory** 模块：管理短期记忆 (STM)、长期记忆 (LTM)、项目记忆、会话版本控制、上下文压缩、反思提案、卸载、投影和提取。
+- **RAG** 模块：实现文档摄入、分块、嵌入、混合检索、重排和评估。
+
+两者都是原生 Go 实现，持久化使用 SQLite。
 
 ## Memory 模块架构
 
@@ -14,88 +16,76 @@
     │
     ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                    MemoryManager                             │
+│                      MemoryManager                           │
 │                                                              │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ ShortTerm│  │ LongTerm │  │ Version  │  │ Todo     │   │
-│  │ Memory   │  │ Memory   │  │ Manager  │  │ List     │   │
+│  │ShortTerm │  │ LongTerm │  │ Project  │  │Compaction│   │
+│  │  STM     │  │  LTM     │  │ Memory   │  │ Engine   │   │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
 │       │              │             │             │           │
 │       ▼              ▼             ▼             ▼           │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │Compaction│  │Extraction│  │Projection│  │Offload   │   │
-│  │ 上下文压缩│  │ 记忆提取 │  │ 投影裁剪 │  │ 大结果卸载│   │
+│  │Extraction│  │Projection│  │ Offload  │  │Reflection│   │
+│  │ 记忆提取 │  │ 投影裁剪 │  │ 大结果卸载│  │ 反思提案 │   │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-│       │                                                       │
-│       ▼                                                       │
-│  ┌──────────┐                                                │
-│  │Reflection│  自我反思，优化记忆策略                        │
-│  └──────────┘                                                │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 核心类：MemoryManager
-
-```python
-class MemoryManager:
-    def __init__(self, session_id, llm=None, enable_long_term=True)
-    def add_message(role, content)         # 添加消息到 STM
-    def search_memory(query) -> list       # 搜索 LTM
-    def save_to_ltm(content, category)     # 保存到 LTM
-    def compact()                          # 压缩上下文
-    def build_projection(messages) -> list # 构建投影消息
-```
-
-### 记忆子系统
+### 核心结构与职责
 
 | 文件 | 职责 |
 | --- | --- |
-| `short_term.py` | 短期记忆（当前会话消息列表 + 重要性评分） |
-| `long_term.py` | 长期记忆（ChromaDB 向量存储，支持 7 种类别） |
-| `versioned.py` | 会话版本控制（undo/redo 检查点） |
-| `compaction.py` | 上下文压缩（LLM 摘要 + 工具结果裁剪） |
-| `extraction.py` | 记忆提取（从对话中自动提取有价值的观察） |
-| `projection.py` | 投影裁剪（构建 LLM 输入时的消息投影） |
-| `offload.py` | 大结果卸载（将超大工具结果写入磁盘） |
-| `reflection.py` | 自我反思（优化记忆策略） |
-| `todo.py` | 待办事项管理（SQLite 持久化） |
+| `manager.go` | `MemoryManager`：会话初始化、追加消息、卸载、异步提取、压缩入口 |
+| `short_term.go` | STM：消息列表、token 估算、重要性评分、WAL 恢复 |
+| `long_term.go` | LTM：SQLite 表、向量 BLOB、检索评分、TTL、驱逐、pending 队列 |
+| `compaction_engine.go` | 压缩编排：断路器、Snip、微压缩、分段摘要、文件恢复 |
+| `projection.go` | 读时投影：mild / aggressive 两种非破坏性裁剪 |
+| `project.go` | 项目记忆：`.agentnexus/` 索引、memo、decisions、lessons、worklog |
+| `conflict.go` | LLM 提取结果落库、PII 脱敏、语义去重 |
+| `circuit_breaker.go` | 压缩失败退避与半开探测 |
+| `extract.go` | 提取响应的 JSON 解析（支持 ```json 围栏） |
 
 ### 长期记忆类别
 
-| 类别 | 说明 |
-| --- | --- |
-| `user_preference` | 用户偏好 |
-| `entity_fact` | 实体事实 |
-| `conclusion` | 结论 |
-| `conversation` | 对话历史 |
-| `task_progress` | 任务进展 |
-| `error_pattern` | 错误模式 |
-| `tool_preference` | 工具偏好 |
+| 类别 | 说明 | 默认权重 | TTL |
+| --- | --- | --- | --- |
+| `fact` | 实体事实、结论 | 0.85 | 永久 |
+| `preference` | 用户偏好、工具偏好 | 0.9 | 永久 |
+| `note` | 任务进展、错误模式、对话上下文 | 0.7 | 90 天 |
+
+旧类别（`entity_fact`、`conclusion`、`user_preference`、`tool_preference`、`task_progress`、`error_pattern`、`conversation`）在写入和检索时映射到上述三类。
 
 ### 上下文压缩策略
 
 ```
 原始消息列表
     │
-    ├── 工具结果裁剪 (microcompact)
-    │       └── 移除冗余工具输出，保留摘要
+    ├── Snip
+    │       └── 超过 14 条时保留最近 10 条
     │
-    ├── LLM 摘要压缩 (compact)
-    │       └── 使用 LLM 将旧消息压缩为摘要
+    ├── 时间微压缩 / 消息微压缩
+    │       └── 清除可恢复工具结果，保留最近 5 条
     │
-    └── 投影裁剪 (projection)
-            └── 根据 max_ctx 窗口裁剪消息列表
+    ├── LTM Drain
+    │       └── importance ≥ 0.7 的消息先落库
+    │
+    ├── LLM 分段摘要
+    │       └── 按 memory_index_segment_size 分段生成索引摘要
+    │
+    └── 读时投影
+            └── 90% / 95% 阈值选择 mild / aggressive
 ```
+
+压缩失败由断路器保护：连续 3 次失败后指数退避 30s→120s，半开探测成功才恢复。
 
 ### 会话版本控制
 
-```python
-class ConversationVersionManager:
-    def checkpoint stm, ltm)           # 创建检查点
-    def undo() -> bool                  # 回退到上一个检查点
-    def redo() -> bool                  # 重做到下一个检查点
-    def get_head_stm() -> str           # 获取当前 STM 快照
-```
+`store.VersionManager`（`go/internal/store/version.go`）提供：
+
+- `Commit(question, answer, messageCount)` 写入 `conversation_checkpoints`
+- `conversation_sessions.head_checkpoint_id` 指向当前 head
+- `conversation_messages` 保存完整消息日志
+- undo/redo 使用 `conversation_redo` 表，新 commit 清空 redo 栈
 
 ## RAG 模块架构
 
@@ -107,8 +97,8 @@ class ConversationVersionManager:
 │                    Ingestion Pipeline                         │
 │                                                              │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ Loaders  │→│ Chunking │→│Embedding │→│ ChromaDB │   │
-│  │ 文档加载 │  │ 智能分块 │  │ 向量嵌入 │  │ 向量存储 │   │
+│  │ Loaders  │→│ Chunking │→│Embedding │→│ go_vectors│   │
+│  │ 文档加载 │  │ 智能分块 │  │ 向量嵌入 │  │ SQLite   │   │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
 └─────────────────────────────────────────────────────────────┘
 
@@ -117,63 +107,80 @@ class ConversationVersionManager:
     ▼
 ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐
 │ Query    │→│ Rewrite  │→│ Hybrid   │→│ Rerank   │
-│ 查询入口 │  │ 查询改写 │  │ 混合检索 │  │ 重排序   │
+│ 查询入口 │  │ 查询改写 │  │ Dense+BM25│  │ 本地重排 │
 └──────────┘  └──────────┘  └──────────┘  └──────────┘
 ```
 
 ### 文档加载器
 
-| 加载器 | 支持格式 |
+`loaders.go` 通过扩展名选择加载方式：
+
+| 格式 | 处理 |
 | --- | --- |
-| `markdown.py` | Markdown (.md) |
-| `text.py` | 纯文本 (.txt) |
-| `pdf.py` | PDF |
-| `html.py` | HTML |
-| `json_loader.py` | JSON |
-| `office.py` | DOCX, XLSX |
+| Markdown / TXT / 源码 | 文本清洗后按标题/空行分段 |
+| HTML | 去除 script/style 标签，保留段落与标题换行 |
+| JSON | 原文作为文本摄入 |
+| PDF | 内置解析器提取文本 |
+| DOCX | 解压 `word/document.xml`，按段落拼接 |
+| XLSX | 解压工作表 XML，按工作表/行渲染 |
+
+### 分块
+
+`ChunkDocument()` 先生成 section，再对每个 section 调 `ChunkText()`：
+
+| 策略 | 说明 |
+| --- | --- |
+| `recursive`（默认） | 按 `\n\n`、`\n`、中英文句读、空格逐级切分，再合并到目标大小 |
+| `fixed` | 固定窗口 + 重叠 |
+| `semantic` | 先按空行和代码块切成语义块，再合并 |
+
+默认 512 字符、重叠 50。块元数据：`block_type`、`has_code`、`has_list`、`heading_depth`、`section_id`、`section_index`、`page_number`。
 
 ### 检索策略
 
 | 策略 | 说明 |
 | --- | --- |
-| 语义检索 | ChromaDB 向量相似度搜索 |
-| 关键词检索 | BM25 稀疏检索 |
-| 混合检索 | Reciprocal Rank Fusion (RRF) 融合 |
-| 查询改写 | LLM 改写查询以提高召回率 |
-| 多查询 | 生成多个查询变体 |
-| HyDE | 生成假设性文档作为查询 |
-| 上下文扩展 | 扩展检索结果的上下文窗口 |
+| 稠密检索 | 本地 BERT 嵌入 + `go_vectors` 表余弦相似度 |
+| 关键词检索 | Go BM25（字符 unigram/bigram + 英文词），每次查询对候选 chunk 构建 |
+| 混合检索 | Reciprocal Rank Fusion（k=60）融合两路排名 |
+| 查询改写 | LLM 将口语化查询改写为检索式 |
+| 多查询 | 生成最多 `rag_multi_query_count` 个变体，分别检索后 RRF 融合 |
+| HyDE | 生成假设文档并作为额外查询（权重 0.5） |
+| 结构提升 | 代码块 +0.02、列表块 +0.015、标题块 +0.01（按深度衰减） |
+| 上下文扩展 | 命中块前后各取 1 个同文档相邻块（`contextText`） |
 
 ### 重排序
 
 | 方法 | 说明 |
 | --- | --- |
-| BGE-Reranker | 交叉编码器重排序 |
-| 语义相似度 | 嵌入向量余弦相似度 |
+| 本地 CrossEncoder | BAAI/bge-reranker-v2-m3，Go 实现 BERT 前向 + 分类头 |
+| 不可用时 | 保留 RRF 混合排序，不报错 |
+
+### 存储与目录
+
+| 数据 | 位置 |
+| --- | --- |
+| 记忆与向量 | `memory.db`：`long_term_memories`、`memory_embeddings` |
+| RAG 目录 | `rag_catalog.db`：`knowledge_bases`、`source_documents`、`document_chunks` |
+| 向量 | `rag_catalog.db` 的 `go_vectors` 表 |
+| 摄入运行记录 | `ingestion_runs`、`kb_deletion_log` |
+| 卸载文件 | `<data-root>/offload/` |
 
 ## 模块依赖关系
 
 ```
-MemoryManager (memory/manager.py)
-    ├── ShortTermMemory (short_term.py)
-    ├── LongTermMemory (long_term.py)
-    │       └── ChromaDB (storage/chroma.py)
-    ├── ConversationVersionManager (versioned.py)
-    ├── Compaction (compaction.py)
-    │       └── AgentLLM (core/llm.py)
-    ├── Extraction (extraction.py)
-    │       └── AgentLLM
-    ├── Projection (projection.py)
-    ├── Offload (offload.py)
-    └── Reflection (reflection.py)
-
-RAG Retriever (rag/retriever.py)
-    ├── Embeddings (rag/embeddings.py)
-    │       └── SentenceTransformers
-    ├── BM25Index (rag/ranking.py)
-    ├── ChromaDB (storage/chroma.py)
-    ├── Loaders (rag/loaders/)
-    ├── Chunking (rag/chunking.py)
-    └── Reranker (rag/ranking.py)
-            └── CrossEncoder
+app.Runtime
+    ├── MemoryManager (memory)
+    │     ├── ShortTerm
+    │     ├── LongTerm ── memory.db
+    │     ├── ProjectMemory ── .agentnexus/
+    │     └── CompactionEngine
+    ├── VersionManager (store) ── memory.db
+    ├── RAG Service (rag)
+    │     ├── Embedder (bert.go / embeddings.go)
+    │     ├── Catalog ── rag_catalog.db (go_vectors)
+    │     ├── BM25 / RRF (service.go)
+    │     ├── Reranker (reranker.go)
+    │     └── Loaders / Chunking
+    └── Wiki Service (wiki) ── rag_catalog.db
 ```

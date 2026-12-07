@@ -4,6 +4,8 @@
 
 ## 安装
 
+需要 Go 1.26 或更高版本。
+
 ```bash
 cd go
 go build -o nexus ./cmd/nexus
@@ -20,10 +22,10 @@ go build -o nexus ./cmd/nexus
 ./nexus init
 ```
 
-交互式输入：
-- **LLM API Key**（必填）
-- **模型 ID**（默认 `deepseek/deepseek-v4-flash`）
-- **Base URL**（默认 `https://api.deepseek.com`）
+交互式输入（三项均必填）：
+- **LLM API Key**
+- **模型 ID**（例如 `deepseek-v4-flash`）
+- **Base URL**（须以 `http://` 或 `https://` 开头）
 
 配置写入 `~/.agentnexus/config.yaml`。
 
@@ -33,13 +35,13 @@ go build -o nexus ./cmd/nexus
 ./nexus tui
 ```
 
-快捷键：`Ctrl+Q` 退出，`Ctrl+L` 清屏，`Tab` 焦点切换。
+快捷键：`Enter` 发送，`Ctrl+C`/`Ctrl+Q` 退出（运行中先取消），`Ctrl+N` 新建会话，`Ctrl+P` 切换计划模式，`Ctrl+E` 循环思考强度，`Ctrl+L` 清屏，`PgUp`/`PgDn`/`Home`/`End` 滚动；等待确认时按 `y` 批准、`n` 或 `Esc` 拒绝。终端宽度达到 110 列时显示右侧信息栏。
 
 恢复上一次会话：
 
 ```bash
-./nexus --continue                   # 恢复最近一次 TUI 会话
-./nexus --continue <session_id>      # 恢复指定会话
+./nexus --continue                    # 恢复最近一次 TUI 会话
+./nexus --continue=<session_id>      # 恢复指定会话
 ```
 
 ## 启动 API 服务
@@ -47,10 +49,10 @@ go build -o nexus ./cmd/nexus
 ```bash
 ./nexus serve                      # 默认 18765 端口
 ./nexus serve --port 3000          # 指定端口
-./nexus serve --no-auth            # 禁用认证
+./nexus serve --no-auth            # 关闭 WebSocket token 鉴权
 ```
 
-启动 HTTP/WebSocket API 服务，供桌面 GUI 客户端连接。
+启动 HTTP/WebSocket API 服务（默认 `127.0.0.1:18765`），供桌面 GUI 客户端连接。服务就绪时在 stdout 输出包含端口与鉴权 token 的 JSON。
 
 ## Wiki 快速开始
 

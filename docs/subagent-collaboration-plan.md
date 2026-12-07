@@ -39,7 +39,7 @@ sequenceDiagram
 - [dispatcher.py](D:/code/AgentNexus/agentnexus/tools/dispatcher.py) 收集整批工具结果。
 - [subagents.py](D:/code/AgentNexus/agentnexus/services/subagents.py) 原来只接收展示事件，没有消息收发接口。
 - [confirm_bridge.py](D:/code/AgentNexus/agentnexus/tools/confirm_bridge.py) 的取消上下文和子代理上下文原来使用共享单槽，多会话重叠时可能覆盖；本次改为按上下文隔离。
-- [timeline.py](D:/code/AgentNexus/agentnexus/observability/timeline.py) 的展示事件写入会吞掉存储错误；新增消息与回执使用独立的严格事务。
+- `agentnexus/observability/timeline.py`（历史 Python 实现）的展示事件写入会吞掉存储错误；新增消息与回执使用独立的严格事务。
 - [SubagentPage.tsx](D:/code/AgentNexus/desktop/src/pages/SubagentPage.tsx) 原来的历史响应可能覆盖实时内容，切换代理时也未完整重置视图状态；本次统一归并并按身份重置。
 
 ## PRD

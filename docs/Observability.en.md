@@ -2,253 +2,227 @@
 
 # 📈 Observability
 
-AgentNexus's observability system is designed following the "Agent Harness Observability" framework, covering **seven observable objects**: goals, plans, context, tools, state, cost, and evaluation.
+AgentNexus observability is built around **seven observable objects**: goals, plans, context, tools, state, cost, and evaluation. The implementation lives in `go/internal/trace` (collection and storage) and `go/internal/observability` (stats, audit, alerts, drift), exposed through the CLI, HTTP API, desktop app, and TUI.
 
 ## Architecture Overview
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│                 Observability 6-Layer Architecture               │
-├─────────────────────────────────────────────────────────────────┤
-│  Layer 6  Improvement Loop  │ Failure attribution → Eval samples │
-│  Layer 5  Replay & Eval     │ Deterministic replay + attribution │
-│  Layer 4  Visualization     │ CLI/API/GUI + AlertManager         │
-│  Layer 3  Metrics           │ TokenStats + task success + drift  │
-│  Layer 2  Event Storage     │ JSONL persistence + audit + redact │
-│  Layer 1  Trace Collection  │ TraceManager + 5 span types        │
-└─────────────────────────────────────────────────────────────────┘
-```
+| Layer | Implementation | Description |
+| --- | --- | --- |
+| Trace collection | `trace.Manager` | `task` / `llm` / `tool` spans, written when each span ends |
+| Event storage | `~/.agentnexus/traces/*.jsonl` + SQLite | Trace JSONL; session events and context snapshots in `memory.db` |
+| Metrics | `observability.ComputeStats` / `GET /api/stats` | Tokens, cost, latency, success rate, tool failure rate, prompt cache |
+| Audit | `tools.Registry` in-memory audit + trace `tool` spans | `GET /api/audit`, `nexus audit`, TUI |
+| Alerting | `observability.AlertManager` + `~/.agentnexus/alerts/*.jsonl` | Rule engine and alert history |
+| Health | `Runtime.Health()` / `GET /health` | Five subsystem readiness checks |
+| Session timeline | `session_events` / `context_snapshots` | Per-session steps and model context |
 
 ## Trace System
 
-- **Storage**: `~/.agentnexus/traces/{YYYY-MM-DD}.jsonl` (daily rotation, 100MB auto-split)
-- **Retention**: `trace_retention_days` (default 30)
-- **Crash Safety**: Each span flushed to disk immediately on end (`_flush_span`), `atexit` flush on exit
-- **Lifecycle**: `start_trace(task, metadata)` → root span → component `span()` context manager → `end_trace()` flush
+- **Storage**: `~/.agentnexus/traces/{YYYY-MM-DD}.jsonl`, one file per day; a file over 100MB rolls to `{date}_{n}.jsonl`.
+- **Write timing**: every span is appended as one JSON line when `EndSpan` runs; there is no exit-time batch flush.
+- **Retention**: config `trace_retention_days` defaults to 30; `trace.Manager` stores the value but does not currently delete old files.
+- **Lifecycle**: `Tracer.Start(task, metadata)` creates the root `task` span → `StartSpan` / `EndSpan` record children → `End` closes remaining spans.
 
 ### Span Types
 
-| Span Name | Source | Recorded Data |
-|-----------|--------|---------------|
-| `task` | Root span | user_goal, model_version, agent_id, max_steps |
-| `plan_node` | Each Agent step | step_index, strategy, step_type |
-| `llm` | Each LLM call | model, tokens, tool_calls, context_refs |
-| `tool` | Each tool call | tool_name, params, risk_level, schema_validation |
-| `final_answer` | Final answer | answer, subagent info |
-| `hook_fire` | Hook trigger | hook_type, elapsed_ms |
+| Span | Source | Recorded data |
+| --- | --- | --- |
+| `task` | Root span | `input.task` (truncated to 5000 chars), metadata from the caller |
+| `llm` | Each model call | Input `model`, `messages_count`, `strategy`; output `text_preview` (500 chars), `tool_count`; metadata `status`, `model`, `input_tokens`, `output_tokens`, `cache_hit_tokens`, `cache_miss_tokens`, `tools` |
+| `tool` | Each tool call | Input `tool_name`, `caller`; output `result_summary` (500 chars); metadata `status` (ok/error) |
 
-### Metadata Fields
+### JSONL Fields
+
+One span per line:
 
 | Field | Type | Description |
-|-------|------|-------------|
-| `status` | string | `ok` / `error` |
-| `model` | string | Model name used |
-| `input_tokens` / `output_tokens` | int | Token consumption |
-| `cache_hit_tokens` / `cache_miss_tokens` | int | Prompt cache metrics |
-| `step_type` | string | `plan` / `tool` / `observe` / `summarize` |
-| `context_refs` | list | Context source references |
-| `risk_level` | string | Tool risk level (low / medium / high) |
-| `schema_validation` | string | Param validation result (passed / failed) |
-| `tool_selection_reason` | string | Why this tool was selected |
-| `retry_count` | int | Retry count |
+| --- | --- | --- |
+| `trace_id` / `span_id` / `parent_span_id` | string | Trace and span identity |
+| `name` | string | `task` / `llm` / `tool` |
+| `start_time` / `end_time` | float | Unix seconds |
+| `latency_ms` | float | End minus start |
+| `input` / `output` / `metadata` | object | See above |
 
 ## Drift Detection
 
-`DriftDetector` monitors goal deviation during agent execution, checking every 3 steps automatically.
+`observability.DriftDetector` implements five drift signals with fixed thresholds:
 
-### Five Drift Signals
+| Signal | Detection logic | Severity |
+| --- | --- | --- |
+| `goal_drift` | Keyword Jaccard overlap with the original goal below 0.15 (below 0.05 is critical) | warning / critical |
+| `repeated_steps` | 3 consecutive identical tool calls, or a dominant single-tool ratio | warning |
+| `subtask_overrun` | Steps used exceed 50% of `MaxSteps` | warning |
+| `goal_rewrite` | Goal rewritten with overlap below 0.3 | warning |
+| `unused_evidence` | Tool output carried anomaly signals that later steps ignored | warning |
 
-| Signal Type | Detection Logic | Severity |
-|-------------|-----------------|----------|
-| `goal_drift` | Current goal keyword overlap with original below threshold | warning / critical |
-| `repeated_steps` | 3+ consecutive identical tool calls, or high single-tool ratio | warning |
-| `subtask_overrun` | Steps used exceed 50% of max_steps budget | warning |
-| `goal_rewrite` | Goal rewritten, similarity with original below 0.3 | warning |
-| `unused_evidence` | Tool returned anomaly signals but subsequent steps ignored them | warning |
+`DriftDetector` is a standalone component driven by `NewDriftDetector(goal, maxSteps)`, `RecordStep`, and `Check`, producing a `DriftReport`. The default agent loop does not call it, so it does not inject corrective prompts automatically.
 
-When critical drift is detected, the system auto-injects a prompt to refocus the agent on the original goal.
+## Cost and Stats
 
-## Tool Fault Attribution
-
-`classify_tool_fault()` automatically classifies fault types based on tool call context:
-
-| Fault Type | Description | Severity |
-|------------|-------------|----------|
-| `tool_selection` | Model selected the wrong tool | low |
-| `param_generation` | Parameter format/values incorrect | medium |
-| `permission` | Called an unauthorized operation | high |
-| `tool_service` | Tool timeout/500/dependency down | medium |
-| `result_understanding` | Tool returned correctly but model misinterpreted | low |
-
-### 7-Layer Failure Attribution
-
-`FailureAttributionEvaluator` automatically attributes failed tasks from traces:
-
-1. **Goal Understanding** — task span exists, goal not rewritten
-2. **Context** — LLM span context_refs complete
-3. **Tool Selection** — tool calls are appropriate
-4. **Tool Params** — schema_validation passed
-5. **Permission** — no permission errors
-6. **Cost** — token consumption within budget
-7. **Evaluation** — final answer produced
-
-## Cost Monitoring
-
-`compute_stats()` scans JSONL and aggregates:
-
-### Basic Metrics
+`observability.ComputeStats(tracesDir, days)` scans JSONL and aggregates; `GET /api/stats` and `nexus stats` implement similar aggregation.
 
 | Metric | Description |
-|--------|-------------|
-| Tasks / Input Tokens / Output Tokens | Cumulative |
-| Cost (CNY) | Built-in pricing table (DeepSeek/Qwen/GPT-4o/Claude/GLM) |
-| P95/P99/Max Latency | Percentiles |
-| Retry Count | plan_node count |
-| Prompt Cache Hit Rate | cache_hit / (cache_hit + cache_miss) |
+| --- | --- |
+| Tasks / successes / success rate | `task` span count; `metadata.status != "error"` counts as success |
+| Input / output tokens | Sum over `llm` spans |
+| Cost (CNY) | Flat ¥10 per million input tokens, ¥30 per million output tokens; no per-model pricing |
+| Avg / P95 / P99 / max latency | From `task` span `latency_ms` |
+| Tool calls / failure rate | `tool` spans; `status=error` counts as failure |
+| Prompt cache hit rate | `cache_hit_tokens / (cache_hit_tokens + cache_miss_tokens)` |
+| By model | `by_model` token and cost aggregation; `GET /api/stats` also returns date-based `by_date` |
 
-### Task-Level Metrics (New)
-
-| Metric | Description |
-|--------|-------------|
-| Task Success Rate | Traces with final_answer as % of total |
-| Tool Failure Rate | tool spans with status=error as % of total |
-| Avg Context Length | Mean input_tokens across LLM calls |
-| Max Context Length | Max input_tokens in a single LLM call |
-
-### Budget Tiers
-
-Configure in `config.yaml`:
-
-```yaml
-budget_simple_max_tokens: 5000       # Simple task budget
-budget_complex_max_tokens: 50000     # Complex task budget
-budget_high_value_max_tokens: 200000 # High-value task budget
-budget_exceed_strategy: compress     # Strategy: compress|downgrade|stop_subtask|degrade
-```
+`config.yaml` contains `budget_simple_max_tokens`, `budget_complex_max_tokens`, `budget_high_value_max_tokens`, and `budget_exceed_strategy`; the runtime does not currently use them to set `Run.TokenBudget`. Budget reminders come from the `TokenBudget` present in the run context.
 
 ## Alerting System
 
-`AlertManager` provides unified alert management with rule engine and multi-channel notifications.
+`observability.AlertManager` provides `AlertRule.Check(metrics)`, `AlertChannel.Send(alert)`, and `Evaluate` / `Emit` / `History` / `GetHistory`.
 
-### Built-in Rules
+### Built-in Rules (`SetupDefaultAlerts`)
 
-| Rule | Trigger Condition | Severity |
-|------|-------------------|----------|
-| `CostExceedRule` | Token cost exceeds 10 CNY | warning |
-| `ToolFailureSpikeRule` | Tool failure rate > 30% (≥5 calls) | warning |
-| `TaskSuccessRateRule` | Task success rate < 70% (≥3 tasks) | critical |
-| `DriftCriticalRule` | Critical drift signal detected | critical |
+| Rule | Trigger | Severity |
+| --- | --- | --- |
+| `CostExceedRule` | `total_cost_cny` above 10 | warning |
+| `ToolFailureSpikeRule` | Tool failure rate above 30% with at least 5 calls | warning |
+| `TaskSuccessRateRule` | Success rate below 70% with at least 3 tasks | critical |
+| `DriftCriticalRule` | `drift_critical_count` > 0 | critical |
 
-### Notification Channels
+### Channels and Storage
 
 | Channel | Description |
-|---------|-------------|
-| `ConsoleAlertChannel` | Print to console (CLI mode) |
-| `LogAlertChannel` | Write to `~/.agentnexus/alerts/alerts_{date}.jsonl` |
+| --- | --- |
+| `ConsoleAlertChannel` | Prints to stdout |
+| `LogAlertChannel` | Appends JSONL to the directory given at construction |
 
-### API
-
-```text
-GET /api/alerts?days=7&severity=critical   # Alert history
-GET /api/alerts/rules                       # Active rules list
-```
+`GET /api/alerts` and `nexus alerts` read `~/.agentnexus/alerts/alerts_{date}.jsonl`. The default runtime does not create and wire an `AlertManager`; alerts appear only when a caller explicitly runs `SetupDefaultAlerts` and `Evaluate` periodically.
 
 ## Health Checks
 
-The `/health` endpoint returns readiness status for each subsystem:
+`GET /health` calls `Runtime.Health()` and returns:
 
 ```json
 {
   "status": "ok",
   "checks": {
     "llm": { "status": "ok", "model": "deepseek-v4-flash" },
-    "mcp": { "status": "ok", "total": 3, "healthy": 3 },
     "memory": { "status": "ok", "memory_count": 42 },
     "traces_dir": { "status": "ok", "path": "~/.agentnexus/traces" },
-    "disk_space": { "status": "ok", "free_gb": 120.5, "used_pct": 45.2 }
+    "disk_space": { "status": "ok", "free_gb": 120.5, "total_gb": 500.0, "used_pct": 45.2 },
+    "mcp": { "status": "ok", "total": 3, "healthy": 3, "degraded": 0, "failed": 0 }
   },
-  "uptime_seconds": 3600
+  "uptime_seconds": 3600,
+  "timestamp": 1760000000.0
 }
 ```
 
-When any subsystem is unhealthy, overall status degrades to `degraded` with HTTP 503.
+With no model configured, `llm` is `degraded`, the overall status degrades, and HTTP returns 503. `GET /alive` always returns 200 for liveness probes.
 
 ## Audit Log
 
-`ToolRegistry` generates an `AuditEntry` for every tool call:
+### Registry Audit
+
+`tools.Registry` records an `AuditEntry` for tools with `AuditEnabled`:
 
 | Field | Description |
-|-------|-------------|
-| `tool_name` / `caller` | Tool name and caller |
-| `params` | Parameters (redacted) |
-| `result_summary` | Result summary (truncated) |
+| --- | --- |
+| `tool_name` / `caller` | Tool and caller |
+| `params` | Serialized parameters (sensitive keys redacted, truncated to 300 chars) |
+| `result_summary` | Result summary (currently an empty string) |
 | `duration_ms` | Execution time |
-| `hitl_triggered` | Whether HITL confirmation was triggered |
-| `error` | Error message |
-| `risk_level` | Risk level |
-| `schema_validation` | Parameter validation result |
-| `retry_count` | Retry count |
-| `tool_selection_reason` | Why this tool was selected |
+| `hitl_triggered` / `hitl_decision` | Whether HITL fired and its result (`user_allowed` / `user_denied` / `no_channel`) |
+| `error` | Error text pointer |
+| `risk_level` / `schema_validation` | Risk level and schema validation result |
+| `timestamp` | Unix seconds |
 
-Audit logs auto-persist to `~/.agentnexus/audit/audit_{date}.jsonl`.
+### Read Paths
+
+| Entry | Source |
+| --- | --- |
+| TUI audit page | `Registry.AuditLog()` for the current session |
+| `GET /api/audit` | `Runtime.Audit` snapshot (`RecordAudit` appends, max 10000) |
+| `nexus audit` | Scans `tool` spans and prints tool, caller, result summary, and duration, newest first |
 
 ## Observation Entry Points
 
 ### CLI Commands
 
 ```bash
-nexus stats --days 7        # Token cost stats + task-level metrics
-nexus audit --limit 20      # Audit log
-nexus logs list --days 7    # Trace list
-nexus logs view --trace-id X  # Trace detail (span tree)
-nexus health                # Health checks
-nexus alerts --days 7       # Alert history
+nexus stats --days 7           # Token cost stats
+nexus audit --limit 20         # Tool audit (from trace tool spans)
+nexus logs list --days 7       # Trace list
+nexus logs view --trace-id X   # Trace span tree
+nexus health                   # Health checks
+nexus alerts --days 7          # Alert history
 ```
 
 ### API Endpoints
 
 | Endpoint | Description |
-|----------|-------------|
+| --- | --- |
 | `GET /health` | Health check (readiness probe) |
-| `GET /api/stats?days=7` | Token statistics |
-| `GET /api/logs?days=7` | Trace list |
-| `GET /api/logs/{trace_id}` | Trace detail |
-| `GET /api/audit?limit=50` | Audit log |
-| `GET /api/alerts?days=7` | Alert history |
-| `GET /api/alerts/rules` | Alert rules |
+| `GET /alive` | Liveness probe |
+| `GET /api/stats?days=7` | Token and task stats |
+| `GET /api/logs?days=7` | Trace list (latest 50) |
+| `GET /api/logs/{traceID}` | Trace detail |
+| `GET /api/audit?limit=50&tool=` | Audit snapshot |
+| `GET /api/alerts?days=7&severity=` | Alert history |
+| `GET /api/alerts/rules` | Alert rule list |
 | `GET /api/runtime/status` | Runtime status |
 
 ### Desktop GUI
 
 | Page | Route | Function |
-|------|-------|----------|
-| Stats | `/stats` | Stat cards + token chart + trace detail expand |
-| Health | `/health` | Health check dashboard (5 subsystems) |
-| Alerts | `/alerts` | Alert history + rule list |
-| Audit | `/audit` | Audit log viewer (search/filter) |
+| --- | --- | --- |
+| Stats | `/settings/stats` | Stat cards + token chart + trace detail |
+| Health | `/settings/health` | Health dashboard (5 subsystems) |
+| Alerts | `/settings/alerts` | Alert history + rules |
+| Audit | `/settings/audit` | Audit viewer |
+| Timeline | `/chat/{sessionId}/timeline` | Per-session steps and model context |
 | StatusBar | Bottom bar | Connection, context window, token I/O |
-| MCP Page | `/mcp` | MCP server health dashboard |
+| MCP | `/settings/mcp` | MCP server health dashboard |
+
+## Session Timeline
+
+Per-session step-by-step observability: each tool call, thinking text, streamed tokens, and the full context sent to the LLM before each model call.
+
+### Event Vocabulary
+
+| Event | Content |
+| --- | --- |
+| `tool_start` / `tool_done` | Tool call and result: `name`, `arguments`, `result`, `id`, `duration_ms`, `risk_level`, `error` |
+| `thinking` | Model thinking text |
+| `token` / `reasoning` | Streamed answer and reasoning fragments |
+| `run_recovery` | Recovery record: status, answer, error, persistence result, failure advice |
+
+### Data Path
+
+```text
+agent.Agent (OnEvent)
+  ├─ before model call → ContextRecorder(step, messages) → context_snapshots
+  └─ events → Session.RunTurn persist/emit
+       ├─ persist: MemoryStore.RecordEvent → session_events
+       └─ emit: WebSocket push
+```
+
+- Storage: `memory.db` tables `session_events` (append-only, autoincrement `id` cursor) and `context_snapshots` (full messages JSON per run/step).
+- Non-blocking: write errors are ignored (`_ =`); observation failures never block the agent loop.
+- Idempotent: `INSERT OR IGNORE` keyed by `(session_id, run_id, seq)`.
+
+### API
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/session/{sid}/events?after={id}&limit=2000` | Incremental event log |
+| `GET /api/session/{sid}/context/{runID}/{stepID}` | Full context before that step's model call |
+| `GET /api/session/{sid}/context-steps/{runID}` | Steps that have snapshots |
 
 ### Typical Troubleshooting Flow
 
 ```text
 1. nexus stats → spot declining task success rate
 2. nexus logs list → find failed trace_id
-3. nexus logs view --trace-id X → inspect span tree, locate error step
+3. nexus logs view --trace-id X → inspect the span tree and locate the error step
 4. Check tool span metadata.status == "error"
-5. Check metadata.schema_validation and metadata.risk_level
-6. nexus audit → review parameter redaction and HITL records
-7. nexus alerts → check for related alerts
-8. nexus health → confirm all subsystems are healthy
+5. nexus audit → review tool calls and HITL results
+6. nexus alerts → check for related alerts
+7. nexus health → confirm subsystem status
 ```
-
-## Model Pricing (CNY / Million Tokens)
-
-| Model | Input | Output |
-|-------|-------|--------|
-| deepseek-v4-flash | ¥0.6 | ¥1.2 |
-| deepseek-v4-pro | ¥1.0 | ¥4.0 |
-| deepseek-r1 | ¥4.0 | ¥16.0 |
-| qwen-max | ¥2.5 | ¥10.0 |
-| gpt-4o | ¥17.5 | ¥70.0 |
-| gpt-4o-mini | ¥1.0 | ¥4.0 |

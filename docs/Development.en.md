@@ -44,12 +44,12 @@ npm run build           # Go backend + Vite + electron-builder
 
 | Directory | Style | Content |
 |------|------|------|
-| `tests/unit/` | class-based | Module unit tests |
-| `tests/integration/` | function-based | Cross-component integration |
-| `tests/regression/` | function-based | Full-feature regression |
-| `tests/perf/` | function-based + benchmark | Performance benchmarks (26) |
-| `tests/security/` | function-based | Security penetration (8 categories) |
-| `tests/evals/` | JSONL | 9 evaluation datasets |
+| `go/internal/*/*_test.go` | Go testing | Module unit tests |
+| `go/integration/` | Go testing | Cross-component integration |
+| `go/regression/` | Go testing | Regression |
+| `go/security/` | Go testing | Security and sandbox |
+| `go/property/` | Go testing | Invariants and property tests |
+| `parity/fixtures/` | JSON | Frozen parity fixtures |
 
 ## Fixtures
 
@@ -70,15 +70,15 @@ tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> s
 
 | Change | Sync Update |
 |------|----------|
-| New CLI command | `docs/commands.md` |
-| New config item | `docs/configuration.md` |
+| New CLI command | `docs/Commands.md` |
+| New config item | `docs/Configuration.md` |
 | New shell backend | `go/internal/tools/shell_native_*.go` and its tests |
 | New desktop resource | `desktop/electron-builder.yml` and `desktop/scripts/build-backend.mjs` |
-| New tool | `docs/architecture.md` tool table |
+| New tool | `docs/Architecture.md` tool table |
 
 ## Known Issues
 
 - **Real model validation**: reranker weights and BEIR/RGB/MultiHop datasets still need a network-enabled validation run
 - **Windows sandbox**: Low Integrity does not guarantee read isolation; use Docker when strict isolation is required
 - **macOS sandbox**: `sandbox-exec` is deprecated; read isolation is not guaranteed
-- **TUI parity**: Bubble Tea is functionally equivalent but has no Textual pixel snapshots
+- **TUI parity**: Bubble Tea is functionally equivalent but has no pixel-level snapshots

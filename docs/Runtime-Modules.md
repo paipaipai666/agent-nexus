@@ -1,17 +1,15 @@
 # 运行时模块
 
-Agent 循环、短期记忆、长期记忆、LLM Wiki、评测和观测在启动时分别选择实现。选择固定在一个运行时内，当前不支持执行中的热替换。
+`go/internal/config` 定义了 `modules` 配置块，`go/internal/app` 负责实际装配。当前 Go 运行时采用**固定组合**：组件在 `app.NewRuntime` 与 `initializeSession` 中按代码顺序创建，`modules.*.enabled` 不会关闭组件，`factory` 也没有加载器。
 
-## 配置开关
-
-在现有 config.yaml 中配置：
+## 配置
 
 ```yaml
 modules:
   agent:
     enabled: true
   short_term:
-    enabled: false
+    enabled: true
   long_term:
     enabled: true
   wiki:
@@ -19,85 +17,98 @@ modules:
   evaluation:
     enabled: true
   observability:
-    enabled: false
-```
-
-默认 Wiki 关闭，其余模块启用。旧的 `wiki_enabled` 设置继续生效，明确配置 `modules.wiki` 时以后者为准。
-
-关闭 Agent 后，不能发送对话或委派子任务，历史、知识库及其他已启用服务仍可使用。关闭短期记忆后，不恢复或保留跨轮上下文，当前轮工作消息仍可使用。长期记忆的检索与保存独立于短期记忆。关闭观测后，不收集 trace、审计和漂移诊断；任务回执、恢复、协作和会话历史继续持久化。
-
-直接调用已关闭或缺失的模块会抛出 `ModuleUnavailable`。HTTP 返回 503 和 `error.code=module_unavailable`，CLI 输出明确错误。WebSocket 拒绝该次提交，连接可以继续处理其他请求。
-
-## 提供替代实现
-
-配置中的 factory 使用 `包.模块:函数` 格式，函数接受一个 `ModuleContext`，返回实现对象：
-
-```yaml
-modules:
-  agent:
     enabled: true
-    factory: my_runtime.engine:create_engine
 ```
 
-也可以在 Python 组装边界注入工厂。`None` 明确关闭模块，`DEFAULT` 使用配置中的默认选择，函数明确选择替代实现：
+| 模块 | 默认启用 | Go 中的实际实现 |
+| --- | --- | --- |
+| `agent` | `true` | `go/internal/agent` + `go/internal/agents` 状态机 |
+| `short_term` | `true` | `go/internal/memory` 的 `ShortTerm` |
+| `long_term` | `true` | `go/internal/memory` 的 `LongTerm`，SQLite + 向量检索 |
+| `wiki` | `false` | `go/internal/wiki` |
+| `evaluation` | `true` | `go/internal/eval` |
+| `observability` | `true` | `go/internal/trace` 与工具审计 |
 
-```python
-from dataclasses import replace
+每项还接受 `factory` 字段，但 Go 没有工厂注册或反射加载机制，值会被解析后忽略。显式写出的模块块若省略 `enabled`，按 `true` 解析。
 
-from agentnexus.app.runtime import AppRuntime
-from agentnexus.core.modules import ModuleFactories
+`modules.wiki.enabled` 与顶层 `wiki_enabled` 保持同步：YAML 中未写 `modules.wiki` 时，模块值取 `wiki_enabled`；写了则以 `modules.wiki` 为准，并把结果回写到 `wiki_enabled`。这是模块配置唯一影响运行配置的行为。
 
+## 启动装配
 
-class Engine:
-    def run(self, question, *, memory_manager=None, images=None, attachment_note=None):
-        return "来自替代引擎的回答"
+`app.NewRuntime(cfg)` 固定创建：
 
-
-factories = replace(ModuleFactories.disabled(), agent=lambda context: Engine())
-with AppRuntime.build(module_factories=factories) as runtime:
-    session = runtime.chat.start_session()
-    run = runtime.chat.send_message(session.id, "你好")
-    print(runtime.chat.get_run_recovery(run.id))
+```text
+store.OpenMemory(cfg.MemoryDBPath)
+store.OpenCatalog(cfg.RAGCatalogDBPath)
+rag.NewService(...)             + Embedder / Reranker / LLM
+wiki.NewService(...)
+skills.FromConfig(...)
+hooks.NewManager(...)
+mcp.NewManager(cfg)
+eval.NewService(cfg.TracesDir, ...)
 ```
 
-主代理、子代理和实际执行任务的评测入口沿用所选 Agent。工厂上下文包含运行时配置、会话、工作区、工具、LLM 和执行限制。默认子代理通过延迟 LLM 工厂保持独立客户端；替代引擎决定是否使用这些依赖。
+`initializeSession` 再为每个会话创建：
 
-Agent 的最小入口是上例中的 `run`，结果可以是字符串或具有 `answer` 的对象。需要实时事件时公开可写的 `event_handler`，发送 `core.agent_contracts.AgentSignal`。事件转发保留调用参数，支持单信号回调和原有状态机回调。输出、待办、步数和用量分别使用 `output`、`todo_list`、`step_count` 和 `total_usage`。需要交互确认时公开可写的 `confirm_handler`。取消、协作及上下文等增强能力通过相应公开 setter 提供，最小引擎不要求实现这些能力。
+```text
+memory.NewShortTerm(...)
+memory.NewLongTerm(...)
+memory.NewManager(...)
+tools.NewRegistry() + Toolkit
+agent.New(...)
+```
 
-短期记忆使用 `core.memory_contracts.ConversationMemory` 的公开消息和快照接口。长期记忆提供文本检索与写入接口，嵌入模型归实现所有；管理入口使用同一所选对象。Wiki 和评测替代服务实现其对外开放的对应操作。观测接口位于 `core.telemetry.TraceBackend`，调用方通过上下文中的观测实现发送数据。
+`nexus serve` 在启动时额外调用 `runtime.MCP.Start()`。
 
-`ModuleHost.status()` 可查看选择及初始化状态，不触发加载。Agent 和短期记忆按执行者或会话构造；长期记忆、Wiki、评测和观测在运行时内复用。运行时关闭时释放所拥有的模块资源，每个对象的 `close()` 最多调用一次。进程共享的 LLM 连接池由进程退出处理。
+`Runtime.Close()` 停止已创建会话的记忆管理器后台抽取，关闭 MCP 客户端、记忆数据库与目录数据库。
 
-显式工厂初始化失败会抛出 `ModuleLoadError`，不会换回默认实现。观测已初始化后的写入失败不会覆盖任务自身的结果或异常。
+## 关闭模块的行为
 
-## 移除默认实现
+由于组件固定创建：
 
-默认实现只在选中时加载。可以关闭模块或配置替代工厂，再移除下列实现：
+- `modules.agent.enabled: false` 不会移除 agent；会话仍按代码路径装配
+- `modules.short_term.enabled: false` 不会跳过短期记忆
+- `modules.long_term.enabled: false` 不会跳过长期记忆
+- `modules.wiki.enabled: false` 不会阻止 Wiki 服务创建；Wiki HTTP 路由仍可访问
+- `modules.evaluation.enabled: false` 不会禁用评测路由
+- `modules.observability.enabled: false` 不会关闭 trace 或工具审计
 
-| 模块 | 默认实现位置 |
+需要真正禁用某项能力时，使用对应的功能配置（如 `mcp_enabled`、`shell_enabled`；`wiki_enabled` 当前只同步模块配置，不关闭 Wiki 服务），或修改 `app.NewRuntime` / `initializeSession` 的装配代码。
+
+## 替代实现
+
+Go 没有“在配置中声明替代实现”的机制：
+
+- 没有配置声明式替代实现、工厂注册、模块上下文或热替换机制
+- 没有统一的模块加载/不可用错误类型
+- 不存在运行中热替换
+
+替代 agent、记忆、Wiki、评测或观测实现的方式是实现对应包已导出的接口，并在 `app.NewRuntime` 或 `initializeSession` 的组装边界替换构造调用，然后重新编译。当前代码中的具体耦合点：
+
+| 组件 | 组装位置 |
 | --- | --- |
-| Agent 循环 | `agentnexus/agents/` |
-| 短期记忆 | `agentnexus/memory/short_term.py` |
-| 长期记忆 | `agentnexus/memory/long_term.py` |
-| LLM Wiki | `agentnexus/wiki/` |
-| 评测 | `agentnexus/evaluation/`、`agentnexus/eval/` |
-| 观测 | `agentnexus/observability/` |
+| Agent | `app.initializeSession` → `agent.New` |
+| 短期记忆 | `app.initializeSession` → `memory.NewShortTerm` |
+| 长期记忆 | `app.initializeSession` → `memory.NewLongTerm` |
+| Wiki | `app.NewRuntime` → `wiki.NewService` |
+| 评测 | `app.NewRuntime` → `eval.NewService` |
+| 观测 | `agent.New` 使用的 tracer 与 `tools.Registry` 审计 |
 
-`memory` 目录还包含会话协调和历史存储，不能将整个目录当作短期或长期记忆的实现删除。任务持久化位于 `storage.timeline`，不属于可移除的观测系统。
+## 不可用错误
 
-特定默认记忆算法的评测需要对应默认实现，不能用于任意替代后端。此类评测会检查选择并报告不适用，不会为了运行评测重新装配已关闭的默认记忆。
+`POST /api/memory/search` 在长期记忆初始化失败时返回：
 
-`prompt_benchmark` 的完整提示词实验和 `prompt_holdout` 的隔离实验专门比较默认 Agent 的提示词，要求选择默认引擎。它们会在引擎关闭、缺失或被替换时报告不适用。通用任务评测、细粒度评测及单案例执行函数继续使用所选引擎。
+```json
+{"error": {"code": "module_unavailable", ...}}
+```
+
+HTTP 状态为 503。该错误来自 `Runtime.LongTermMemory()` 的数据库/初始化失败，不是 `modules` 开关。其他组件没有统一的 `ModuleUnavailable` 类型。
 
 ## 验证
 
 ```text
-rtk pytest tests/unit/test_module_combinations.py tests/unit/test_module_host.py -q
-rtk pytest tests/unit/test_optional_module_imports.py tests/unit/test_modular_agent.py tests/unit/test_modular_memory.py -q
-rtk pytest tests/unit/test_optional_telemetry.py tests/unit/test_execution_persistence.py tests/unit/test_wiki_eval_modules.py -q
-rtk pytest tests/unit/test_transport_modules.py tests/unit/test_optional_memory_routes.py tests/unit/test_subagent_modules.py -q
-rtk pytest tests/unit/test_tui_removed_agent.py tests/unit/test_evaluation_module_consumers.py tests/unit/test_runtime_settings_ownership.py -q
-rtk proxy python scripts/check_no_comments.py
+go test ./internal/config
+go test ./internal/app
 ```
 
-组合测试覆盖六个开关的 64 种选择。独立子进程通过导入屏蔽模拟默认实现缺失，不删除工作区文件。确定性测试使用替代模型或固定向量，不要求真实 LLM 请求或模型下载。
+配置测试覆盖默认值、环境变量填充、校验边界与 Wiki 同步；应用测试覆盖运行时装配、会话初始化与关闭。

@@ -6,39 +6,38 @@
 
 ```
 ┌───────────────────────────────────────────────────────────┐
-│              CLI 层 (Cobra + Bubble Tea)                          │
-│  10 顶层命令 + 7 子命令组 = 83 个叶子命令                   │
-│  nexus init / config / tui / stats / audit / serve          │
-│  nexus health / alerts / sessions / version                 │
-│  nexus kb / wiki / memory / logs / eval / skill / hooks     │
+│              入口层                                          │
+│  CLI / TUI (Cobra + Bubble Tea)                             │
+│  nexus init / config / tui / stats / audit / serve ...      │
+│  HTTP/WebSocket Server (net/http)                           │
+│  Desktop backend (go/cmd/agentnexus)                        │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
-│              服务外观层 (Services)                           │
-│  ChatService  │  SkillService  │  其他服务                   │
-│  会话管理/事件  │  Skill 路由/前置 │  评测/配置/子代理/记忆查询    │
+│           app.Runtime 依赖组装                               │
+│  Config · MemoryStore · Catalog · RAG · Wiki · Skills        │
+│  Hooks · MCP · Eval · Sessions · Audit · Shutdown            │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
-│           ReActAgent (FSM 驱动)                             │
-│  6 状态 × 14 转移规则                                       │
+│           agent.Agent (FSM 驱动)                             │
+│  6 状态 × 14 转移规则 (go/internal/agents)                   │
 │  CallingStrategy 三级: Native → JSON → Prompt JSON          │
-│  AgentLLM (litellm 流式, 3 次指数退避)                       │
-│  工具 batch 顺序执行, max_steps 只提示不硬终止               │
+│  agent.LLMClient (OpenAI/Anthropic 流式, 3 次重试)           │
+│  工具按批顺序执行；max_steps 到达后以答案收尾                 │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
-│         ToolRegistry 治理网关 (7 道关卡)                     │
-│  RBAC → Schema → 限流 → 超时 → 风险 → HITL → 审计           │
-│  15 内置工具 + 3 会话级 todo 工具 + MCP + 子代理隔离         │
+│         tools.Registry 治理网关 (7 道关卡)                   │
+│  RBAC → Enabled → Schema → 限流 → HITL → 超时 → 审计         │
+│  内置文件/搜索/执行/记忆/待办/Web/子代理/计划工具 + MCP        │
 └──────────────────┬────────────────────────────────────────┘
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              本地基础设施层                                  │
-│  Go 向量  SQLite(关系型)  JSONL(追踪)                │
-│  SentenceTransformers + BM25 + BGE-Reranker                │
-│  bubblewrap / Seatbelt / Low-IL / Docker / 本地沙箱         │
-│  外部浏览器 MCP 工具                                        │
+│  SQLite (memory.db / rag_catalog.db) · JSONL (traces)        │
+│  原生 Go 向量存储 + 词法检索 + BM25 + 原生重排               │
+│  shell 原生沙箱 / Docker 后端 · MCP 外部工具                 │
 └───────────────────────────────────────────────────────────┘
 ```
 
@@ -48,84 +47,88 @@
 go/
 ├── cmd/nexus                ── CLI 入口
 ├── cmd/agentnexus           ── 桌面端后端入口
-├── internal/agent           ── ReAct 循环与运行时
-├── internal/agents          ── 决策与 FSM
-├── internal/app             ── Runtime 依赖组装
-├── internal/capabilities    ── 能力发现与热重载
-├── internal/cli             ── CLI 与 Bubble Tea TUI
-├── internal/config          ── 配置加载与校验
+├── internal/agent           ── ReAct 执行循环、LLM 客户端、工具调用
+├── internal/agents          ── FSM、转移表、决策函数、能力追踪
+├── internal/app             ── Runtime 依赖组装与会话生命周期
+├── internal/capabilities    ── 能力探测缓存与运行时状态
+├── internal/cli             ── Cobra CLI 与 Bubble Tea TUI
+├── internal/config          ── 配置加载、环境变量覆盖与校验
+├── internal/domain          ── 消息、工具调用等共享类型
 ├── internal/eval            ── 评估器、数据集与基准
+├── internal/hooks           ── 命令钩子的发现、信任与执行
+├── internal/jsonx           ── 容错 JSON 解析与修复
+├── internal/llm             ── OpenAI / Anthropic 传输层
+├── internal/mcp             ── MCP 服务器、工具与提示词
 ├── internal/memory          ── STM/LTM/压缩/反射/投影
-├── internal/observability   ── Trace、统计、告警
-├── internal/prompts         ── 提示词模板
-├── internal/rag             ── 检索、分块、嵌入、重排序
+├── internal/observability   ── 统计、告警、审计日志、漂移检测
+├── internal/pii             ── PII 检测与脱敏
+├── internal/prompts         ── 系统提示词、片段与评估模板
+├── internal/property        ── 属性测试
+├── internal/rag             ── 检索、分块、嵌入、重排
 ├── internal/server          ── HTTP/WebSocket 服务
 ├── internal/skills          ── Skill 发现与路由
-├── internal/store           ── SQLite 与版本存储
+├── internal/store           ── SQLite 存储与版本管理
 ├── internal/tools           ── 工具注册表与原生 shell 沙箱
+├── internal/trace           ── 运行 Span 采集
 ├── internal/wiki            ── Wiki 与 RAG 知识管理
 ├── integration/             ── 跨组件集成测试
 ├── security/                ── 安全与沙箱测试
 └── regression/              ── 回归测试
 ```
 
-## 工具提供者 (Tool Providers)
+## 工具分组
 
-系统使用 `ToolProvider` 协议，9 个提供者按顺序注册：
+工具由 `tools.RegisterCoreTools`、`tools.RegisterWebTools` 以及 Runtime/会话注册函数写入同一个 `tools.Registry`：
 
-| 提供者 | 工具 | 说明 |
+| 分组 | 工具 | 说明 |
 | --- | --- | --- |
-| `MemoryToolProvider` | `memory_search`, `memory_save`, `history_search`, `memory_project_status` | 长期记忆检索/保存、历史原文检索、项目记忆状态 |
-| `SearchToolProvider` | `grep_search`, `web_search`, `web_fetch`, `kb_search` | 搜索工具集 |
-| `FilesystemToolProvider` | `file_read`, `file_list`, `file_write` | 文件操作 |
-| `ExecutionToolProvider` | `shell_exec` | 代码执行 (沙箱) |
-| `SubagentToolProvider` | `subagent_run` | 子代理委派 |
-| `McpBridgeToolProvider` | MCP 动态导入 | 外部工具集成 |
-| `TodoToolProvider` | `todo_add`, `todo_update`, `todo_list` | 待办事项管理 |
-| `ReactionToolProvider` | `express_reaction` | 表情反馈（默认关闭） |
-| `PlanModeToolProvider` | `exit_plan_mode` | 计划模式审批退出 |
+| 文件与搜索 | `file_read`, `file_list`, `file_write`, `grep_search`, `shell_exec` | 文件读写、ripgrep 搜索、沙箱命令执行 |
+| 知识库 | `kb_search` | 本地 RAG 知识库检索（RAG 服务存在时注册） |
+| 长期记忆 | `memory_search`, `memory_save`, `history_search`, `memory_project_status` | 长期记忆检索/保存、归档原文检索、项目记忆状态 |
+| 待办 | `todo_add`, `todo_update`, `todo_list` | SQLite 会话级待办 |
+| Web | `web_search`, `web_fetch`, `express_reaction` | 搜索、URL 抓取、表情反馈 |
+| 子代理 | `subagent_run`, `subagent_start`, `subagent_wait`, `subagent_send` | 同步委派、后台启动、等待与追加指令；子代理内部还有 `subagent_report` / `subagent_ask` |
+| 计划模式 | `exit_plan_mode` | 提交计划文档供用户审批 |
+| MCP | 动态导入 | 外部服务器工具，按配置注册 |
 
-## 服务启动顺序
+## 运行时组装顺序
 
-`AppRuntime.build()` 按以下顺序组装所有组件：
+`app.NewRuntime(cfg)`：
 
-1. 解析或创建 `ModuleHost`（六个可替换模块），并在组装期间激活
-2. 触发 `BEFORE_APP_BUILD` 钩子
-3. 创建 `AgentLLM`（agent 模块启用时）+ `ToolRegistry` + `ConfirmBridge`
-4. 初始化 `MCPToolManager`（若启用），登记失败清理
-5. 生成 `session_id`，创建 `SessionTodoList`
-6. 通过 `modules.optional("agent")` 创建 `ReActAgent`
-7. `register_all_tools()` — 注册 9 个提供者 + MCP + 会话级 `todo_*`
-8. 创建 `MemoryManager` + `ConversationVersionManager`，按需恢复 STM
-9. 创建会话级 Agent/Memory 工厂，并注入实时 MCP 上下文 provider
-10. `SkillRegistry.discover()` — 扫描 skill 目录；创建 `SkillService`
-11. 创建 `CapabilityRuntime`（tools/skills/MCP 热重载）
-12. 触发 `AFTER_APP_BUILD` 钩子
-13. 创建 `ChatService`，附加初始会话并采纳最近 50 个历史会话
-14. 返回 `AppRuntime`；资源所有权从 `ExitStack` 移交调用方
+1. `store.OpenMemory(cfg.MemoryDBPath)` 打开会话/记忆数据库
+2. `store.OpenCatalog(cfg.RAGCatalogDBPath)` 打开 RAG 目录数据库
+3. 创建 `rag.Catalog`、`rag.NewEmbedder`、`rag.Service`，注入重排器与 LLM，并复制查询增强开关
+4. 创建 `wiki.Service`（共享 RAG 目录与嵌入器）
+5. `skills.FromConfig` + `skills.NewService` 扫描并管理 Skill
+6. `hooks.NewManager` 加载用户/项目命令钩子
+7. `mcp.NewManager` 准备 MCP 服务器
+8. `eval.NewService` 并绑定 Runtime 的评估执行器
+9. 返回 `*app.Runtime`，持有数据库、服务与 `Sessions` 映射
 
-构建失败时由 `ExitStack` 逆序关闭已创建的 MCP/Memory 资源，再关闭 `ModuleHost`，随后重新抛出原始异常。
+`Runtime.CreateSession` 再按会话组装 Agent、工具注册表、记忆与版本管理；详见 [应用运行时](App-Runtime.md)。
 
-> 见 [ReAct Agent](ReAct-Agent.md) 了解 FSM 细节，[工具治理](Tool-Governance.md) 了解 7 道关卡，[MCP 集成](MCP-Integration.md) 了解外部浏览器工具接入，[应用运行时](App-Runtime.md) 了解完整组装流程。
+关闭时 `Runtime.Close()` 关闭所有会话的 `memory.Manager`、MCP 管理器，最后关闭 `MemoryStore` 与 `Catalog`。
+
+> 见 [ReAct Agent](ReAct-Agent.md) 了解 FSM 细节，[工具治理](Tool-Governance.md) 了解 7 道关卡，[MCP 集成](MCP-Integration.md) 了解外部工具接入，[应用运行时](App-Runtime.md) 了解完整组装流程。
 
 ## 模块详细文档
 
 | 模块 | 文档 | 说明 |
 | --- | --- | --- |
-| Core 核心 | [Core-Detailed.md](Core-Detailed.md) | 配置、LLM、能力检测、钩子、Provider |
+| Core 核心 | [Core-Detailed.md](Core-Detailed.md) | 配置、LLM、能力检测、钩子、PII、可观测性 |
 | App Runtime | [App-Runtime.md](App-Runtime.md) | 统一组装层、依赖注入、生命周期管理 |
 | Agents 代理 | [Agents-Detailed.md](Agents-Detailed.md) | FSM 状态机、6 状态 × 14 转移、三级策略 |
-| Tools 工具 | [Tools-Detailed.md](Tools-Detailed.md) | 7 道关卡、9 个提供者、MCP |
+| Tools 工具 | [Tools-Detailed.md](Tools-Detailed.md) | 7 道关卡、内置工具、MCP |
 | Skills 技能 | [Skills-Detailed.md](Skills-Detailed.md) | 发现、路由、运行时、SKILL.md 格式 |
 | Memory + RAG | [Memory-RAG-Detailed.md](Memory-RAG-Detailed.md) | STM/LTM/版本/压缩 + RAG 检索/重排 |
 | Wiki 系统 | [Wiki-System-Detailed.md](Wiki-System-Detailed.md) | 混合 Wiki+RAG、机械验证、图传播、校准 |
 | Prompts 提示词 | [Prompts-Detailed.md](Prompts-Detailed.md) | 模板加载、片段组合 |
-| Evaluation 评估 | [Evaluation-Detailed.md](Evaluation-Detailed.md) | 9 个评估器、任务系统 |
+| Evaluation 评估 | [Evaluation-Detailed.md](Evaluation-Detailed.md) | 评估器与任务系统 |
 | Observability | [Observability-Detailed.md](Observability-Detailed.md) | Trace/Token 统计/审计/告警 |
-| Extensions 扩展 | [Extensions-Detailed.md](Extensions-Detailed.md) | 插件系统、能力运行时 |
-| Server + Services | [Server-Services-Detailed.md](Server-Services-Detailed.md) | net/http 服务器、服务外观层 |
-| Storage | [Storage-Detailed.md](Storage-Detailed.md) | Go 向量、SQLite 存储抽象 |
-| CLI + TUI | [CLI-TUI-Detailed.md](CLI-TUI-Detailed.md) | 83 个 CLI 命令、Textual TUI |
+| Extensions 扩展 | [Extensions-Detailed.md](Extensions-Detailed.md) | 能力状态、扩展边界与插件缺口 |
+| Server + Services | [Server-Services-Detailed.md](Server-Services-Detailed.md) | net/http 服务器、路由与 WebSocket |
+| Storage | [Storage-Detailed.md](Storage-Detailed.md) | SQLite 与原生 Go 向量目录 |
+| CLI + TUI | [CLI-TUI-Detailed.md](CLI-TUI-Detailed.md) | Cobra 命令、Bubble Tea TUI |
 | MCP 集成 | [MCP-Integration.md](MCP-Integration.md) | 动态工具导入 |
 
 ## 架构图
@@ -142,20 +145,19 @@ go/
 
 ## API 路由
 
-服务器提供以下 REST 路由（net/http，前缀 `/api`）：
+服务器提供以下路由（net/http，前缀 `/api`）：
 
-| 路由前缀 | 模块 | 说明 |
+| 路由前缀 | 实现文件 | 说明 |
 | --- | --- | --- |
-| `/api` | chat, alerts | 聊天接口、告警 |
-| `/api/kb` | knowledge | 知识库管理 |
-| `/api/memory` | memory | 记忆管理 |
-| `/api/skills` | skills | Skill 管理 |
-| `/api/stats` | stats | 统计信息 |
-| `/api/config` | config | 配置管理 |
-| `/api/audit` | audit | 审计日志 |
-| `/api/eval` | eval_routes | RAG 评估 |
-| `/api/mcp` | mcp | MCP 工具管理 |
-| `/api/hooks` | hooks | 钩子 journal 与信任管理 |
-| `/api/version` | version | 版本信息 |
-| `/api/runtime` | runtime | 运行时状态 |
-| `/api/wiki` | wiki | 混合 Wiki + RAG 知识管理 |
+| `/api/session*`, `/api/chat*`, `/api/ws/agent` | `server.go`, `ws.go` | 会话、聊天、取消/确认、WebSocket |
+| `/api/kb` | `kb_routes.go` | 知识库管理 |
+| `/api/memory` | `server.go`, `routes_misc.go` | 记忆管理 |
+| `/api/skills` | `skill_routes.go` | Skill 管理 |
+| `/api/stats`, `/api/logs`, `/api/audit`, `/api/alerts` | `routes_misc.go` | 统计、日志、审计、告警 |
+| `/api/config` | `server.go`, `config_extra.go` | 配置与 LLM Provider 管理 |
+| `/api/eval` | `eval_routes.go` | 评估任务、套件与基准 |
+| `/api/mcp` | `mcp_routes.go` | MCP 状态与工具管理 |
+| `/api/hooks` | `hook_routes.go` | 钩子列表与信任管理 |
+| `/api/runtime` | `routes_misc.go` | 运行时状态与关闭 |
+| `/api/wiki` | `wiki_routes.go` | 混合 Wiki + RAG 知识管理 |
+| `/api/session/{sid}/subagents` | `subagent_routes.go` | 子代理消息与取消 |

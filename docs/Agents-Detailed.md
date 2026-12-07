@@ -4,11 +4,12 @@
 
 ## 概述
 
-`agents` 模块实现了 AgentNexus 的核心代理系统——基于**转移表驱动的有限状态机 (FSM)** 的 ReAct（Reasoning + Acting）代理。只有真正的决策点才是状态，流水线步骤是普通函数（见 `agents/decisions.py`）。
+AgentNexus 的代理系统分为两个 Go 包：
 
-**设计哲学**：6 个状态、13 条转移规则。状态只承载"需要等待外部输入、且同一事件在不同情境下需要不同处理"的地方；参数准备、JSON 解析、分类这些**做完下一步必然**的步骤一律收进纯函数，方便单测也避免转移表膨胀成组合爆炸。
+- `go/internal/agents`：转移表驱动的有限状态机（FSM）、状态/事件类型、决策纯函数、模型能力与策略选择。
+- `go/internal/agent`：`agent.Agent` 执行循环、`LLMClient`、工具调用、消息构建与事件发布。
 
-> 重设计记录（2026-09-24）：旧形态是 15 个状态 / 33 条转移，其中 `SELECT_STRATEGY`、`PREPARE_LLM_CALL`、`CHECK_EMPTY`、`JSON_PARSE`、`DEGRADE` 等都只有一个出口——它们是流水线的一步，不是决策点。更严重的是那张表不是全函数：handler 在落点状态发出该状态没定义的事件时 `fsm.py` 会直接抛错，且没有任何便宜手段提前发现（三个这样的缺口都能被普通模型行为触发）。现在决策函数返回值封闭，与落点状态的行一一对应，totality 由 `tests/unit/test_fsm_table_totality.py` 用 AST 静态断言守护。
+**设计哲学**：6 个状态、14 条转移规则。状态只承载"需要等待外部输入、且同一事件在不同情境下需要不同处理"的地方；参数准备、JSON 解析、分类这些"做完下一步必然"的步骤一律收进纯函数（`agents/decisions.go`），避免转移表膨胀。
 
 ## 架构总览
 
@@ -17,7 +18,7 @@
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                    ReActAgent.run()                          │
+│                    agent.Agent.Run()                         │
 │                                                              │
 │  ┌─────      ┌──────────────┐                              │
 │  │INIT │─────>│ AWAIT_MODEL  │<──────────────┐              │
@@ -32,7 +33,7 @@
 │               └──────┬───────┘       │ 重试/降档/兜底│       │
 │        TOOLS_DONE ───┘               └───────┬──────┘       │
 │        ANSWER_READY ──────────┐  ROUND_READY │ ABORT        │
-│                               ▼              │              │
+│        FAULT ─────────────────┘              │              │
 │                        ┌──────────────┐      ▼              │
 │                        │   ANSWER     │   ┌──────┐          │
 │                        │ (stop 钩子)  │   │ DONE │          │
@@ -44,264 +45,308 @@
 
 ## 核心类型
 
-**文件**：`agentnexus/agents/react_types.py`
+**文件**：`go/internal/agents/types.go`
 
 ### CallingStrategy（调用策略）
 
-实际任务按 `NATIVE_TOOLS → JSON_MODE → PROMPT_JSON` 尝试。未知模型优先使用原生工具；显式配置关闭的能力直接跳过。只有服务端明确拒绝协议参数时才降级，限流、超时、空响应和 JSON 解析失败不改变能力。
+实际任务按 `StrategyNativeTools → StrategyJSONMode → StrategyPromptJSON` 尝试；`StrategyPlainText` 保留为枚举值但不在 `SelectStrategy` 中自动选择。能力未知时优先尝试原生工具，会话内连续失败后由 `SessionCapabilityTracker` 禁用该特性。
 
 | 策略 | 说明 | 触发条件 |
 | --- | --- | --- |
-| `NATIVE_TOOLS` | LLM 原生 tool_calls | tool_calling 已支持或未知（首选） |
-| `JSON_MODE` | response_format=json_object + 文本解析 | 原生协议不可用，json_mode 已支持或未知 |
-| `PROMPT_JSON` | Prompt 指令输出 JSON + 文本解析 | 模型不支持结构化输出 |
+| `StrategyNativeTools` | LLM 原生 tool_calls | tool_calling 已支持或未知（首选） |
+| `StrategyJSONMode` | response_format=json_object + 文本解析 | 原生协议不可用，json_mode 已支持或未知 |
+| `StrategyPromptJSON` | Prompt 指令输出 JSON + 文本解析 | 模型不支持结构化输出 |
 
-能力证据按模型、端点和认证身份持久化，思考强度和输出预算不改变缓存身份。确认结果没有固定过期时间，手动刷新可重新确认。普通工具探测成功后，即使并行探测限流，其成功结果也会保留。
+```go
+func SelectStrategy(sessionCaps *SessionCapabilityTracker, caps ModelCapabilities) CallingStrategy
+```
 
-Agent 在事件边界解析控制 JSON，只发布解码后的说明、答案和工具事件。普通原生文本继续流式输出，业务 JSON 和答案内的代码块保留原文；疑似控制数据等解析完成后再发布。
+`SessionCapabilityTracker.MarkFailed(feature, maxRetries)` 记录会话内失败；达到阈值后 `IsAvailable` 返回 false。`ModelCapabilities` 的字段包括 `SupportsToolCalling`、`SupportsJSONMode`、`SupportsJSONSchema`、`SupportsThinking`、`SupportsParallelToolCalls`、`SupportsVision`、`MaxContextTokens`、`MaxOutputTokens`、`ThinkingEffort` 等，`ProtocolAvailable` 把"明确支持"和"未知"都视为可尝试。
 
-### ReActState（FSM 状态）
+`agent.Agent` 在事件边界解析控制 JSON，只发布解码后的说明、答案和工具事件。普通原生文本继续流式输出；业务 JSON 和答案内的代码块保留原文。
 
-6 个状态，覆盖完整的 ReAct 循环（重设计后；旧形态曾有 15 个）：
+### State（FSM 状态）
 
-| 状态 | 说明 | 吸收掉的旧状态 |
-| --- | --- | --- |
-| `INIT` | 入口：构建 prompt、消息、记忆、选择协议档位 | `INIT`、`SELECT_STRATEGY` |
-| `AWAIT_MODEL` | 一轮模型往返 + 把输出解释成标准化决策（`event=None` auto-advance 自环即循环体） | `PREPARE_LLM_CALL`、`CALL_LLM`、`RECEIVE_RESPONSE`、`CHECK_TOOL_CALLS`、`CHECK_EMPTY`、`JSON_PARSE`、`CLASSIFY` |
-| `EXECUTE_TOOL` | 执行整批工具，收集观察结果 | `EXECUTE_TOOL` |
-| `RECOVER` | 所有"出问题了怎么办"的收口：重试 / 降档 / 兜底提取 / 终止 | `RETRY_GATE`、`DEGRADE`、`ERROR_ABORT` |
-| `ANSWER` | 交最终答案（可被 AGENT_STOP 钩子否决打回） | `EMIT_ANSWER` |
-| `DONE` | 终态 | `DONE` |
+6 个状态，覆盖完整的 ReAct 循环：
 
-协议档位（`CallingStrategy`）不再是状态——它是 `AWAIT_MODEL` 的一个内部属性。
+| 状态 | 说明 |
+| --- | --- |
+| `StateInit` | 入口：构建 prompt、消息、记忆、选择协议档位 |
+| `StateAwaitModel` | 一轮模型往返 + 把输出解释成标准化决策（`EventNone` auto-advance 自环即循环体） |
+| `StateExecuteTool` | 执行整批工具，收集观察结果 |
+| `StateRecover` | 所有"出问题了怎么办"的收口：重试 / 降档 / 兜底提取 / 终止 |
+| `StateAnswer` | 交最终答案（FSM 保留 `EventAnswerVetoed` 回退路径） |
+| `StateDone` | 终态 |
 
-最终答案通过停止钩子并完成本轮保存后，Agent 发布 `ANSWER_FINALIZED` 旁路事件，ChatService 据此确认完成。`ANSWER_READY` 仍是可能被停止钩子否决的候选答案。长期记忆提取在后台执行，完成后断连不改变终态；已保存终态的重复提交不会重复写入或报告失败。
+协议档位（`CallingStrategy`）不是状态——它是 `RunState.Strategy` 的内部属性。
 
-### ReActEvent（事件）
+### EventType（事件）
 
 驱动状态转换的队列事件（8 个，返回值封闭集）：
 
 | 事件 | 说明 |
 | --- | --- |
-| `START` | 用户调用 run(question) |
-| `TOOLS_REQUESTED` | 解释器判定：模型要调工具（payload 带 tool_calls / thought / text） |
-| `ANSWER_READY` | 解释器判定：这是最终答案（含兜底提取） |
-| `FAULT` | 本轮输出不可用或致命错误（payload 带 reason / detail / fatal） |
-| `TOOLS_DONE` | 整批工具执行完成 |
-| `ROUND_READY` | recover 决策：再来一轮模型调用 |
-| `ABORT` | 终止 |
-| `ANSWER_VETOED` | AGENT_STOP 钩子否决了最终答案 → 回到 AWAIT_MODEL |
+| `EventStart` | 用户调用 `Run(ctx, question)` |
+| `EventToolsRequested` | 解释器判定：模型要调工具 |
+| `EventAnswerReady` | 解释器判定：这是最终答案（含兜底提取） |
+| `EventFault` | 本轮输出不可用或致命错误 |
+| `EventToolsDone` | 整批工具执行完成 |
+| `EventRoundReady` | recover 决策：再来一轮模型调用 |
+| `EventAbort` | 终止 |
+| `EventAnswerVetoed` | FSM 保留的否决事件，回到 `StateAwaitModel`；当前 `agent.Agent` 不发射 |
 
-**旁路观测事件**（`ctx.emit`，不进队列，只给 TUI 实时展示）：`TOOL_START`、`TOOL_DONE`、`STREAM_TOKEN`、`STREAM_REASONING`、`ANSWER_THOUGHT`、`LOOP_WARNING`（闭环提示）、`BUDGET_REMINDER`（预算提醒）。它们与队列事件共享同一个单调递增 `seq`，所以 UI 侧顺序不会乱。
+`EventNone` 表示无事件自动转移。**旁路观测事件**（`Context.Emit`，不进队列）：当前实际发射 `EventToolStart`、`EventToolDone`、`EventStreamToken`、`EventStreamReasoning`、`EventAnswerThought`、`EventLoopWarning`、`EventBudgetReminder`、`EventAnswerFinalized`；`EventLLMCall`、`EventDriftSignal`、`EventCompaction`、`EventMemoryRefresh` 已在 `types.go` 定义但当前未发射。它们与队列事件共享同一个单调递增 `Seq`。
 
-旧事件名（`TOOLS_FOUND`、`ALL_TOOLS_DONE`、`LLM_PARAMS_READY`、`STOP_VETOED`、`NO_TOOLS`、`RETRIES_LEFT`、`DEGRADED` 等）保留为 **enum alias**，兼容下游按成员比较的代码。注意：alias 会让 `.type.name` 返回**新**的规范名，按字符串匹配旧名的代码必须同步更新。
+旧事件名（如 `EventToolsFound`、`EventAllToolsDone`、`EventLLMParamsReady`、`EventStopVetoed`、`EventNoTools`、`EventRetriesLeft`、`EventDegraded`）在 `types.go` 中保留为 **Go 常量别名**，按整数比较兼容下游代码。
 
 ## 转移表
 
-**文件**：`agentnexus/agents/react_transitions.py`
+**文件**：`go/internal/agents/transitions.go`
 
-13 条转移规则定义完整的状态机行为：
+14 条转移规则定义完整的状态机行为：
 
-```python
-TRANSFER_TABLE = [
-    # INIT
-    Transition(S.INIT, E.START, S.AWAIT_MODEL, "_on_init"),
-
-    # AWAIT_MODEL —— event=None 的 auto-advance 自环即循环体
-    Transition(S.AWAIT_MODEL, None, S.AWAIT_MODEL, "_on_round"),
-    Transition(S.AWAIT_MODEL, E.ROUND_READY, S.AWAIT_MODEL, "_on_round_advance"),
-    Transition(S.AWAIT_MODEL, E.TOOLS_REQUESTED, S.EXECUTE_TOOL, "_on_tools_requested"),
-    Transition(S.AWAIT_MODEL, E.ANSWER_READY, S.ANSWER, "_on_answer_ready"),
-    Transition(S.AWAIT_MODEL, E.FAULT, S.RECOVER, "_on_recover"),
-
-    # EXECUTE_TOOL
-    Transition(S.EXECUTE_TOOL, E.TOOLS_DONE, S.AWAIT_MODEL, "_on_round_advance"),
-    Transition(S.EXECUTE_TOOL, E.ANSWER_READY, S.ANSWER, "_on_answer_ready"),
-
-    # RECOVER —— 决策封闭于 {ROUND_READY, ANSWER_READY, ABORT}
-    Transition(S.RECOVER, E.ROUND_READY, S.AWAIT_MODEL, "_on_round_advance"),
-    Transition(S.RECOVER, E.ANSWER_READY, S.ANSWER, "_on_answer_ready"),
-    Transition(S.RECOVER, E.ABORT, S.DONE, "_on_error_abort"),
-
-    # ANSWER → DONE (无条件)
-    Transition(S.ANSWER, E.ANSWER_VETOED, S.AWAIT_MODEL, "_on_vetoed"),
-    Transition(S.ANSWER, None, S.DONE, "_on_emit_answer"),
-]
+```go
+var TransferTable = []Transition{
+    {State: StateInit, Event: EventStart, Next: StateAwaitModel, Handler: "_on_init"},
+    {State: StateAwaitModel, Event: EventNone, Next: StateAwaitModel, Handler: "_on_round"},
+    {State: StateAwaitModel, Event: EventRoundReady, Next: StateAwaitModel, Handler: "_on_round_advance"},
+    {State: StateAwaitModel, Event: EventToolsRequested, Next: StateExecuteTool, Handler: "_on_tools_requested"},
+    {State: StateAwaitModel, Event: EventAnswerReady, Next: StateAnswer, Handler: "_on_answer_ready"},
+    {State: StateAwaitModel, Event: EventFault, Next: StateRecover, Handler: "_on_recover"},
+    {State: StateExecuteTool, Event: EventToolsDone, Next: StateAwaitModel, Handler: "_on_round_advance"},
+    {State: StateExecuteTool, Event: EventAnswerReady, Next: StateAnswer, Handler: "_on_answer_ready"},
+    {State: StateExecuteTool, Event: EventFault, Next: StateRecover, Handler: "_on_recover"},
+    {State: StateRecover, Event: EventRoundReady, Next: StateAwaitModel, Handler: "_on_round_advance"},
+    {State: StateRecover, Event: EventAnswerReady, Next: StateAnswer, Handler: "_on_answer_ready"},
+    {State: StateRecover, Event: EventAbort, Next: StateDone, Handler: "_on_error_abort"},
+    {State: StateAnswer, Event: EventAnswerVetoed, Next: StateAwaitModel, Handler: "_on_vetoed"},
+    {State: StateAnswer, Event: EventNone, Next: StateDone, Handler: "_on_emit_answer"},
+}
 ```
 
-**为什么这张表是全函数**：`_on_round` 只能返回 `TOOLS_REQUESTED` / `ANSWER_READY` / `FAULT` / `ROUND_READY`，`_on_recover` 只能返回 `ROUND_READY` / `ANSWER_READY` / `ABORT`，`_on_tools_requested` 只能返回 `TOOLS_DONE` / `ANSWER_READY`——每个 handler 的返回值封闭集都与落点状态的行一一对应。`tests/unit/test_fsm_table_totality.py` 用 AST 静态扫描断言这一点，任何破坏它的改动都会在测试里挂掉。
+`NewStateMachine` 构建 `map[transitionKey]Transition` 并在初始化时拒绝重复的 `(state, event)`。`lookup` 先查精确事件，再回退到 `EventNone`。`RunLoop` 在启动前校验每个 handler 都存在，按队列顺序触发转移，并在进入 `StateDone` 后返回 `ctx.LastAnswer` 与 `ctx.Steps`。
 
 ## FSM 引擎
 
-**文件**：`agentnexus/agents/fsm.py`
+**文件**：`go/internal/agents/fsm.go`
 
-```python
-class StateMachine:
-    def __init__(self, table: list[Transition])
-    def subscribe(self, observer: Callable)          # 注册状态变化观察者
-    def run_loop(self, initial_event, ctx, handlers)  # 主循环
+```go
+type Handler func(*Context, *Event) []Event
+type Observer func(*Event, State, State)
+
+func NewStateMachine(table []Transition) (*StateMachine, error)
+func (m *StateMachine) State() State
+func (m *StateMachine) Subscribe(observer Observer)
+func (m *StateMachine) RunLoop(initial Event, ctx *Context, handlers map[string]Handler) (*string, []AgentStep, error)
 ```
 
-### 运行循环
+运行循环：
 
-```python
-def run_loop(self, initial_event, ctx, handlers):
-    self._state = ReActState.INIT
-    self._queue.append(initial_event)
+```go
+m.state = StateInit
+m.queue = append(m.queue, initial)
 
-    while True:
-        if self._queue:
-            event = self._queue.popleft()
-        elif not self._try_auto_advance(ctx, handlers):
-            break  # 无事件且无无条件转换 → 退出
+for {
+    if err := raiseIfCancelled(ctx); err != nil { return ... }
 
-        t = self._lookup(event)
-        if t is None: continue
+    var event Event
+    if len(m.queue) > 0 {
+        event = m.queue[0]
+        m.queue = m.queue[1:]
+    } else {
+        advanced, err := m.tryAutoAdvance(ctx, handlers)
+        if err != nil || !advanced { break }
+        continue
+    }
 
-        self._state = t.next_state
-        # 调用处理方法: handlers[t.handler](ctx)
+    transition, ok := m.lookup(event.Type)
+    if !ok { return ... }
+
+    m.fire(transition, &event, ctx, handlers)
+    if transition.Next == StateDone {
+        return ctx.LastAnswer, ctx.Steps, nil
+    }
+}
 ```
 
-## ReActAgent 主类
+`fire` 在调用 handler 前后检查取消信号，把 handler 返回的新事件写入队列，并填充 `StepID` / `Seq`。Observer 被逐个调用，单个 observer 的 panic 会被 recover，不影响状态机。
 
-**文件**：`agentnexus/agents/re_act_agent.py`
+## agent.Agent 主类
 
-```python
-class ReActAgent:
-    def __init__(self, llm_client, tool_executor,
-                 max_steps=None, output=None, confirm_fn=None,
-                 conversation_mode=False, agent_id="react_agent")
+**文件**：`go/internal/agent/agent.go`
 
-    def run(self, question, ...) -> ReActResult      # 单次运行
-    def stream_run(self, question, ...) -> Generator  # 流式运行
-    def set_session_profile(self, profile)            # 设置 Skill 配置
-    def set_mcp_context(self, context)                # 设置 MCP 上下文
+```go
+type Agent struct {
+    Config       *config.Config
+    Client       *LLMClient
+    Registry     *tools.Registry
+    Workspace    string
+    MaxSteps     int
+    AgentID      string
+    Output       func(string)
+    OnEvent      func(*agents.Event, *agents.State, *agents.State)
+    SkillContext string
+    MCPContext   string
+    Todo         *tools.TodoList
+    Memory       *memory.Manager
+    Hooks        *hooks.Manager
+    PlanMode     func() bool
+    Confirm      func(summary string) bool
+    ApprovePlan  func(plan string) string
+    // ... 更多字段
+}
+
+func New(cfg *config.Config, client *LLMClient, registry *tools.Registry, workspace string) *Agent
+func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, error)
 ```
 
 ### 关键属性
 
 | 属性 | 说明 |
 | --- | --- |
-| `llm_client` | AgentLLM 实例 |
-| `tool_executor` | ToolRegistry 实例 |
-| `max_steps` | 最大步数限制（默认从 Settings 读取） |
-| `conversation_mode` | 是否为对话模式 |
-| `_session_profile` | 当前 Skill 配置 |
-| `_mcp_context` | MCP 工具上下文 |
-| `_todo_list` | 待办列表（SQLite 持久化） |
-| `_cancel_checker` | 取消检查回调 |
+| `Client` | `LLMClient` 实例，持有模型、能力与重试状态 |
+| `Registry` | `tools.Registry` 实例 |
+| `MaxSteps` | 最大步数限制（默认从 `Config.MaxAgentSteps` 读取） |
+| `Output` | 人类可读的流式/状态输出回调 |
+| `OnEvent` | FSM 旁路事件订阅者（TUI/WebSocket 使用） |
+| `SkillContext` | 当前 Skill 的上下文文本 |
+| `MCPContext` | MCP 工具上下文，可通过 `MCPContextProvider` 实时刷新 |
+| `Todo` | SQLite 持久化的待办列表 |
+| `PlanMode` / `Confirm` / `ApprovePlan` | 计划模式与人工确认回调 |
+| `ContextRecorder` | 每步上下文快照回调 |
+
+### 运行流程
+
+1. `Run` 创建 `trace.Context`，触发 `user_prompt_submit` 与 `agent_start` 钩子；
+2. `agents.NewContext()` 初始化 `RunState`、`Strategy`、`CancelChecker`；
+3. `agents.NewStateMachine(agents.TransferTable)` 后执行 `RunLoop`；
+4. 若 `ctx.FatalError` 非空则返回错误（取消优先返回 `ctx.Err()`）；
+5. 触发 `agent_stop` / `agent_end` 钩子并结束 trace。
 
 ## LLM 策略模块
 
-**文件**：`agentnexus/agents/llm_strategy.py`
+**文件**：`go/internal/agent/client.go`
 
-### prepare_llm_call()
+### LLMClient.Think()
 
-根据 CallingStrategy 准备 LLM 调用参数：
-
-```python
-def prepare_llm_call(strategy, messages, tools, json_format_section=None):
-    if strategy == NATIVE_TOOLS:
-        return tools, None                    # 传入工具定义
-    if strategy == JSON_MODE:
-        return None, {"type": "json_object"}  # 使用 JSON 模式
-    if strategy == PROMPT_JSON:
-        # 在消息末尾注入 JSON 格式指令
-        last_msg["content"] += "\n\n" + json_format_section
-        return None, None
-    return None, None  # PLAIN_TEXT
+```go
+func (c *LLMClient) Think(
+    ctx context.Context,
+    messages []domain.Message,
+    tools []map[string]any,
+    responseFormat map[string]any,
+    thinking *bool,
+    effort string,
+    onToken llm.TokenFunc,
+) Completion
 ```
 
-### call_llm()
+- 只在 `SessionCapabilityTracker` 允许时下发 `tools` 与 `response_format`；
+- `reasoning_effort` 由 `thinking` 与能力共同决定；
+- 最多 `MaxRetries`（默认 3）次重试，瞬时错误按 `2^attempt` 秒退避并加抖动；
+- 连续 3 次失败后，同一 provider/model 冷却 60 秒；
+- `Complete(prompt)` 是单轮、无工具、无思考的便捷封装。
 
-封装 LLM 调用，包含钩子触发：
+### 策略降级
 
-```
-BEFORE_MODEL_CALL (可中断) → llm.think() → AFTER_MODEL_CALL (可修改响应)
-```
+`Agent.degradeAndContinue` 在收到 `unsupported_capability` 时调用 `SessionCapabilityTracker.MarkFailed`，重新执行 `SelectStrategy`，并在切到 JSON 类策略时重建初始消息块以恢复文本工具清单。降级超过 3 次直接 `EventAbort`。
 
 ## 工具执行模块
 
-**文件**：`agentnexus/agents/tool_runner.py`
+**文件**：`go/internal/agent/agent.go`（`onToolsRequested`）与 `go/internal/tools/registry.go`
 
-```python
-def execute_tool(tool_executor, name, arguments, caller,
-                 hitl_approver, tool_policy, cancel_checker) -> str:
+```go
+func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []agents.Event
+func (r *Registry) Invoke(name string, params map[string]any, caller string) (any, error)
 ```
 
 ### 执行流程
 
 ```
-BEFORE_TOOL_CALL 钩子 (可中断/修改参数)
+EventToolStart 旁路事件
     │
     ▼
-ThreadPoolExecutor.submit(tool_executor.invoke)
-    │
-    ├── 轮询取消信号 (每 1s)
-    ├── 超时 60s
+计划模式检查 (只读工具放行；exit_plan_mode 走审批)
     │
     ▼
-AFTER_TOOL_CALL 钩子
+before_tool_call 钩子 (可阻断/修改参数)
     │
     ▼
-返回结果字符串
+Registry.Invoke：
+    RBAC → Enabled → Schema → 限流 → HITL → 超时 → 审计
+    │
+    ▼
+after_tool_call / on_tool_error 钩子
+    │
+    ▼
+EventToolDone 旁路事件 + 观察消息写入上下文
 ```
 
 ### 关键特性
 
 | 特性 | 说明 |
 | --- | --- |
-| 异步执行 | 使用 ThreadPoolExecutor 在独立线程中执行 |
-| 取消支持 | 每秒轮询 cancel_checker |
-| 超时保护 | 60s 硬超时 |
-| 错误日志 | 写入 `tool_errors.log` |
-| 钩子集成 | BEFORE/AFTER_TOOL_CALL 钩子 |
+| 顺序执行 | 当前实现按模型给出的 tool_calls 顺序逐个执行，不做并行批处理 |
+| 取消支持 | 每个工具前后检查 `CancelChecker`；取消时写入 `[CANCELLED]` 观察 |
+| 超时保护 | `Registry.Invoke` 用 goroutine + `ToolMeta.TimeoutSec` 硬超时，默认 30 秒 |
+| HITL | `RequireHITL` 工具经注册表 approver 确认；拒绝时返回 `[blocked]` 文本 |
+| 审计 | `AuditEnabled` 工具记录参数摘要、耗时、风险、HITL 决策与错误 |
+| 计划模式 | 非 `ReadOnly` 工具被拦截，只能先调用 `exit_plan_mode` |
+| 钩子集成 | `before_tool_call` / `after_tool_call` / `on_tool_error` |
+| 结果压缩 | `summarizeToolResult` 与 `formatToolForContext` 限制超长观察 |
 
 ## Prompt 构建模块
 
-**文件**：`agentnexus/agents/prompt_builder.py`
+**文件**：`go/internal/agent/agent.go`（`buildMessages`）与 `go/internal/prompts/prompts.go`
 
 | 函数 | 说明 |
 | --- | --- |
-| `build_react_prompt()` | 构建 ReAct 系统提示词 |
-| `build_react_messages()` | 构建消息列表（系统 + 历史 + 当前） |
-| `build_conversation_context()` | 构建对话上下文 |
+| `prompts.SystemRules(thinking bool)` | 选择 `react.txt` 或 `react_think.txt` |
+| `prompts.CoreFragments()` | 优先级前言 + stance/autonomy/accountability |
+| `prompts.CompilePersona(config.PersonaConfig)` | 将 Persona 编译为文本 |
+| `prompts.BuildSections(prompts.Sections{...})` | 构建命名 section 字典 |
+| `prompts.AssembleMessages(...)` | 按稳定→易变顺序组装消息 |
+| `Agent.buildMessages(ctx, question)` | 注入记忆、Skill、MCP、项目指令、环境、todo、附件和图片 |
 
 ## JSON 辅助模块
 
-**文件**：`agentnexus/agents/json_helpers.py`
+**文件**：`go/internal/jsonx/jsonx.go`
 
 | 函数 | 说明 |
 | --- | --- |
-| `_robust_json_parse()` | 鲁棒的 JSON 解析（处理 markdown 代码块、部分 JSON 等） |
-| `_classify_parsed()` | 将解析结果分类为 tool_call / answer / error |
+| `Normalize(text string)` | 中文引号/逗号/冒号等归一化为 ASCII |
+| `Parse(raw string)` | 多级修复后解析并调用 `Classify` |
+| `TryFix(text string)` | 截取最外层 `{...}`、修尾逗号、修复字符串内部换行 |
+| `Classify(data any)` | 归类为 `tool_call` / `answer` / `error` |
+| `ExtractAnswer(text string)` | 从解析结果或 `"answer"` 字段提取答案 |
+
+`agents.InterpretNative` 与 `agents.InterpretJSON` 消费解析结果，返回 `ModelDecision`（`tools` / `answer` / `fault`）。`RetryGateDecision` 根据 `JSONRetries` 与 `MaxJSONRetries` 决定继续 `round` 还是 salvage 成答案。
 
 ## 设计模式
 
 | 模式 | 应用 |
 | --- | --- |
 | **State Machine** | 6 状态 × 14 转移规则的 FSM |
-| **Transfer Table** | 转移表驱动，非硬编码 if-else；totality 由单测 AST 静态断言守护 |
-| **Strategy Pattern** | 三级 CallingStrategy 降级 |
-| **Observer** | FSM 状态变化订阅机制 |
-| **Command** | 每条转移规则对应一个处理方法 |
-| **Chain of Responsibility** | 钩子链式调用 |
+| **Transfer Table** | `agents.TransferTable` 驱动，非硬编码 if-else |
+| **Strategy Pattern** | 三级 `CallingStrategy` 降级 |
+| **Observer** | `StateMachine.Subscribe` 与 `Agent.OnEvent` |
+| **Command** | 每条转移规则对应一个 handler |
+| **Chain of Responsibility** | 命令钩子按顺序执行，可阻断 |
 
 ## 模块依赖关系
 
 ```
-ReActAgent (re_act_agent.py)
-    ├── StateMachine (fsm.py)
-    │       └── TRANSFER_TABLE (react_transitions.py)
-    ├── CallingStrategy (react_types.py)
-    ├── call_llm (llm_strategy.py)
-    │       └── AgentLLM (core/llm.py)
-    ├── execute_tool (tool_runner.py)
-    │       └── ToolRegistry (tools/registry.py)
-    ├── prompt_builder (prompt_builder.py)
-    ├── json_helpers (json_helpers.py)
-    ├── HookManager (core/hooks.py)
-    ├── TraceManager (observability/tracer.py)
-    ├── DriftDetector (observability/drift_detector.py)
-    └── SkillRegistry (skills/)
+agent.Agent (go/internal/agent/agent.go)
+    ├── agents.StateMachine (go/internal/agents/fsm.go)
+    │       └── agents.TransferTable (go/internal/agents/transitions.go)
+    ├── agents.SelectStrategy / ModelCapabilities (go/internal/agents/types.go)
+    ├── agent.LLMClient (go/internal/agent/client.go)
+    │       └── llm.Provider (go/internal/llm)
+    ├── tools.Registry (go/internal/tools/registry.go)
+    ├── prompts (go/internal/prompts)
+    ├── jsonx (go/internal/jsonx)
+    ├── hooks.Manager (go/internal/hooks)
+    ├── trace.Manager (go/internal/trace)
+    ├── observability (go/internal/observability)
+    └── memory.Manager (go/internal/memory)
 ```

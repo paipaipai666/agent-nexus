@@ -2,61 +2,116 @@
 
 # 🎯 Skill System
 
-Skills are reusable workflow templates defined via `SKILL.md` or `workflow.yaml`.
+Skills are reusable workflow templates defined through `SKILL.md` or `workflow.yaml`. The implementation lives in `go/internal/skills`; at session initialization the skill body is injected into the agent's `SkillContext`.
 
-## Lifecycle
+## Discovery
+
+`skills.FromConfig(home, extensionsDirs, workspace, defaultNamespace)` builds the registry and scans immediately:
+
+1. `${AGENTNEXUS_HOME}/skills/` (root defaults to `~/.agentnexus`)
+2. `${AGENTNEXUS_HOME}/../.agents/skills/`, normally `~/.agents/skills/`
+3. Every directory in `extensions_dirs`
+4. `<workspace>/.agents/skills/`
+
+A built-in `review/code_review` workflow is added unless the same skill ID already exists.
+
+Rules:
+
+- Missing directories are skipped, never created
+- Recognizes `SKILL.md`, `workflow.yaml`, `workflow.yml`, `*.workflow.yaml`, `*.workflow.yml`
+- Each physical file loads once
+- A duplicate `namespace/id` keeps the first discovery and records the later one in `Errors`
+- The namespace is the first subdirectory relative to the root; when that directory equals the workflow ID, the default namespace is used
+- There is no file watcher; `POST /api/skills/refresh` or a `nexus skill` command rescans
+
+The CLI uses the current working directory as its workspace; `nexus serve` uses the startup directory. The skill service is shared within the runtime, not isolated per session.
+
+## Routing
+
+`Service.Recommend(text, limit)` lowercases the input, splits on whitespace, ignores terms shorter than 2 characters, and counts how many terms appear in `display_name + description + aliases`:
 
 ```
-Discovery → Indexing → Routing → Selection → Pre-execution Steps → Agent Execution
+score = number of matching terms
 ```
 
-**Discovery**: `SkillRegistry.discover()` recursively scans these directories by default. Both `.agents/skills` scopes work without configuring `extensions_dirs`:
+Auto-routing runs when a session has no skill bound yet:
 
-- `$AGENTNEXUS_HOME/skills/`, or `~/.agentnexus/skills/` when the environment variable is unset.
-- User skills in `~/.agents/skills/`.
-- Configured `extensions_dirs`.
-- Built-in skill directories.
-- Project skills in `<workspace>/.agents/skills/`.
+1. Take the top two candidates
+2. Highest score < `skill_auto_route_min_score` → no route
+3. Gap between first and second < `skill_auto_route_margin` → no route
+4. Otherwise select the first and write its body into `SkillContext`
 
-The CLI uses the current working directory as its workspace. Application startup uses `workspace_path`, falling back to the current directory. A chat session with another workspace loads only that workspace's project skills, together with user and configured shared skills. Each session owns its skill selection and routing index, so project skills do not leak into other workspaces.
-
-Missing directories are skipped without being created. Each physical skill file loads once. User and project definitions with the same `namespace/id` remain a conflict rather than overriding each other.
-
-Discovery runs at startup or on the first access to a session's skills. File changes require an explicit refresh. There is no file watcher. Global refreshes and individual enable changes synchronize on the next access to a session's skills. Refresh updates the selected skill's instructions and clears the selection if its definition is removed or conflicts.
-
-Skill API endpoints accept an optional `session_id` query parameter. For example, `GET /api/skills?session_id=<id>` and `POST /api/skills/refresh?session_id=<id>` list or refresh that session's workspace. Without the parameter, endpoints use the application startup workspace. Selection, reset, and enable changes with the parameter affect only that session. An unknown session returns 404.
-
-**Routing**: `SkillRouter` uses TF-IDF model to match user input:
-- Tokenizes each skill's id/name/description for IDF computation
-- Score = sum of matched token IDFs × reward coefficient
-- Deterministic matching + optional LLM fallback (when score difference < margin)
-
-**Pre-execution Steps**: `WorkflowRuntime.prepare()` executes sequentially:
-- `prompt` — format prompt text
-- `tool_call` — invoke specified tool
-- `retrieve` — retrieve from knowledge base
-- `checkpoint` — record checkpoint
-- `finalize` — verify success criteria
+Routing is plain term matching with no semantic model or LLM fallback; `skill_auto_route_llm_fallback` is only parsed and validated. `skill_context_token_ratio` and `skill_context_max_tokens` are likewise declarative fields — the whole body is injected today.
 
 ## SKILL.md Format
 
 ```markdown
 ---
 id: my-skill
-display_name: My Skill
+name: My Skill
 description: Description text
-max_risk: medium
-allow_tools: [web_search, file_read]
-fragments: [react, security]
-system: react
+aliases: [ms, my-skill]
 ---
 
-This is the skill's guidance prompt (Markdown body).
+# My Skill
+
+The body is the guidance injected into the model context.
 ```
 
-## Routing Decision
+Parsed fields: `id`, `name` / `display_name`, `description`, `aliases`. At most 500 body lines are read. A missing `id` falls back to the parent directory name; a missing title is derived from the first `#` heading or first non-empty line.
 
-1. Compute TF-IDF score for user input against each skill
-2. Highest score < `min_score` → no routing
-3. Highest - second highest < `margin` → LLM fallback
-4. Deterministic conditions met → auto-select
+## workflow.yaml Format
+
+```yaml
+id: my-workflow
+display_name: My Workflow
+description: Description text
+aliases: [mw]
+prompt_profile:
+  system: react
+  fragments: [security]
+steps:
+  - type: prompt
+    id: scope
+    prompt: Clarify the goal and constraints.
+success_criteria:
+  - The answer addresses the request.
+```
+
+The loader joins `system`, `fragments`, each step's `prompt`, and `success_criteria` into the injected body; steps are not executed as a runtime pipeline. `tool_policy`, `retrieval_policy`, `memory_policy`, and similar fields are not consumed by the Go skill loader.
+
+## CLI
+
+```text
+nexus skill list [--namespace NAME]
+nexus skill get ID
+nexus skill validate [ID]
+nexus skill use ID
+nexus skill reset
+nexus skill status
+nexus skill init ID [--name NAME] [--description TEXT] [--force] [--workflow]
+```
+
+`use` writes `default_skill`; `init` creates `SKILL.md` or a legacy `workflow.yaml` under `${HOME}/skills/<namespace>/`, plus `scripts/`, `references/`, and `assets/` directories for regular skills.
+
+## HTTP API
+
+```text
+GET  /api/skills
+GET  /api/skills/status
+GET  /api/skills/{skillID}
+GET  /api/skills/recommend?query=...
+GET  /api/skills/context?query=...
+POST /api/skills/refresh
+POST /api/skills/use
+POST /api/skills/recommend
+POST /api/skills/validate
+POST /api/skills/bulk-toggle
+POST /api/skills/{skillID}/use
+POST /api/skills/{skillID}/validate
+POST /api/skills/{skillID}/enable
+POST /api/skills/{skillID}/disable
+POST /api/skills/reset
+```
+
+The endpoints accept no `session_id`; they operate on the runtime's shared skill service.

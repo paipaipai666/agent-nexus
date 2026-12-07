@@ -1,201 +1,226 @@
-> 中文版（暂无英文版）
-
 # 🎯 Skills 技能模块（详细版）
 
 ## 概述
 
-`skills` 模块实现了 AgentNexus 的技能发现、路由和运行时系统。技能是预定义的工作流配置，可以自动或手动应用于代理会话，改变代理的行为模式。
+`go/internal/skills` 实现技能的发现、解析、选择与推荐。技能是带元数据的 Markdown 正文，或旧式 YAML 工作流；模块不执行工作流步骤，只把正文注入 agent 的 `SkillContext`。
 
-## 架构总览
+## 架构
 
+```text
+Runtime 启动
+    │
+    ▼
+skills.FromConfig(home, extensionsDirs, workspace, defaultNamespace)
+    │
+    ├─ Registry.NewRegistry → Discover()
+    │     ├─ 扫描根目录
+    │     ├─ 解析 SKILL.md / workflow.yaml
+    │     ├─ 去重、命名空间、冲突记录
+    │     └─ 补充内置 review/code_review
+    │
+    ▼
+skills.NewService(registry, defaultSkill)
+    │
+    ├─ session.Agent.SkillContext = Context(id)
+    └─ session.SkillRouter = 自动路由闭包
 ```
-用户输入: "帮我审查这段代码"
-         │
-         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    SkillRouter                               │
-│                                                              │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ Normalize│→│ Retrieve │→│ Rank     │→│ Decide   │   │
-│  │ 文本预处理│  │ 候选检索 │  │ 排序打分 │  │ 决策选择 │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-│                                              │               │
-│                                              ▼               │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │ LLM Fallback (可选)                                   │   │
-│  │ 当规则引擎置信度不足时，使用 LLM 辅助决策              │   │
-│  └──────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    SkillRegistry                             │
-│                                                              │
-│  扫描 SKILL.md 文件 → 解析元数据 → 构建 SkillEntry           │
-│  支持: SKILL.md (新格式) + workflow.yaml (旧格式)            │
-└─────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    SessionProfile                            │
-│                                                              │
-│  应用到代理会话:                                             │
-│  - ToolPolicy: 工具白名单/黑名单                            │
-│  - PromptProfile: 系统提示词注入                            │
-│  - RetrievalPolicy: RAG 检索策略                            │
-│  - MemoryPolicy: 记忆策略                                   │
-└─────────────────────────────────────────────────────────────┘
-```
+
+注册表在运行时内共享；每个会话保存自己的 `SkillContext` 与 `SelectedSkill`。
 
 ## 核心类型
 
-### SkillEntry（技能条目）
+### Entry
 
-```python
-@dataclass(frozen=True)
-class SkillEntry:
-    namespace: str                    # 命名空间
-    workflow_id: str                  # 工作流 ID
-    display_name: str                 # 显示名称
-    description: str                  # 描述
-    path: Path                        # 文件路径
-    workflow: Workflow                 # 工作流定义
-    source_kind: str = "skill"        # 来源类型
-    aliases: tuple[str, ...] = ()     # 别名
-    verbs: tuple[str, ...] = ()       # 动词（用于路由匹配）
-    objects: tuple[str, ...] = ()     # 宾语（用于路由匹配）
-    domains: tuple[str, ...] = ()     # 领域（用于路由匹配）
-    examples: tuple[str, ...] = ()    # 示例
-    negative_hints: tuple[str, ...] = ()  # 负面提示
+```go
+type Entry struct {
+    Namespace   string
+    WorkflowID  string
+    DisplayName string
+    Description string
+    Path        string
+    SourceKind  string   // skill | workflow | builtin
+    Aliases     []string
+    Body        string
+    Enabled     bool
+}
 ```
 
-### Workflow（工作流）
+`QualifiedID()` 返回 `namespace/workflow_id`。`Get()` 同时接受 qualified ID、workflow ID 和显示名。
 
-```python
-@dataclass
-class Workflow:
-    id: str
-    name: str
-    description: str
-    steps: list[WorkflowStep]
-    tool_policy: ToolPolicy
-    prompt_profile: PromptProfile
-    retrieval_policy: RetrievalPolicy
-    memory_policy: MemoryPolicy
-    resources: list[SkillResource]
+### Registry
+
+```go
+type Registry struct {
+    Entries          []Entry
+    DefaultNamespace string
+    Errors           []string
+    // workspace, roots 为私有字段
+}
 ```
 
-### SessionProfile（会话配置）
+| 方法 | 职责 |
+| --- | --- |
+| `NewRegistry(roots, workspace, defaultNamespace)` | 去重根目录，追加 `<workspace>/.agents/skills`，立即发现 |
+| `FromConfig(home, extensions, workspace, ns)` | 组装默认根目录后调用 `NewRegistry` |
+| `Discover()` | 清空并重新扫描；保留内置工作流回退 |
+| `List()` | 返回条目副本 |
+| `Get(id)` | 按 qualified ID / workflow ID / 显示名查找 |
+| `Validate(id)` | 检查存在、`id` 非空、正文非空 |
 
-```python
-@dataclass
-class SessionProfile:
-    workflow: Workflow
-    compiled_tools: list[str]         # 编译后的工具列表
-    compiled_prompt: str              # 编译后的系统提示词
+### Service
+
+```go
+type Service struct {
+    Registry *Registry
+    Current  string
+    Enabled  map[string]bool
+}
 ```
 
-## SkillRegistry（技能注册表）
+| 方法 | 职责 |
+| --- | --- |
+| `NewService(registry, current)` | 从 `default_skill` 初始化当前选择与启用映射 |
+| `Use(id)` | 选择技能；禁用或不存在时返回 nil |
+| `Reset()` | 清除当前选择 |
+| `Context(id)` | 返回 `"== 技能: <名称> ==\n" + Body`；`id` 为空时使用 `Current` |
+| `Recommend(text, limit)` | 按词匹配打分并排序 |
+| `SetEnabled(id, enabled)` | 更新启用映射；禁用当前技能时清除选择 |
 
-**文件**：`skills/registry.py`
+## 发现与命名空间
 
-```python
-class SkillRegistry:
-    def __init__(self, roots, default_namespace="default", loader=None)
-    def discover()                              # 扫描所有技能目录
-    def list_skills() -> list[SkillEntry]       # 列出所有技能
-    def get_skill(qualified_id) -> SkillEntry   # 获取技能
-    def from_settings(settings) -> SkillRegistry  # 从配置创建
+默认根目录顺序：
+
+```text
+${HOME}/skills
+${HOME}/../.agents/skills
+extensions_dirs...
+<workspace>/.agents/skills
 ```
 
-### 技能发现流程
+`Discover()` 使用 `filepath.Walk` 递归扫描，跳过目录和无法读取的文件。每个绝对路径只处理一次；每个 qualified ID 只保留首次出现，重复时写入 `Errors`：
 
-```
-扫描 roots 目录
-    │
-    ├── 查找 SKILL.md 文件
-    │       └── 解析 frontmatter (YAML) + body (Markdown)
-    │
-    ├── 查找 workflow.yaml 文件（旧格式兼容）
-    │       └── 解析 YAML 工作流定义
-    │
-    └── 构建 SkillEntry 列表
-            └── 提取路由元数据 (verbs, objects, domains)
+```text
+duplicate skill id: <namespace>/<id> at <path>
 ```
 
-## SkillRouter（技能路由器）
+命名空间规则：
 
-**目录**：`skills/router/`
+- 文件相对根目录的目录部分为 `.` → 默认命名空间
+- 目录只有一级且等于 workflow ID → 默认命名空间
+- 否则取目录的第一级作为命名空间
 
-### 路由流程
+内置工作流来自 `assets/review.workflow.yaml`，仅在 `review/code_review` 未被发现时加入，`SourceKind` 为 `builtin`。
 
-```
-用户输入
-    │
-    ▼
-┌──────────────┐
-│ 1. Normalize │  文本预处理（分词、小写、去停用词）
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ 2. Retrieve  │  从技能索引中检索候选技能
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ 3. Rank      │  对候选技能打分排序
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ 4. Decide    │  规则引擎决策（置信度阈值 + 边际检查）
-└──────┬───────┘
-       │
-       ├── 置信度 >= min_score 且边际 >= margin → 直接选择
-       │
-       └── 置信度不足 → LLM Fallback（可选）
-                │
-                ▼
-          最终选择或无匹配
+发现不会创建缺失目录。文件变化需要 `Discover()`（HTTP 刷新或 CLI 重新加载）。
+
+## SKILL.md 解析
+
+```markdown
+---
+id: deploy
+name: Deploy
+description: 发布流程
+aliases: [release, 上线]
+---
+
+# Deploy
+
+正文……
 ```
 
-### 路由文件
+- frontmatter 使用 `^---` 块，YAML 解析失败时忽略元数据
+- `id` 缺失时取父目录名
+- 显示名依次取 `display_name`、`name`、正文首个 `#` 标题
+- 描述依次取 `description`、正文首个非标题非空行
+- `aliases` 接受字符串或字符串列表
+- 正文截取前 500 行；为空时使用 `Follow the <name> skill instructions.`
+
+除上述字段外，frontmatter 中的 `system`、`max_risk`、`allow_tools`、`fragments` 等键不会参与加载或治理。
+
+## workflow.yaml 解析
+
+```go
+type workflowDocument struct {
+    ID            string
+    Version       string
+    DisplayName   string
+    Description   string
+    EntryMode     string
+    Aliases       []string
+    PromptSystem  string   // system
+    Fragments     []string
+    PromptProfile struct {
+        System    string
+        Fragments []string
+    }
+    Steps []struct {
+        Type, ID, Prompt, Tool string
+    }
+    SuccessCriteria []string
+}
+```
+
+正文拼装顺序：
+
+1. `prompt_profile.system`，回退到顶层 `system`
+2. `prompt_profile.fragments`，回退到顶层 `fragments`
+3. 每个有 `prompt` 的步骤：`[<id 或 type>] <prompt>`
+4. `success_criteria` 列表
+
+`id` 缺失时从文件名推导，去掉 `.workflow.yaml` / `.workflow.yml`。`tool_policy`、`retrieval_policy`、`memory_policy` 等字段不在结构体中，解析时被忽略。
+
+## 路由
+
+`Recommend` 的评分是确定性的词匹配：
+
+```text
+terms = lowercase(text) 按空白切分，忽略 rune 长度 < 2 的词
+score = terms 中出现在 display_name + description + aliases 里的数量
+```
+
+只返回 `score > 0` 的条目，按分数降序；同分顺序不保证（`sort.Slice` 不稳定）。
+
+自动路由由 `app.Runtime` 组装：
+
+```go
+recommendations := Skills.Recommend(question, 2)
+if topScore < SkillAutoRouteMinScore { return "" }
+if topScore-secondScore < SkillAutoRouteMargin { return "" }
+selected := recommendations[0].id
+```
+
+仅在 `skill_auto_route: true`、技能服务存在且会话尚未绑定技能时执行。选中后写入该会话的 `Agent.SkillContext` 和 `SelectedSkill`。
+
+评分是纯词匹配，没有向量检索或 LLM 回退。`skill_context_token_ratio` / `skill_context_max_tokens` 当前不参与截断。
+
+## 启停与刷新
+
+- `SetEnabled` 只修改内存中的 `Service.Enabled` 与 `Entry.Enabled`，不写配置文件
+- `POST /api/skills/{skillID}/enable|disable` 与 `bulk-toggle` 调用该逻辑
+- `POST /api/skills/refresh` 调用 `Registry.Discover()`；`Service.Current` 保留，若目标已不存在，`Context` 返回空串
+- 刷新只重建 `Registry`，不会重建 `Service.Enabled` 映射：已禁用项保持禁用，新发现项默认启用，已删除项的映射残留在内存中，不跨进程持久化
+
+## CLI
+
+| 命令 | 行为 |
+| --- | --- |
+| `nexus skill list [-n NS]` | 打印 ID、名称、描述；可按命名空间过滤 |
+| `nexus skill get ID` | 打印元数据、路径与正文 |
+| `nexus skill validate [ID]` | 校验单个或全部技能；失败退出码 1 |
+| `nexus skill use ID` | 选择技能并写入 `default_skill` |
+| `nexus skill reset` | 删除 `default_skill` |
+| `nexus skill status` | 当前技能、发现数量、发现错误 |
+| `nexus skill init ID` | 在 `${HOME}/skills/<namespace>/` 生成 `SKILL.md` |
+| `nexus skill init ID --workflow` | 生成旧式 `workflow.yaml` |
+
+`init` 支持 `namespace/id` 形式；`--force` 覆盖已有文件。普通技能会同时创建 `scripts/`、`references/`、`assets/`。
+
+## 相关代码
 
 | 文件 | 职责 |
 | --- | --- |
-| `types.py` | 路由类型定义 |
-| `normalize.py` | 文本预处理 |
-| `parse.py` | 解析用户意图 |
-| `retrieve.py` | 候选技能检索 |
-| `rank.py` | 排序打分 |
-| `decide.py` | 规则引擎决策 |
-| `llm_decider.py` | LLM 辅助决策 |
-| `llm_fallback.py` | LLM 回退逻辑 |
-| `telemetry.py` | 路由遥测 |
-
-## SkillService（技能服务）
-
-```python
-class SkillService:
-    def __init__(self, registry, agent, auto_route=True,
-                 auto_route_llm_fallback=True, llm_client=None)
-    def use_default(skill_id)          # 设置默认技能
-    def route(user_input) -> str | None  # 自动路由
-    def apply_skill(skill_id)          # 应用技能到会话
-```
-
-## 模块依赖关系
-
-```
-SkillService
-    ├── SkillRegistry (registry.py)
-    │       └── SkillEntry, Workflow
-    ├── SkillRouter (router/)
-    │       ├── normalize → retrieve → rank → decide
-    │       └── llm_decider (可选)
-    ├── SessionProfile (profile.py)
-    │       └── ToolPolicy, PromptProfile
-    └── ReActAgent (agents/)
-            └── set_session_profile()
-```
+| `go/internal/skills/skills.go` | 发现、解析、Service、路由 |
+| `go/internal/skills/assets/review.workflow.yaml` | 内置代码审查工作流 |
+| `go/internal/app/runtime.go` | 会话装配与自动路由 |
+| `go/internal/server/skill_routes.go` | HTTP API |
+| `go/internal/cli/skill.go` | CLI 命令与模板生成 |

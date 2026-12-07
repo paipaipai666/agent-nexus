@@ -12,19 +12,20 @@ The Persona system fills this gap with two layers:
 
 ### Layer 1: Platform Behavioral Principles (always loaded)
 
-Three fragment files are automatically injected on every agent run, regardless of Skill Profile:
+`CoreFragments()` in `go/internal/prompts/prompts.go` assembles the following on every agent run, regardless of Skill Profile:
 
 | Fragment | File | Responsibility |
 | --- | --- | --- |
-| **Stance** | `fragments/stance.txt` | Core stance: no blind agreement; objections must have evidence |
-| **Autonomy** | `fragments/autonomy.txt` | Autonomy boundary: confirm based on risk level |
-| **Accountability** | `fragments/accountability.txt` | Accountability loop: remind when user skips suggestions |
+| Priority preamble | Built into Go code | Safety > user boundary > core principles > accountability |
+| **Stance** | `go/internal/prompts/assets/stance.txt` | Core stance: no blind agreement; objections must have evidence |
+| **Autonomy** | `go/internal/prompts/assets/autonomy.txt` | Autonomy boundary: confirm based on risk level |
+| **Accountability** | `go/internal/prompts/assets/accountability.txt` | Accountability loop: remind when user skips suggestions |
 
-These are the agent's core behavioral准则, taking priority over any user-defined tone preferences.
+These are the agent's core behavioral principles, taking priority over any user-defined tone preferences.
 
 ### Layer 2: User Personalization
 
-Defined in the `persona` section of `config.yaml`, compiled into a prompt fragment at runtime:
+Defined in the `persona` section of `config.yaml`, compiled into a prompt fragment by `prompts.CompilePersona` at runtime:
 
 ```yaml
 persona:
@@ -84,20 +85,23 @@ Agent must explain intent, scope, and irreversibility, then wait for confirmatio
 
 ## Injection Order
 
-Within the prompt context message, the injection order is:
+In `agent.Agent.buildMessages`, Persona and `CoreFragments()` are appended to the end of the `conversation` section before `prompts.AssembleMessages` assembles the final list:
 
 ```text
-memory_context
-conversation_context
-available_skill_context
-mcp_context
-compiled_profile.fragments_text   ← Skill-specific fragments (if any)
-persona_text                      ← User personalization (if any)
-behavior_fragments_text           ← Behavioral principles (last = highest weight)
-todo_context
+System rules (react.txt / react_think.txt)
+memory
+conversation
+  └── conversation history / recent turns
+  └── persona_text
+  └── priority preamble + stance + autonomy + accountability
+Static group: skills / mcp / profile_fragments / profile_guidance /
+              project_instructions / append_system_prompt
+Tool list (JSON strategies only)
+Volatile group: environment / todo
+Current task
 ```
 
-Behavioral principles are placed last, leveraging the LLM's stronger attention on trailing content to ensure highest priority.
+Behavioral principles sit at the end of the `conversation` section, immediately after Persona; static and volatile messages still follow.
 
 ## Configuration
 
@@ -119,7 +123,9 @@ Edit directly in the Settings page **Persona** section:
 
 - Agent Name / Identity / Tone text inputs
 - Projects dynamic list (add/edit/remove)
-- Saves immediately to config.yaml
+- Saves to `config.yaml`
+
+The server exposes `PUT /api/config/persona`.
 
 ### What if I don't configure it?
 

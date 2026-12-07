@@ -4,33 +4,30 @@
 
 ## FSM State Machine
 
-The agent's execution loop is driven by a **6-state × 13-rule** FSM, not a simple while loop.
-(Redesigned 2026-09-24; the previous form was 15 states × 33 rules, and most of those
-states had a single exit — they were pipeline steps, not decision points. See
-`docs/fsm-redesign-proposal.md`.)
+The agent's execution loop is driven by a **6-state × 14-rule** FSM, not a simple while loop. States and the transition table live in `go/internal/agents`; the execution loop is provided by `agent.Agent` in `go/internal/agent`.
 
 | State | Meaning | Entry Condition |
 |------|------|----------|
-| `INIT` | Build context, pick protocol tier | User question received |
-| `AWAIT_MODEL` | One model round-trip + interpret the output | Loop body (`event=None` auto-advance self-loop) |
-| `EXECUTE_TOOL` | Run the tool batch | Model requested tools (native tool_calls or protocol JSON) |
-| `RECOVER` | Retry / degrade / salvage / abort | This round's output is unusable (FAULT) |
-| `ANSWER` | Deliver the final answer | Final answer ready (AGENT_STOP hook may veto it) |
-| `DONE` | Done | Unconditional landing / ABORT |
+| `StateInit` | Build context, pick protocol tier | User question received |
+| `StateAwaitModel` | One model round-trip + interpret the output | Loop body (`EventNone` auto-advance self-loop) |
+| `StateExecuteTool` | Run the tool batch | Model requested tools (native tool_calls or protocol JSON) |
+| `StateRecover` | Retry / degrade / salvage / abort | This round's output is unusable (`EventFault`) |
+| `StateAnswer` | Deliver the final answer (FSM keeps the `EventAnswerVetoed` return path) | Final answer ready |
+| `StateDone` | Done | Unconditional landing / `EventAbort` |
 
-The protocol tier (native tools / JSON mode / prompt JSON) is no longer a set of
-states — it is an attribute of `AWAIT_MODEL`.
+The protocol tier (native tools / JSON mode / prompt JSON) is no longer a set of states — it is an attribute of `RunState.Strategy`.
 
 ## Execution Flow
 
 ```
 User question → INIT → AWAIT_MODEL (per round: call LLM + interpret)
     │
-    ├── TOOLS_REQUESTED → EXECUTE_TOOL (whole batch, read/write partitioned)
+    ├── TOOLS_REQUESTED → EXECUTE_TOOL (execute in the order the model gave)
     │     ├── TOOLS_DONE → AWAIT_MODEL (continue)
-    │     └── ANSWER_READY → ANSWER (explicit terminate signal: batch's todo_update closed all todos)
+    │     ├── ANSWER_READY → ANSWER (this batch's todo_update closed all todos)
+    │     └── FAULT → RECOVER
     │
-    ├── ANSWER_READY → ANSWER → (stop hook veto) ANSWER_VETOED → AWAIT_MODEL
+    ├── ANSWER_READY → ANSWER
     │
     └── FAULT → RECOVER
           ├── ROUND_READY (retry with a hint / swap protocol tier) → AWAIT_MODEL
@@ -40,33 +37,39 @@ User question → INIT → AWAIT_MODEL (per round: call LLM + interpret)
 ANSWER → Save LTM → DONE
 ```
 
+The transition table keeps `ANSWER --ANSWER_VETOED--> AWAIT_MODEL` and `_on_vetoed`, but the current `agent.Agent` never emits `EventAnswerVetoed`; `agent_stop` runs after `RunLoop` as a notification. When the final answer is complete, the Agent emits the `EventAnswerFinalized` side-band event.
+
 ## LLM Strategy 3-Tier Degradation
 
-Auto-detects model capabilities, degrades at runtime, persists across sessions:
+Capabilities are detected at runtime, degraded after failures, and cached across sessions:
 
 | Tier | Strategy | Dependency |
 |------|------|----------|
-| 1 | **Native Tool Calling** | Model supports `tools` param + `tool_choice="auto"` |
-| 2 | **JSON Mode** | Model supports `response_format={"type":"json_object"}` |
+| 1 | **Native Tool Calling** | Model supports or is unknown for `tools` + `tool_choice="auto"` |
+| 2 | **JSON Mode** | Model supports or is unknown for `response_format={"type":"json_object"}` |
 | 3 | **Prompt JSON** | System prompt embeds JSON format instructions |
 
-Detection sources: Static registry (20+ models) → litellm API detection → user config override.
+Detection sources: user config overrides → `capabilities` probe cache/probe → conservative `agents.DefaultCapabilities`. There is no static model-prefix registry.
 
 ## JSON Parsing Fault Tolerance
 
-`_robust_json_parse()` 4-stage pipeline:
+`jsonx.Parse()` multi-stage pipeline:
 
-1. **Markdown code block extraction**: regex extract ` ```json...``` `
-2. **Direct json.loads**
-3. **Trailing comma fix**: `re.sub(r',\s*([}\]])', ...)` + retry
-4. **Chinese/English symbol normalization**: Chinese quotes/commas/colons → ASCII
-5. **Bracket depth matching**: scan outermost `{...}` pair
+1. **Direct decode**: try `json.Unmarshal` first
+2. **Markdown code block extraction**: extract from ```` ```json ... ``` ````
+3. **Trailing comma fix**: regex replace then retry
+4. **Chinese/English symbol normalization**: Chinese quotes, commas, colons, brackets → ASCII
+5. **Bracket depth matching and repair**: scan the outermost `{...}`, fix newlines inside strings, retry
 
-## AgentLLM Design
+On failure it returns `{"type": "error", "reason": ...}`. `agents.InterpretJSON` / `InterpretNative` then classify the result as a tool call, answer, or retryable fault.
 
-- **Streaming**: Always `litellm.completion(stream=True)`
-- **Retry**: Up to 3 times, exponential backoff 2^attempt × 2.0s, transient errors only
+## LLMClient Design
+
+- **Transport**: OpenAI-compatible `/chat/completions` SSE; Anthropic Messages SSE when the base URL contains `anthropic.com`
+- **Retry**: Up to 3 times (`MaxRetries`), exponential backoff `2^attempt` seconds with jitter, transient errors only
+- **Cooldown**: after 3 consecutive failures, the same provider/model cools down for 60 seconds
 - **Truncation detection**: `finish_reason in ("length", "max_tokens")`
-- **Thinking mode**: Auto-enabled when the model supports it; depth via `model_thinking_effort` (none/low/medium/high)
+- **Thinking mode**: enabled when the model supports it; depth via `model_thinking_effort` (none/low/medium/high)
+- **Capability gating**: `SessionCapabilityTracker` disables repeatedly failing protocol features within a session
 
 > See [Tool Governance](Tool-Governance.en.md) for tool governance, [Memory System](Memory-System.en.md) for memory pipeline.

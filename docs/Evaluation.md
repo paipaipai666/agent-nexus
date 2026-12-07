@@ -2,97 +2,124 @@
 
 # 📊 评估体系
 
-评估器全部从 JSONL Trace 读取数据（除 Coherence 外不依赖 LLM）。
+评估分为三条轨道：基于 JSONL trace 的 Agent 质量、基于内置数据集的 RAG 检索、以及 YAML 任务/套件评测。
 
 ## Agent 层
 
 | 评估器 | 方法 | 指标 | 命令 |
 |--------|------|------|------|
-| **Agent** | Trace 提取成功率/延迟/截断率 | answer>85%, tool>80%, trunc<10% | `eval agent` |
-| **Trajectory** | 5 项规则检查 | score≥6/10 | `eval trajectory` |
-| **Component** | 按 Agent 角色检查 | score≥6.0 | `eval component` |
-| **Hallucination** | 句子分割+关键词重叠 | rate<2% | `eval hallucination` |
-| **Coherence** | 独立 Judge 模型评分 | score≥8.5/10 | `eval coherence` |
-| **Tool Selection** | 关键词匹配 vs 实际 | accuracy≥92% | `eval tool-selection` |
-| **HumanEval** | 隔离子进程运行测试 | pass@1 | `eval humaneval` |
-| **SWE-bench** | 补丁应用测试 | resolve_rate | `eval swe-bench` |
-| **Memory** | 沙箱化 LTM/STM 探针（默认零 LLM，可选 Judge） | recall/freshness/forgetting/isolation + admission/retention/quality | `eval memory` |
+| **Agent** | Trace 提取答案率/工具成功率/截断率/延迟 | answer≥85%, tool≥80%, trunc<10% | `eval agent` |
+| **Trajectory** | 逐 trace 检查 llm_error / truncated / no_answer | 每项扣 25 分 | `eval trajectory` |
+| **Component** | 按 Agent 角色汇总工具成功率 | success≥80% | `eval component` |
+| **Hallucination** | Trace 上下文 + Judge LLM | 平均 faithfulness | `eval hallucination` |
+| **Coherence** | 基于答案/错误/步数的启发式 | 0-100 分 | `eval coherence` |
+| **Tool Selection** | 统计 trace 中各工具调用与错误 | 工具成功率 | `eval tool-selection` |
+| **HumanEval** | 加载 HumanEval JSONL | 显示题目与测试数 | `eval humaneval` |
+| **SWE-bench** | 加载 SWE-bench JSONL | 显示 issue 与测试数 | `eval swe-bench` |
+| **Memory** | 长期记忆健康统计 | total / never_accessed / superseded / pending | `eval memory` |
+
+`eval agent` 与 `eval ci` 读取 `traces_dir` 下的 JSONL trace；`eval ci` 在不达标时 `exit 1`。`eval trajectory --trace-id <id>` 可只看单条 trace。
 
 ## RAG 层
 
-`eval run` 测试 12 种配置（3 分块策略 × 2 块大小 × 2 检索模式）：
+`eval rag` 使用内置 `go/internal/eval/rag_eval.json`（60 条样本，含负样本）在临时 namespace 中摄取知识库并检索：
+
+```bash
+nexus eval rag --top-k 3
+```
 
 | 指标 | 含义 |
 |------|------|
-| Faithfulness | 答案是否忠实于上下文 |
-| AnsRelevancy | 答案与问题相关性 |
-| AnsCorrectness | 答案与标准答案一致性 |
-| Precision | 检索精确度 |
-| Recall | 检索召回率 |
-| ContextRelevancy | 上下文与问题相关性 |
-| HitRate | 命中率 @k |
-| MRR | 平均倒数排名 |
+| `hit_rate` | top-k 中至少命中一个参考上下文的题目比例 |
+| `mrr` | 第一个命中的排名倒数均值 |
+| `avg_latency_ms` | 单题平均检索延迟 |
+
+当前 Go 评估不调用 judge LLM，不计算 faithfulness / answer relevancy / correctness；这些字段不再由 `eval rag` 产出。
 
 ## 公开基准（Benchmark Track）
 
-与内置 60 题轨道（分块知识库 + Judge LLM）并行，`eval benchmark` 提供第二条**标准 IR 轨道**：公开语料 + qrels + doc-id 精确匹配，零 LLM 调用，用于与公开 leaderboard 对拍和检索器回归检测。
+```bash
+eval benchmark list
+eval benchmark run beir-lite
+eval benchmark run multihop
+eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
+```
 
-| 命令 | 说明 |
-|------|------|
-| `eval benchmark list` | 列出基准套件与数据集 |
-| `eval benchmark run -s beir-lite` | 运行 BEIR-lite（NFCorpus / SciFact / ArguAna） |
-| `eval benchmark run --mode hybrid` | RRF(dense+BM25) 项目自有口径 |
-| `eval benchmark run -e <模型>` | 临时切换 embedding 模型 |
-| `eval benchmark run --ci` | 报告写入 `traces/evals/benchmark-*.json` |
-| `eval benchmark run-rgb --lang zh --task noise` | RGB 端到端（检索+生成+judge），`-t rejection` 测负样本拒答 |
-| `eval benchmark run-rgb -m agnes/agnes-3.0-flash -n 50` | 指定生成模型、50 题冒烟 |
-| `eval benchmark run-rgb -j <报告.json>` | 跳过生成，重判报告里的存盘答案（错峰跑 / 换 judge 对拍，输出新旧 judge 一致率） |
-| `eval benchmark run-rgb -g` | 只生成存盘、judge 留待 `-j` 重判（如等 deepseek 低谷半价时段再判） |
-| `eval benchmark run -e BAAI/bge-small-en-v1.5` | 按任务切 embedding（英文任务建议英文模型） |
-| `eval benchmark run -s multihop` | MultiHop-RAG 多跳检索（609 篇语料/2556 查询，检索真正参与，dense vs hybrid 量化生产栈收益） |
-| `eval benchmark gate -s multihop --min 0.66` | CI 门禁：最新报告指标低于下限 exit 1（自动排除手工基线文件） |
+- `list` 返回 `beir-lite`（NFCorpus / SciFact / ArguAna）与 `multihop`（MultiHop-RAG）。
+- `run` 接受 `beir-lite` / `multihop`，运行内置 60 题检索评估，写入 `traces/evals/benchmark-*.json`。当前实现不下载 BEIR/MultiHop 语料，报告中的 `ndcg@10` 由 `hit_rate` 填充。
+- `gate` 读取最新 benchmark 报告，按 `--metric`（默认 `ndcg@10`）和 `--min` 判定，失败 `exit 1`。
 
-API:`GET /api/eval/benchmark/suites` / `POST /api/eval/benchmark/run` / `GET /api/eval/benchmark/reports`。
+## 任务与套件
 
-口径说明：
+任务用 YAML 定义，位于 `go/internal/eval/tasks/<category>/`：
 
-- `dense` 模式 = BEIR 官方协议（文档级建索引、单一稠密检索、NDCG@10 主指标），可与 leaderboard.mteb.org 对拍
-- `hybrid` 模式 = 本项目 RRF 栈，并列展示，不混入官方口径
-- 默认 embedding 为中文模型；对拍英文基准需 `-e BAAI/bge-small-en-v1.5`
-- 数据缓存在 `~/.cache/agentnexus/benchmarks/`，支持 `--offline` 纯本地
-- RGB 协议：每题 5 篇文档（positive+negative 按噪声率采样，官方 passage_num=5），官方指令模板生成；noise 任务用 LLM judge 判正确性（≥0.5 算对），rejection 任务用官方关键词规则判拒答，**无需 judge LLM**
-- LLM 调用走单实例限速器（`--rpm`，默认 18），429 指数退避；免费档（Agnes RPM 20）建议不高于 18
+```yaml
+id: eval_agent_001
+description: 用 Python 实现一个快速排序算法
+category: coding
+difficulty: medium
+eval_type: capability
+input:
+  prompt: 用 Python 实现一个快速排序算法
+  tools: [write]
+graders:
+  - type: tool_calls
+    required_tools:
+      - tool: write
+    weight: 0.3
+  - type: llm_rubric
+    assertions:
+      - 回答应包含快速排序函数
+    weight: 0.5
+  - type: transcript
+    max_turns: 10
+    weight: 0.2
+```
+
+套件用 `_suite.yaml` 组织，字段包括 `name`、`eval_type`、`task_ids`、`thresholds`（如 `min_pass_rate`）。
+
+```bash
+eval task list
+eval task show <id>
+eval validate
+eval task run <id> --trials 3
+eval suite list
+eval suite run coding --trials 1 --concurrency 2
+eval baseline save coding
+eval baseline compare coding
+eval reports
+eval stats
+```
+
+评分：每个 grader 按权重加权平均，trial 分数 ≥ 0.6 且所有 `required` grader 通过才算 passed；套件指标为 `task_count`、`passed`、`pass_rate`、`avg_score`。
+
+支持的 grader：`tool_calls`、`transcript`、`llm_rubric`、`hallucination`、`code_execution`。`llm_rubric` / `hallucination` 需要 Judge LLM，否则退化为断言关键词匹配。
 
 ## 记忆层（Memory Track）
 
 | 命令 | 说明 |
 |------|------|
-| `eval memory [--judge]` | 确定性探针（`agentnexus/evaluation/memory_eval.py`）：LTM/STM/项目记忆的召回、保鲜、遗忘、隔离、写入完整性等 10 个维度，离线零 LLM；`--judge` 追加 LLM 质量探针 |
-| `eval memory-bench list` | 列出内置会话记忆基准套件（3 段对话 × 5 题） |
-| `eval memory-bench run -b nexus` | 端到端会话记忆 QA：回放对话 → 逐题回答 → char-F1 打分（可选 `--judge` 独立 judge 判分），报告写 `traces/evals/memory-bench-*.json` |
-| `eval memory-bench run -b naive` | 全量上下文基线（无记忆，全部历史塞进 prompt），作为 nexus 后端的参照点 |
-| `eval memory-bench run -d suite.jsonl` | 自定义套件（LOCOMO/LongMemEval 式 JSONL），`--min-f1` 可做 CI 门禁 |
-| `eval memory-bench convert locomo -o suite.jsonl` | 下载并转换公开榜 LoCoMo10（CC BY-NC 4.0，限研究/内部评测） |
-| `eval memory-bench convert longmemeval-s -o suite.jsonl` | 下载并转换 LongMemEval-S（500 题，ICLR 2025） |
+| `eval memory` | 打印 `LongTerm.StatsDetailed()`：总数、分类计数、从未访问率、被替代数、待确认数 |
+| `eval memory-bench --limit 20` | 自检索基准：取最近 N 条记忆，用其内容检索，统计原记忆是否回到 top-3 |
 
-数据格式：每行一段对话 `{"id", "turns": [{"role","content"}], "questions": [{"id","question","answer","qa_type"}]}`，`qa_type ∈ single_hop / multi_session / knowledge_update / temporal / distractor_filter / abstention / open_domain`。
+`eval memory` 不运行 LLM 探针，也没有 `--judge` 参数。`eval memory-bench` 输出 `memories`、`self_hits`、`hit_rate`。
 
-口径说明：
+## 校准
 
-- `nexus` 后端走生产写入路径（`append` → `conclude` 准入+提取 → LTM），每段对话跑在隔离的 MemorySandbox（临时 AGENTNEXUS_HOME + 真实 SQLite/Chroma）里
-- 主指标 char-F1（标点/大小写不敏感的字多重集合 F1，中文公平）；abstention 题 gold 为「无法确定」
-- **检索级指标（与模型无关）**：`retrieval_hit` = gold 是否出现在后端实际注入的记忆上下文中（gold 覆盖检查，LongMemEval answerability 口径）。abstention/open_domain 不适用记 None。这是跨底座模型/跨厂商对拍的公平口径——QA 分 = 记忆 × 生成器，retrieval 分只测记忆层
-- `retrieval_hit` 的下钻：✓/✗ 逐题展示（Ctx 列）。写入侧失败（准入拒绝导致 LTM 没有该事实）与读取侧失败（检索没召回）在 ✗ 上表现相同，区分需 evidence 溯源——LoCoMo `evidence` dia_id 已透传进套件，等 LTM 写入带 provenance 后可算真正的 evidence Recall@k
-- `temporal` / `knowledge_update` 覆盖短期状态跟踪与事实取代，对应调研结论里自有评测缺口的 WorkMemEval/StateMemBench 维度
-- 与公开榜的关系：`convert` 子命令负责下载/缓存官方数据（hf-mirror，缓存于 `~/.cache/agentnexus/benchmarks/memory/`）并转成套件 JSONL；LoCoMo 题型映射：single-hop→single_hop、multi-hop→multi_session、temporal→temporal、adversarial→abstention（gold 规范为「无法确定」）、open-domain→open_domain
+```bash
+eval calibrate --output calibrate_samples.json
+eval calibrate --output calibrate_samples.json --score-file human_scores.json
+```
 
-## 生产层
+第一条命令导出 RAG 评估样本及空的 judge/human 分数字段；第二条读取带 `human_precision` / `human_recall` 的 JSON，计算 judge 与人工评分的平均绝对误差。当前校准不计算 Spearman/Pearson。
 
-| 命令 | 说明 |
+## 数据集
+
+| 路径 | 内容 |
 |------|------|
-| `eval ci [-d N]` | CI 模式，不达标 exit(1) |
-| `eval calibrate` | Judge 校准，计算 Spearman/Pearson 一致率 |
+| `go/internal/eval/rag_eval.json` | 内置 60 题 RAG 评估集 |
+| `go/internal/eval/tasks/` | YAML 任务与套件 |
+| `tests/evals/humaneval.jsonl` | HumanEval 题目 |
+| `tests/evals/swebench.jsonl` | SWE-bench issue |
 
-## 内置数据集
-
-`tests/evals/` 包含 9 个 JSONL 数据集：`agent_eval`, `tool_selection`, `hallucination`, `coherence`, `trajectory`, `humaneval`, `swebench`, `code_generation`, `code_retrieval`。
+`tests/evals/` 不存在时，相关命令返回空或提示路径无效；可用 `--dataset` 指定自定义 JSONL。

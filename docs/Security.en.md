@@ -2,75 +2,104 @@
 
 # 🔒 Security Model
 
-## Tool Security (7 Gates)
+## Tool Governance
 
-All tools pass through [ToolRegistry](Tool-Governance.en.md) gates: RBAC → Schema → Rate-limit → Timeout → Risk → HITL → Audit.
+Every tool call goes through `tools.Registry.Invoke` (`go/internal/tools/registry.go`) in this order:
+
+1. **RBAC**: `AllowedAgents` restricts callers; `nil` means unrestricted;
+2. **Enabled**: `Enabled=false` is rejected;
+3. **Schema validation**: invalid parameters against `ParamSchema` are rejected;
+4. **Rate limit**: `RateLimitPerMin` counts calls per tool per minute;
+5. **HITL**: `RequireHITL` asks the confirmation channel; with no channel the call returns `[blocked]`, and denial cancels it;
+6. **Execution and timeout**: `TimeoutSec` cancels the call;
+7. **Audit**: an `AuditEntry` is recorded when `AuditEnabled` is set.
+
+`RiskLevel` (low / medium / high) is governance metadata used by HITL, the UI, and traces; the Registry does not block on it as a separate gate.
 
 ## Code Execution Security (shell_exec)
 
-- `shell_exec` sandbox degradation chain: bubblewrap (Linux) / Seatbelt (macOS) / Low-IL restricted token + Job Object (Windows) → Docker (with daemon probe; a stopped daemon keeps the chain degrading) → warned local fallback
-- Shell 3-layer blacklist (general + platform + user-defined)
-- NFKC normalization to prevent Unicode bypass
-- Native sandbox environment filtering removes sensitive names such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, `COOKIE`, and `SESSION` so LLM keys and cloud credentials do not enter child processes
+- The backend is selected by `shell_execution_backend`: `native`, `docker`, `auto` (default), `local_unsafe`, or `disabled`.
+- `auto` degrades native sandbox → Docker (daemon probe first; failure keeps degrading) → warned local execution. Explicit `native` or `docker` returns an error instead of silently falling back.
+- Shell blacklist has three layers: general, platform (Windows/Unix), and user `shell_blacklist`. Commands are NFKC-normalized before matching to reduce Unicode bypasses.
+- Native sandbox environment filtering drops any variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `AUTH`, `COOKIE`, `SESSION`, or `PRIVATE`.
 
-### Native sandboxes
+### Native Sandboxes
 
 | Platform | Isolation | Network | Files |
-|----------|-----------|---------|-------|
-| Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace writable; `/tmp` is tmpfs |
-| macOS | Seatbelt `sandbox-exec`, reads allowed by default, writes and network denied | Network denied | Workspace and temp writable; other paths not writable |
-| Windows | Restricted token removes all privileges; token lowered to Low Integrity; Job Object contains the process tree | Job network rate limited to 1 byte/s | Workspace recursively labeled Low IL; low-integrity processes cannot write Medium/High IL objects |
+| --- | --- | --- | --- |
+| Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace bound as writable `/workspace`; `/tmp` is tmpfs |
+| macOS | Seatbelt `sandbox-exec` with `(allow default)` | `(deny network*)` | `(deny file-write*)`; only workspace, `/tmp`, `/private/tmp`, and standard output devices are writable |
+| Windows | Restricted token strips all privileges and lowers integrity to Low; a Job Object contains the process tree | Job network rate-limited to 1 byte/s (not disconnected) | Workspace recursively labeled Low IL; low-integrity processes cannot write Medium/High IL objects |
 
-Windows details:
+### Platform Limitations
 
-- The workspace is persistently labeled Low Integrity. Files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
-- Low Integrity restricts writes and privilege escalation, not reads. Use the Docker backend when read isolation matters.
-- The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, desktop and clipboard UI restrictions, and terminates the full tree on timeout.
-- Apple marks `sandbox-exec` deprecated, but it remains the available Seatbelt entry point for arbitrary command-line processes. macOS 26+ aborts narrow read-rule `deny default` profiles with SIGABRT, so this uses allow-default plus write and network denial. Read isolation is not guaranteed, matching the Windows native backend.
+Windows:
 
-The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`, process limits, and a memory limit. `auto` falls back to warned local execution only after every native backend fails. Explicit `native` or `docker` never degrades silently.
+- Low Integrity provides **write and privilege isolation**, not read isolation. Low-integrity processes can still read Medium/High IL objects.
+- The workspace is persistently labeled Low Integrity, and files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
+- The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, and desktop/clipboard UI restrictions; timeout terminates the whole job.
+- Network is throttled, not blocked. 1 byte/s makes network use impractical but does not forbid it; use the Docker backend when strict isolation matters.
+
+macOS:
+
+- Apple marks `sandbox-exec` deprecated, though it remains available as the Seatbelt entry point for command-line processes.
+- The profile is allow-default with write and network denial. **Read isolation is not guaranteed**; use the Docker backend for sensitive reads, as with the Windows native backend.
+
+The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 64`, CPU and memory limits, and runs as the current user on non-Windows hosts.
 
 ## Path Sandbox (file tools)
 
-Paths passed to `file_read` / `file_write` / `file_list` go through `ResolvePath` with two layers (normpath blocks `..` traversal; symlink resolution blocks escapes). Allowed roots: session workspace + `~/.agentnexus` + per-run attachments + **user-approved paths** + config `allowed_paths`.
+Paths passed to `file_read` / `file_write` / `file_list` all go through `Toolkit.ResolvePath`:
 
-When a path escapes, two explicit-consent channels widen the sandbox:
+1. Relative paths join the session workspace; `filepath.Abs` + `filepath.Clean` removes `..`;
+2. `resolveExistingPath` resolves symlinks on existing ancestors;
+3. `withinAny` checks the path is under an allowed root;
+4. `filepath.EvalSymlinks` resolves again and rechecks, blocking symlink escapes.
 
-1. **Session-scoped prompt**: tool_runner pre-flights the guard before invoking; if it escapes and a confirmation channel exists, the user is asked once — approval adds the path to a workspace-scoped session approval set (process lifetime; concurrent sessions don't inherit) and also covers file_write's HITL gate; denial skips execution (`HITL_BLOCKED`). With no channel (non-interactive), the legacy hard error remains.
-2. **Persistent list**: `allowed_paths` in config.yaml (list of file/dir paths). Deliberately **not** in the config API's settable keys — widening the sandbox is the same trust class as `shell_blacklist` and stays YAML-only.
+Allowed roots = session workspace + `~/.agentnexus` + per-run attachment paths (`ExtraPaths`, valid only during the run) + config `allowed_paths`.
 
-`shell_exec`'s `cwd` also passes `ResolvePath`; escapes are hard errors.
+An escape returns `PathEscapeError` and the tool fails; there is no interactive “allow once” channel. `shell_exec`'s `cwd` also passes `ResolvePath`, and escapes are hard errors.
+
+`allowed_paths` is a regular config field and can be changed through `PUT /api/config`. `shell_blacklist` is explicitly rejected by the server (403) and stays local to `config.yaml`.
 
 ## PII Masking
 
-The Go PII masker implements partial masking. All text written to LTM passes through it:
+`go/internal/pii` performs partial masking for emails, phone numbers, `sk-` API keys, and card numbers:
 
 | Type | Original | Masked |
-|------|------|--------|
-| Email | `user@example.com` | `u***@***.com` |
+| --- | --- | --- |
+| Email | `user@example.com` | `u***@*******.com` |
 | Phone | `13812345678` | `138****5678` |
-| API Key | `sk-xxx...` | Keeps `sk-` prefix |
-| Credit Card | `1234567890123456` | `1234****3456` |
+| API Key | `sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` | `sk-********...` (up to 8 stars, `...` when longer) |
+| Card | `1234567890123456` | `1234****3456` |
+
+Masking is currently applied in `memory.SaveExtractedMemories` to extracted memory content and its `context`; not every write to LTM is masked automatically.
 
 ## Secret Handling
 
-- Secret fields in config use `SecretStr` type
-- Audit log `_truncate_params()` auto-masks
-- Trace input/output truncated to 5000 characters
+- Secrets are plain string config fields (`llm_api_key`, `judge_api_key`, `tavily_api_key`, `llm_providers[].api_key`); there is no dedicated secret type.
+- `GET /api/config` and `GET /api/config/llm/providers` return non-empty `api_key` values as `****`.
+- Audit parameters pass through `redactSensitive`: values whose keys contain `apikey`, `token`, `secret`, `password`, `authorization`, `credential`, `auth`, `private`, `accesskey`, `sessionkey`, or `signingkey` are replaced, and the serialized parameters are truncated to 300 chars.
+- The root task input is truncated to 5000 chars; `llm` text previews and `tool` result summaries are truncated to 500 chars.
 
 ## MCP Security
 
-- Health check + exponential backoff reconnect
-- `allowed_agents` controls exposure scope
-- Imported tools automatically receive all 7 governance gates
+- Per-server connection state, last error, and reconnect count are exposed by `GET /api/mcp/status` and `GET /api/mcp/failures`.
+- `POST /api/mcp/retry` and `POST /api/mcp/reload` provide manual reconnect/reload; there is no exponential-backoff automatic reconnect loop.
+- `allowed_agents` restricts which agents may call MCP tools.
+- Imported MCP tools register in `tools.Registry` and pass the same RBAC, schema, rate-limit, HITL, timeout, and audit path; risk level comes from config, defaulting to medium.
 
 ## Sub-agent Isolation
 
-| Role | Available Tools |
-|------|----------|
-| explorer | Read-only + search + code execution |
-| executor | Code + file operations |
+`subagent_run` provides role-based default tool sets:
+
+| Role | Default tools |
+| --- | --- |
+| explorer | `grep_search`, `web_search`, `web_fetch`, `kb_search`, `file_read`, `file_list`, `memory_search` |
+| executor | `shell_exec`, `file_read`, `file_list`, `file_write`, `grep_search` |
+
+The caller may override the defaults with `allowed_tools`; once overridden, the role preset no longer narrows the set, so the caller must preserve least privilege. Sub-agent concurrency is capped at 4.
 
 ## Related Tests
 
-`tests/security/` contains: sandbox escape, path traversal, data injection, indirect injection, MCP security, secret leakage, privilege escalation, tool isolation.
+`go/security/` covers: path traversal, file-tool escape, shell blacklist and native sandboxes, hook trust, MCP tools, memory, RAG, registry governance, and server helpers.

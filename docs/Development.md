@@ -49,7 +49,7 @@ npm run build           # Go 后端 + Vite + electron-builder
 | `go/regression/` | Go testing | 回归 |
 | `go/security/` | Go testing | 安全与沙箱 |
 | `go/property/` | Go testing | 不变量与性质测试 |
-| `parity/fixtures/` | JSON | 已冻结的 Python oracle 输出 |
+| `parity/fixtures/` | JSON | 已冻结的 parity fixtures |
 
 ## Fixtures
 
@@ -70,15 +70,15 @@ tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → s
 
 | 变更 | 同步更新 |
 |------|----------|
-| 新 CLI 命令 | `docs/commands.md` |
-| 新配置项 | `docs/configuration.md` |
+| 新 CLI 命令 | `docs/Commands.md` |
+| 新配置项 | `docs/Configuration.md` |
 | 新 shell 后端 | `go/internal/tools/shell_native_*.go` 和对应测试 |
 | 新桌面资源 | `desktop/electron-builder.yml` 与 `desktop/scripts/build-backend.mjs` |
-| 新工具 | `docs/architecture.md` 工具表 |
+| 新工具 | `docs/Architecture.md` 工具表 |
 
 ## 已知问题
 
 - **真实模型验证**：reranker 真实权重和 BEIR/RGB/MultiHop 数据仍需网络环境验证
 - **Windows 沙箱**：Low Integrity 不保证读取隔离；需要严格隔离时使用 Docker
 - **macOS 沙箱**：`sandbox-exec` 已 deprecated；读取隔离不保证
-- **TUI parity**：Bubble Tea 功能等价，但没有 Textual 像素级快照
+- **TUI parity**：Bubble Tea 功能等价，但没有逐像素快照

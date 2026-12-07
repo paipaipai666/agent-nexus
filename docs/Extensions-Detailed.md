@@ -1,67 +1,71 @@
-> 中文版（暂无英文版）
-
 # 🧩 Extensions 扩展模块（详细版）
 
 ## 现状
 
-当前运行时**没有** `ExtensionManager` 类，也没有可执行插件代码的加载器。历史文档中描述的 `discover()` / `load_enabled()` / `unload()` 流程属于早期设计，已不在代码中。
+Go 运行时**没有**扩展/插件加载器：没有扩展管理器，也没有发现、加载或卸载流程，更不会执行插件代码。`extensions_*` 和 `plugins_*` 配置目前只有下面列出的实际用途。
 
-桌面端 Plugins 页面调用的配置接口（`agentnexus/services/configuration.py:get_extensions`）返回的是如实状态：
+| 配置 | 实际用途 |
+| --- | --- |
+| `extensions_enabled` | 由 `GET /api/config/extensions` 原样回报 |
+| `extensions_dirs` | 追加到技能发现根目录，用于发现 `SKILL.md` 与 `workflow.yaml` |
+| `plugins_auto_discover` | 解析，无消费方 |
+| `plugins_allow_code` | 解析，无代码加载器 |
 
-```python
+`GET /api/config/extensions` 返回如实状态：
+
+```json
 {
-    "enabled": True,
-    "discovered": [],
-    "load_report": {"loaded": [], "disabled": [], "failed": []},
+  "enabled": true,
+  "discovered": [],
+  "load_report": {"loaded": [], "disabled": [], "failed": []}
 }
 ```
 
-`extensions_enabled`、`extensions_dirs`、`plugins_auto_discover`、`plugins_allow_code` 仍保留在 `Settings` 中，但只有 `extensions_dirs` 有实际消费方（见下文）；其余标志目前不驱动任何加载逻辑。
+`discovered` 与 `load_report` 当前始终为空。
 
-## `builtin_extensions/`
+## extensions_dirs 与技能
 
-`agentnexus/builtin_extensions/` 是早期插件发现根目录，当前**没有任何代码引用**，目录中只有一份 README，保持为空是预期状态。
+`skills.FromConfig(home, cfg.ExtensionsDirs, workspace, namespace)` 把每个 `extensions_dirs` 目录追加到技能搜索根：
 
-## `extensions_dirs` 的实际用途
-
-`SkillRegistry.from_settings()` 会把 `settings.extensions_dirs` 追加到技能搜索根目录：
-
-```python
-roots = [home / "skills", Path.home() / ".agents" / "skills"]
-roots.extend(settings.extensions_dirs)
-roots.append(Path(__file__).parent / "builtin")
+```text
+${HOME}/skills
+${HOME}/../.agents/skills
+extensions_dirs...
+<workspace>/.agents/skills
 ```
 
-因此该配置现在用于**扩展技能发现范围**，而不是加载插件代码。
+因此扩展目录的角色是**共享技能仓库**，不是插件包目录。目录内的 `SKILL.md`、`workflow.yaml`、`*.workflow.yaml` 会被正常发现；其他文件被忽略。
 
-## 能力热重载：CapabilityRuntime
+## 能力探测与缓存
 
-真正的运行时能力管理在 `agentnexus/capabilities/runtime.py`。它协调三类能力：
+Go 运行时的“能力”指模型能力，而不是可安装扩展：
 
-| 能力 | 操作 |
+- `go/internal/capabilities` 负责探测与缓存模型是否支持工具调用、JSON 模式、JSON Schema、并行工具调用、思考、流式选项
+- 探测结果按模型、Base URL、API Key 哈希写入 `${AGENTNEXUS_HOME}/capability-cache/`
+- `agent.NewLLMClient` 读取快照决定请求策略；失败时按退避时间重试
+- 配置中的 `model_tool_calling` / `model_json_mode` / `model_thinking` 可覆盖探测结果
+
+`capabilities` 包还定义了 tools / skills / MCP 的 generation 状态结构（`Runtime`、`State`），用于表示启停与重载状态；当前没有插件加载路径调用它，也没有 HTTP 路由暴露该状态。
+
+## 扩展点
+
+当前受支持的扩展方式：
+
+| 方式 | 入口 |
 | --- | --- |
-| `tools` | 注销并重新注册内置工具提供者 |
-| `skills` | 重新扫描技能、应用启用映射、必要时重置当前技能 |
-| `mcp` | 启用/禁用 MCP server，注销并重新注册 `mcp:` 前缀工具 |
+| 技能 | `${AGENTNEXUS_HOME}/skills/`、`extensions_dirs`、`<workspace>/.agents/skills/` |
+| 命令钩子 | `config.yaml` 的 `hooks:`、`hooks.yaml` |
+| 外部工具/资源/提示词 | MCP 服务器 |
+| 模型能力覆盖 | `model_*` 配置与能力缓存 |
 
-核心接口：
+不存在受支持的“加载任意可执行插件代码”路径。新增运行时组件需要修改 Go 源码并重新构建。
 
-```python
-class CapabilityRuntime:
-    def snapshot(self) -> CapabilitySnapshot
-    def refresh_if_stale(self) -> dict[str, str]
-    def reload(self, kind: str | None = None) -> dict[str, str]
-    def enable(self, kind: str, name: str | None = None) -> dict[str, str]
-    def disable(self, kind: str, name: str | None = None) -> dict[str, str]
-```
-
-状态（`enabled`、`generation`、`loaded_generation`、`last_error`）持久化在 `config.yaml` 的 `capabilities.states` 中；`refresh_if_stale()` 在 generation 变化时按需重载，避免每次请求重复扫描。
-
-## 相关文件
+## 相关代码
 
 | 文件 | 职责 |
 | --- | --- |
-| `agentnexus/capabilities/runtime.py` | tools / skills / MCP 热重载 |
-| `agentnexus/services/configuration.py` | 配置读写、插件状态如实上报 |
-| `agentnexus/skills/registry.py` | 技能发现根目录（含 `extensions_dirs`） |
-| `agentnexus/builtin_extensions/` | 历史发现根目录，当前为空 |
+| `go/internal/skills/skills.go` | 技能根目录与发现，消费 `extensions_dirs` |
+| `go/internal/capabilities/discovery.go` | 模型能力探测缓存 |
+| `go/internal/capabilities/runtime.go` | tools / skills / MCP 状态结构 |
+| `go/internal/server/routes_misc.go` | `GET /api/config/extensions` |
+| `go/internal/config/types.go` | `extensions_*` 与 `plugins_*` 字段 |

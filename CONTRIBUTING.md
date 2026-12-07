@@ -34,8 +34,8 @@ npm run build:backend
 首次参与：
 1. Fork 仓库
 2. 创建分支：`git checkout -b feat/my-feature`
-3. 阅读 [docs/architecture.md](docs/architecture.md) 理解系统结构
-4. 阅读 [docs/development.md](docs/development.md) 了解测试和 CI 约定
+3. 阅读 [docs/Architecture.md](docs/Architecture.md) 理解系统结构
+4. 阅读 [docs/Development.md](docs/Development.md) 了解测试和 CI 约定
 
 ## PR 提交规范
 
@@ -61,7 +61,7 @@ go run ./cmd/nexus eval validate
 go run ./cmd/nexus eval ci -d 7
 ```
 
-代码覆盖率不应显著下降（CI 会检查）。
+CI 运行 Go 测试、桌面端单元测试与 Electron 联调。
 
 ### PR 描述
 
@@ -100,13 +100,13 @@ PR 标题格式：`<type>: <简短描述>`
 
 | 变更类型 | 需要同步更新 |
 |----------|-------------|
-| 新增 CLI 命令 | `docs/commands.md` |
-| 新增配置项 | `docs/configuration.md`（配置表 + 目录路径表） |
+| 新增 CLI 命令 | `docs/Commands.md` |
+| 新增配置项 | `docs/Configuration.md`（配置表 + 目录路径表） |
 | 新增 Go 依赖 | `go/go.mod` / `go/go.sum` |
-| 新增工具 | `docs/architecture.md` 的工具参数表 |
-| 新增评估器 | `docs/architecture.md` 的评估体系小节 |
-| 新增提示词模板 | `go/internal/prompts/assets/` + `docs/architecture.md` 提示词表 |
-| 新增 MCP 配置项 | `docs/configuration.md` MCP 服务器配置表 |
+| 新增工具 | `docs/Architecture.md` 的工具参数表 |
+| 新增评估器 | `docs/Evaluation.md` |
+| 新增提示词模板 | `go/internal/prompts/assets/` + `docs/Prompt-System.md` |
+| 新增 MCP 配置项 | `docs/Configuration.md` MCP 服务器配置表 |
 
 ## 测试要求
 
@@ -126,17 +126,17 @@ PR 标题格式：`<type>: <简短描述>`
 
 - 永远不要添加逃逸代码沙箱的方法
 - 修改沙箱逻辑时确保 `go test ./internal/tools ./security` 通过
-- 新增后端必须在 `docs/architecture.md` 的降级链图中体现，并在 `go/internal/tools/shell_native_*_test.go` 添加测试
+- 新增后端必须在 `docs/Architecture.md` 的降级链图中体现，并在 `go/internal/tools/shell_native_*_test.go` 添加测试
 
 ### 密钥处理
 
 - 配置中密钥字段不得写入日志
-- 审计日志中参数调用记录使用 `_truncate_params()` 自动脱敏
+- 审计日志中的参数使用 `serializeParams` 调用 `redactSensitive` 脱敏并截断
 - 不要在 trace 的 `input`/`output` 中明文记录密钥
 
 ### PII 脱敏
 
-所有最终写入 LTM 的文本经过 Go PII masker，如果增强了脱敏规则，同步更新 `go/internal/pii` 的测试。
+抽取后写入 LTM 的记忆文本经过 Go PII masker；如果增强了脱敏规则，同步更新 `go/internal/pii` 的测试。
 
 ## 版本发布流程
 

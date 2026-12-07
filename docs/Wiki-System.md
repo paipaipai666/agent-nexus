@@ -2,7 +2,7 @@
 
 # Wiki 系统
 
-混合 Wiki + RAG 知识管理系统，实现 Karpathy 的 LLM Wiki 模式。通过机械验证确保 Wiki 内容与源文档的一致性，基于置信度路由决定查询响应策略。
+混合 Wiki + RAG 知识管理系统。Wiki 页面从 RAG 文档块确定性编译而来，通过机械验证确保声明与源文档一致，并基于置信度路由决定查询响应策略。
 
 ## 系统架构
 
@@ -10,93 +10,84 @@
 用户查询 / 文档摄取
     │
     ├── WikiService（编排层）
-    │     ├── ingest_source() ──── 摄取源文档 → WikiPage
-    │     │     ├── LLM 生成页面（statements + canonical definitions）
-    │     │     ├── MechanicalVerifier 机械验证所有 statements
-    │     │     ├── ConfidenceRouter 计算页面置信度
-    │     │     ├── 存储到 SQLite（wiki_pages, wiki_statements, ...）
-    │     │     └── 索引到 ChromaDB（语义搜索）
+    │     ├── Ingest() ──── 摄取源文档 → WikiPage
+    │     │     ├── 读取该 source_uri 的 RAG chunks
+    │     │     ├── 每个 chunk 生成一条 direct_quote statement
+    │     │     ├── 机械验证所有 statements（Jaccard + cosine）
+    │     │     ├── 计算页面置信度
+    │     │     ├── 写入 SQLite（wiki_pages, wiki_statements, ...）
+    │     │     └── OnRAGIngest() 触发 chunk → Wiki 反向验证
     │     │
-    │     ├── query() ──── 置信度路由查询
-    │     │     ├── ChromaDB 搜索匹配 Wiki 页面
-    │     │     ├── ConfidenceRouter.route() 决定响应策略
+    │     ├── Query() ──── 置信度路由查询
+    │     │     ├── SearchPages() 按关键词在页面/声明中检索
+    │     │     ├── route() 决定响应策略
     │     │     └── 四种决策：use_wiki / with_sources / with_disclaimer / RAG fallback
     │     │
-    │     ├── run_lint() ──── 健康检查
-    │     │     ├── ConsistencyChecker（定义冲突检测）
-    │     │     ├── DriftDetector（语义漂移检测）
-    │     │     └── CoverageChecker（覆盖率检测）
+    │     ├── Lint() ──── 健康检查
+    │     │     ├── 定义冲突检测
+    │     │     ├── 语义漂移检测
+    │     │     └── 覆盖率检测
     │     │
-    │     └── calibrate() ──── 阈值校准
+    │     ├── Backfill() ──── 删除命名空间页面并从 RAG 文档重建
+    │     └── Calibrate() ──── 阈值网格搜索
     │
-    ├── MechanicalVerifier（验证层）
-    │     ├── jaccard_similarity() ──── 字符串重叠度（快速筛选）
-    │     ├── cosine_similarity() ──── 语义相似度（嵌入向量）
-    │     └── verify_statement() ──── 验证并修正 LLM 标注的 synthesis_level
+    ├── 机械验证（service.go）
+    │     ├── jaccardSimilarity() ──── 字符串重叠度（快速筛选）
+    │     ├── cosineSimilarity() ──── 嵌入向量语义相似度
+    │     └── verifyStatement() ──── 验证并修正 synthesis_level
     │
-    ├── ConfidenceRouter（路由层）
-    │     ├── compute_page_confidence() ──── 规则树计算页面置信度
+    ├── 置信度路由（service.go）
+    │     ├── computeConfidence() ──── 规则树计算页面置信度
     │     └── route() ──── 根据置信度决定查询路由
     │
     ├── PropagationEngine（传播层）
-    │     ├── propagate_degradation() ──── 降级级联（min 继承）
-    │     ├── propagate_recovery() ──── 恢复触发（重新验证，不自动恢复）
-    │     └── on_chunk_update() ──── RAG → Wiki 反向触发
+    │     ├── PropagateDegradation() ──── 降级级联（min 继承，深度 3）
+    │     ├── PropagateRecovery() ──── 恢复触发（重新验证，不自动恢复）
+    │     └── OnChunkUpdate() ──── RAG → Wiki 反向触发
     │
-    ├── WikiLinter（审查层）
-    │     ├── ConsistencyChecker ──── 定义冲突检测
-    │     ├── DriftDetector ──── 语义漂移检测
-    │     └── CoverageChecker ──── 覆盖率检测
-    │
-    └── WikiStore（存储层）── SQLite（与 RAG catalog 共享数据库）
+    └── WikiStore（存储层）── SQLite（与 RAG catalog 共享 rag_catalog.db）
 ```
 
 ## 核心概念
 
-### WikiPage
-
-Wiki 页面，包含 statements 和 canonical definitions。
+### Page
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `page_id` | str | 唯一标识（`page_{uuid}`） |
-| `title` | str | 页面标题 |
-| `page_type` | str | 类型：`entity` / `concept` / `overview` / `source_summary` |
-| `content` | str | 页面正文内容 |
-| `statements` | list[WikiStatement] | 页面包含的声明列表 |
-| `canonical_definitions` | dict[str, CanonicalDefinition] | 术语的规范化定义 |
-| `confidence` | str | 页面级置信度：`high` / `medium` / `low` / `untrusted` |
-| `flags` | list[str] | 传播标记，如 `depends_on_degraded_page:xxx` |
-| `source_namespace` | str | 绑定的 RAG 命名空间 |
+| `page_id` | string | 唯一标识（`page_{hex}`） |
+| `title` | string | 页面标题；默认取 source URI 的文件名 |
+| `page_type` | string | `entity` / `concept` / `overview` / `source_summary` |
+| `content` | string | 页面正文（源文本截断 2000 字符） |
+| `statements` | []Statement | 页面声明列表 |
+| `canonical_definitions` | map[string]CanonicalDefinition | 术语规范化定义 |
+| `confidence` | string | `high` / `medium` / `low` / `untrusted` |
+| `flags` | []string | 传播标记，如 `depends_on_degraded_page:xxx` |
+| `source_namespace` | string | 绑定的 RAG 命名空间 |
 
-### WikiStatement
-
-Wiki 页面中的单个声明/断言。
+### Statement
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `statement_id` | str | 唯一标识（`stmt_{uuid}`） |
-| `page_id` | str | 所属页面 ID |
-| `text` | str | 声明文本 |
-| `synthesis_level` | str | LLM 标注的合成级别（预验证） |
-| `source_chunk_ids` | list[str] | 关联的 RAG chunk IDs |
-| `canonical_term` | str \| None | 关联的规范术语 |
-| `verified_synthesis_level` | str \| None | 机械验证后的合成级别（None = 未验证） |
+| `statement_id` | string | 唯一标识（`stmt_{hex}`） |
+| `page_id` | string | 所属页面 |
+| `text` | string | 声明文本（chunk 截断 500 字符） |
+| `synthesis_level` | string | 初始合成级别；当前摄取写入 `direct_quote` |
+| `source_chunk_ids` | []string | 关联的 RAG chunk IDs |
+| `canonical_term` | *string | 关联的规范术语 |
+| `verified_synthesis_level` | *string | 机械验证后的级别（nil = 未验证） |
 
 ### CanonicalDefinition
 
-术语的多源规范化定义。
-
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `definitions` | list[DefinitionEntry] | 来自不同源的定义列表 |
-| `consensus` | str \| None | 共识定义（divergence >= 0.2 时为 None） |
-| `divergence` | float | 定义间的分歧度 |
-| `last_recalculated` | str | 最近重算时间 |
+| `definitions` | []map | 来自不同源的定义列表 |
+| `consensus` | *string | 共识定义 |
+| `divergence` | float | 定义间分歧度 |
+| `last_recalculated` | string | 最近重算时间 |
+
+当前摄取流程不生成 canonical definitions；该表用于导入或后续扩展的数据。
 
 ### SynthesisLevel（合成级别）
-
-描述 Wiki 声明与其源 chunk 的关系。
 
 | 级别 | 信任排名 | 说明 |
 |------|----------|------|
@@ -107,70 +98,61 @@ Wiki 页面中的单个声明/断言。
 
 ### ConfidenceLevel（置信度）
 
-页面级和声明级的置信度等级。
-
-| 等级 | 路由决策 | 说明 |
-|------|----------|------|
-| `high` | `use_wiki` | 80%+ 声明为 direct_quote 或 paraphrase |
-| `medium` | `use_wiki_with_sources` | 50%+ 声明为高信任级别 |
-| `low` | `use_wiki_with_disclaimer` | 包含 synthesis 声明 |
-| `untrusted` | `fallback_to_rag` | 任一声明为 untrusted |
+| 等级 | 路由决策 | 计算规则 |
+|------|----------|----------|
+| `high` | `use_wiki` | 80%+ statements 为 direct_quote 或 paraphrase |
+| `medium` | `use_wiki_with_sources` | 50%+ 为高信任级别 |
+| `low` | `use_wiki_with_disclaimer` | 含 synthesis statement |
+| `untrusted` | `fallback_to_rag` | 路由支持；当前 `computeConfidence` 不产生该值 |
 
 ### QueryDecision（查询决策）
-
-置信度路由器对查询的决策。
 
 | 决策 | 行为 |
 |------|------|
 | `use_wiki` | 直接使用 Wiki 答案 |
 | `use_wiki_with_sources` | 使用 Wiki 答案 + 附带源 chunk 引用 |
 | `use_wiki_with_disclaimer` | 使用 Wiki 答案 + 附加免责声明 |
-| `fallback_to_rag` | 退回到纯 RAG 搜索 |
+| `fallback_to_rag` | 退回到 RAG 搜索 |
 
 ## 机械验证流程
 
-`MechanicalVerifier` 通过确定性检查验证 LLM 标注的 synthesis_level，不依赖 LLM 调用。
+`verifyStatement()` 通过确定性检查修正摄取标注的 synthesis_level，不依赖 LLM 调用。
 
 ```
-WikiStatement（LLM 标注）
+Statement
     │
-    ├── 无 source_chunk_ids → 返回 synthesis
+    ├── 无 source_chunk_ids → synthesis
     │
-    ├── direct_quote / paraphrase（单源验证）
+    ├── 单源验证
     │     ├── Jaccard >= jaccard_direct_quote (0.6) → direct_quote
     │     ├── Jaccard >= jaccard_paraphrase (0.4)
     │     │     └── cosine >= cosine_paraphrase (0.7) → paraphrase
-    │     │     └── cosine < 0.7 → cross_reference（共享词汇但语义不同）
-    │     ├── Jaccard < 0.4, cosine >= cosine_paraphrase → paraphrase
-    │     └── 两者都低 → synthesis
+    │     │     └── cosine < 0.7 → cross_reference
+    │     ├── Jaccard < 0.4, cosine >= 0.7 → paraphrase
+    │     └── 两者都低 → 进入多源检查
     │
-    ├── cross_reference（多源验证）
-    │     ├── 对每个 source chunk 计算 cosine similarity
-    │     ├── cosine >= cosine_source (0.35) → 保留该 chunk
-    │     ├── 0 个有效 chunk → synthesis
-    │     ├── 1 个有效 chunk → 重新走单源验证流程
-    │     └── 2+ 个有效 chunk → cross_reference
+    ├── 多源验证
+    │     ├── 对每个 source chunk 计算 cosine
+    │     ├── cosine >= cosine_source (0.35) 视为有效
+    │     ├── 有效 chunk > 1 → cross_reference
+    │     └── 否则 → synthesis
     │
-    └── synthesis → 直接返回 synthesis（无需验证）
+    └── 无有效源 → synthesis
 ```
 
-**重要**：余弦相似度阈值针对特定嵌入模型校准（默认 BAAI/bge-small-zh-v1.5）。更换嵌入模型需重新运行校准。
+**重要**：余弦阈值针对当前嵌入模型校准（默认 BAAI/bge-small-zh-v1.5）。更换嵌入模型后应重新运行 `nexus wiki calibrate`。
 
 ## 置信度路由
 
-`ConfidenceRouter` 使用规则树（非公式），每条规则可独立审计。
+`computeConfidence()` 使用规则树（非公式），每条规则可独立审计：
 
-### 页面置信度计算规则
+1. 无 statements → `high`
+2. 80%+ 为 direct_quote 或 paraphrase → `high`
+3. 50%+ 为高信任 → `medium`
+4. 含 synthesis → `low`
+5. 默认 → `medium`
 
-按顺序评估，首条匹配即返回：
-
-1. 任一声明为 untrusted → 页面 untrusted
-2. 80%+ 声明为 direct_quote 或 paraphrase → high
-3. 50%+ 声明为高信任 → medium
-4. 包含 synthesis 声明 → low
-5. 默认 → medium
-
-### 查询路由规则
+查询路由：
 
 | 页面置信度 | 路由决策 |
 |-----------|----------|
@@ -187,7 +169,7 @@ WikiStatement（LLM 标注）
 
 ## 信任传播
 
-`PropagationEngine` 管理 Wiki 页面间的信任传播，传播深度限制为 3 层。
+`PropagationEngine` 管理 Wiki 页面间的信任传播，传播深度固定为 3 层。
 
 ### 降级传播
 
@@ -196,14 +178,14 @@ WikiStatement（LLM 标注）
 ```
 源页面（降级）
     ├── 依赖页面 A → min(conf_A, conf_source) → 更新置信度 + 添加 flag
-    │     ├── A 的依赖页面 → 递归（depth < max_depth）
+    │     ├── A 的依赖页面 → 递归（depth < 3）
     │     └── ...
     └── 依赖页面 B → ...
 ```
 
 ### 恢复传播
 
-当页面置信度上升时，触发重新验证（不自动恢复）。依赖页面可能在降级期间积累了自身问题。
+当页面置信度上升时，触发依赖页面重新验证（不自动恢复）。依赖页面可能在降级期间积累了自身问题。
 
 ### RAG → Wiki 反向触发
 
@@ -211,36 +193,34 @@ WikiStatement（LLM 标注）
 
 ```
 RAG chunk 更新
-    ├── find_statements_by_chunks() → 找到受影响的声明
+    ├── FindStatementsByChunks() → 找到受影响的声明
     ├── 逐条重新验证
     ├── 检测退化/恢复方向
-    │     ├── 退化 → propagate_degradation()
-    │     └── 恢复 → propagate_recovery()
+    │     ├── 退化 → PropagateDegradation()
+    │     └── 恢复 → PropagateRecovery()
     └── 重算受影响页面的置信度
 ```
 
 ## Lint 与审查队列
 
-WikiLinter 运行三项健康检查，发现问题后生成 ReviewItem 进入审查队列。
+`Lint()` 运行健康检查，发现问题后生成 ReviewItem 进入审查队列。
 
-### 检查类型
-
-| 检查 | 优先级 | SLA | 说明 |
+| 检查 | 优先级 | 默认 SLA | 说明 |
 |------|--------|-----|------|
-| 一致性（Consistency） | P1 | 可配置天数 | 检测不同页面中同一术语的定义冲突（cosine < 0.4） |
-| 语义漂移（Drift） | P2 | 可配置天数 | 检测声明偏离其规范定义（cosine < 阈值） |
-| 覆盖率（Coverage） | P3 | 可配置天数 | 检测未被任何 Wiki 声明引用的 RAG chunk |
+| 定义冲突 | P1 | 7 天 | 不同页面中同一术语的 consensus cosine < 0.4 |
+| 语义漂移 | P2 | 14 天 | statement 偏离其 canonical definition（cosine < `wiki_drift_threshold`） |
+| 覆盖率 | P3 | 30 天 | 未被任何 Wiki 声明引用的 RAG chunk（最多报告 20 个） |
+| 页面低置信 | P2 | 14 天 | 页面置信度为 low/untrusted |
 
 ### ReviewItem 生命周期
 
 ```
 创建（pending）
     ├── 手动解决 → resolved
-    └── 超期未处理 → auto_degraded
-         ├── P1（定义冲突）→ 页面标记为 untrusted
-         ├── P2（语义漂移）→ 回退到规范定义
-         └── P3（覆盖率）→ 归档
+    └── 超期未处理 → resolved（action=auto_resolved）
 ```
+
+`nexus wiki review process` 只把超期项标记为 resolved；当前实现不会自动修改页面置信度或回退定义。
 
 ### 审查队列查询
 
@@ -248,41 +228,26 @@ WikiLinter 运行三项健康检查，发现问题后生成 ReviewItem 进入审
 
 ## 校准工作流
 
-`calibration.py` 实现阈值校准，用于调整 MechanicalVerifier 的阈值参数。
+`Calibrate()` 对阈值做网格搜索：
 
-### 校准流程
+1. 读取人工标注样本 `{statement_id, text, source_texts, human_label}`
+2. 遍历 `jaccard_direct_quote`、`jaccard_paraphrase`、`cosine_paraphrase` 组合（`cosine_source` 固定 0.35）
+3. 以排序误差加权选择最优阈值（210 组）
+4. 计算混淆矩阵并保存到 `wiki_calibration`
+5. 返回阈值、`false_degradation_rate`、`miss_rate`、`misclassified`
 
-1. 收集人工标注样本（`CalibrationSample`）
-2. 运行评估（`evaluate_thresholds`）生成混淆矩阵
-3. 分析混淆矩阵，建议阈值调整
-4. 重复最多 3 轮，直到分数 < 0.1 或达到最大轮数
-5. 保存最佳阈值和混淆矩阵到数据库
-
-### 校准指标
-
-| 指标 | 说明 |
-|------|------|
-| `false_degradation_rate` | 错误降级率：高信任级别被错误降级 |
-| `miss_rate` | 遗漏率：应降级但未降级 |
-
-### 重新校准触发条件
-
-Wiki 页面数增长超过上次校准样本数的配置百分比时，建议重新校准。
+`wiki_calibration_retrigger_pct` 目前只是配置项，代码不会自动触发重新校准。
 
 ## RAG 集成
 
-Wiki 系统与 RAG 系统深度集成：
-
 | 集成点 | 方向 | 说明 |
 |--------|------|------|
-| 源文档 → Wiki | RAG → Wiki | RAG 摄取文档后触发 Wiki 页面生成 |
-| Wiki 查询 → RAG | Wiki → RAG | 置信度不足时退回到纯 RAG 搜索 |
-| RAG chunk 更新 → Wiki | RAG → Wiki | chunk 更新触发相关 Wiki 声明重新验证 |
-| ChromaDB 共享 | 双向 | Wiki 页面索引到 ChromaDB 的 `wiki` 命名空间 |
+| 源文档 → Wiki | RAG → Wiki | Wiki 摄取读取该 source URI 的 RAG chunks |
+| Wiki 查询 → RAG | Wiki → RAG | 置信度不足时退回 RAG 搜索 |
+| RAG chunk 更新 → Wiki | RAG → Wiki | chunk 更新触发相关声明重新验证 |
+| 共享数据库 | 双向 | Wiki 表与 RAG catalog 同在 `rag_catalog.db` |
 
 ## 数据库表
-
-Wiki 系统使用与 `KnowledgeBaseCatalog` 共享的 SQLite 数据库（`rag_catalog.db`），通过 schema migration v2 添加以下表：
 
 | 表名 | 用途 |
 |------|------|
@@ -297,15 +262,11 @@ Wiki 系统使用与 `KnowledgeBaseCatalog` 共享的 SQLite 数据库（`rag_ca
 
 ### wiki init
 
-初始化 Wiki 并绑定到 RAG 命名空间。
-
 ```bash
 nexus wiki init <namespace>
 ```
 
 ### wiki ingest
-
-摄取源文档到 Wiki。
 
 ```bash
 nexus wiki ingest <source_path> --namespace <ns> --type <page_type>
@@ -315,8 +276,6 @@ nexus wiki ingest <source_path> --namespace <ns> --type <page_type>
 - `--type` / `-t`：页面类型（`entity` / `concept` / `overview` / `source_summary`）
 
 ### wiki query
-
-基于置信度路由查询 Wiki。
 
 ```bash
 nexus wiki query "<question>" --namespace <ns> --rag-fallback
@@ -328,49 +287,27 @@ nexus wiki query "<question>" --namespace <ns> --rag-fallback
 
 ### wiki lint
 
-运行 Wiki 健康检查。
-
 ```bash
-nexus wiki lint --namespace <ns> --enqueue/--no-enqueue
+nexus wiki lint --namespace <ns>
 ```
 
-- `--enqueue`：将问题添加到审查队列（默认开启）
-
-### wiki review list
-
-列出审查队列项。
+### wiki review list / resolve / process
 
 ```bash
 nexus wiki review list --status pending --limit 20
-```
-
-### wiki review resolve
-
-解决审查项。
-
-```bash
 nexus wiki review resolve <item_id>
-```
-
-### wiki review process
-
-处理超期审查项（自动降级）。
-
-```bash
 nexus wiki review process
 ```
 
-### wiki stats
-
-显示 Wiki 健康统计。
+### wiki stats / backfill / full-check
 
 ```bash
 nexus wiki stats --namespace <ns>
+nexus wiki backfill --namespace <ns>
+nexus wiki full-check --namespace <ns>
 ```
 
 ### wiki calibrate
-
-使用人工标注样本运行阈值校准。
 
 ```bash
 nexus wiki calibrate <sample_file.json>
@@ -382,19 +319,10 @@ nexus wiki calibrate <sample_file.json>
   {
     "statement_id": "stmt_001",
     "text": "声明文本...",
-    "source_chunk_ids": ["chunk_001"],
     "source_texts": ["源 chunk 文本..."],
     "human_label": "direct_quote"
   }
 ]
-```
-
-### wiki full-check
-
-运行完整健康检查（统计 + lint）。
-
-```bash
-nexus wiki full-check --namespace <ns>
 ```
 
 ## API 端点参考
@@ -404,7 +332,7 @@ nexus wiki full-check --namespace <ns>
 | 方法 | 端点 | 说明 |
 |------|------|------|
 | `GET` | `/stats?namespace=<ns>` | 获取 Wiki 健康统计 |
-| `GET` | `/pages?namespace=<ns>&limit=100` | 列出所有 Wiki 页面 |
+| `GET` | `/pages?namespace=<ns>&limit=100` | 列出 Wiki 页面 |
 | `GET` | `/pages/{page_id}` | 获取单个页面详情（含 statements） |
 | `DELETE` | `/pages/{page_id}` | 删除 Wiki 页面 |
 | `POST` | `/query` | 查询 Wiki（body: `{question, namespace, force_rag}`） |
@@ -414,6 +342,7 @@ nexus wiki full-check --namespace <ns>
 | `GET` | `/review?status=<status>&limit=50` | 列出审查队列 |
 | `POST` | `/review/resolve` | 解决审查项（body: `{item_id}`） |
 | `POST` | `/review/process` | 处理超期审查项 |
+| `POST` | `/backfill` | 从 RAG 文档重建 Wiki |
 | `GET` | `/calibration` | 获取最新校准状态 |
 
 ## 相关文档

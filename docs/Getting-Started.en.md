@@ -4,6 +4,8 @@
 
 ## Installation
 
+Go 1.26 or newer is required.
+
 ```bash
 cd go
 go build -o nexus ./cmd/nexus
@@ -20,10 +22,10 @@ Optional runtimes:
 ./nexus init
 ```
 
-Interactive input:
-- **LLM API Key** (required)
-- **Model ID** (default `deepseek/deepseek-v4-flash`)
-- **Base URL** (default `https://api.deepseek.com`)
+Interactive input (all three are required):
+- **LLM API Key**
+- **Model ID** (for example `deepseek-v4-flash`)
+- **Base URL** (must start with `http://` or `https://`)
 
 Config is written to `~/.agentnexus/config.yaml`.
 
@@ -33,13 +35,13 @@ Config is written to `~/.agentnexus/config.yaml`.
 ./nexus tui
 ```
 
-Shortcuts: `Ctrl+Q` quit, `Ctrl+L` clear screen, `Tab` focus switch.
+Shortcuts: `Enter` send, `Ctrl+C`/`Ctrl+Q` quit (cancels a running turn first), `Ctrl+N` new session, `Ctrl+P` toggle plan mode, `Ctrl+E` cycle thinking effort, `Ctrl+L` clear display, `PgUp`/`PgDn`/`Home`/`End` scroll; while waiting for confirmation press `y` to approve, `n` or `Esc` to deny. A sidebar appears when the terminal is at least 110 columns wide.
 
 Resume a previous session:
 
 ```bash
-./nexus --continue                   # Resume most recent TUI session
-./nexus --continue <session_id>      # Resume a specific session
+./nexus --continue                    # Resume most recent TUI session
+./nexus --continue=<session_id>       # Resume a specific session
 ```
 
 ## Start API Server
@@ -47,10 +49,10 @@ Resume a previous session:
 ```bash
 ./nexus serve                      # Default port 18765
 ./nexus serve --port 3000          # Custom port
-./nexus serve --no-auth            # Disable authentication
+./nexus serve --no-auth            # Disable WebSocket token auth
 ```
 
-Starts the HTTP/WebSocket API server for desktop GUI clients.
+Starts the HTTP/WebSocket API server on `127.0.0.1:18765` for desktop GUI clients. When ready it prints a JSON line with the port and auth token to stdout.
 
 ## Wiki Quick Start
 

@@ -4,94 +4,146 @@
 
 ## Overview
 
-- **CLI**: Built on **Typer** framework, root command `nexus`, provides 10 top-level commands + 7 subcommand groups with 83 leaf commands
-- **TUI**: Built on **Textual** with a single-column chat layout using the terminal's default foreground, background and ANSI colors. See [TUI commands](tui-commands.md) for current controls.
+- **CLI** uses **Cobra**. The root command is `nexus`; the command tree lives in `go/internal/cli/root.go` and the sibling command files. See the [Commands Reference](Commands.en.md) for every command and flag.
+- **TUI** uses **Bubble Tea** and **Lip Gloss**, implemented in `go/internal/cli/tui.go`, `tui_bubble.go`, `tui_ui.go` and `tui_commands.go`. An interactive terminal launches the full-screen TUI; when stdin is not a terminal, `nexus tui` falls back to line mode.
 
 ## CLI Command Structure
 
-### Top-Level Commands
+The Cobra tree combines 10 direct commands, 8 subcommand groups, plus the built-in `completion` and `help`.
 
-| Command | File | Description |
-| --- | --- | --- |
-| `nexus version` | `cli/__init__.py` | Show version (v0.1.0) |
-| `nexus config` | `cli/config.py` | View/modify configuration |
-| `nexus init` | `cli/config.py` | First-time setup wizard |
-| `nexus serve` | `cli/serve_cmd.py` | Start HTTP/WebSocket API server |
-| `nexus health` | `cli/health_cmd.py` | System health check |
-| `nexus stats` | `cli/stats.py` | Token cost statistics |
-| `nexus audit` | `cli/audit.py` | Tool call audit log |
-| `nexus alerts` | `cli/alerts_cmd.py` | Alert history |
-| `nexus sessions` | `cli/sessions.py` | Session management |
-| `nexus tui` | `cli/tui_cmd.py` | Launch terminal chat UI |
+```
+nexus
+├── init / config / version
+├── sessions [-n N] [-r ID]
+├── tui
+├── --continue[=<session_id>]
+├── serve [--host H] [--port N] [--no-auth]
+├── stats [-d N]
+├── audit [-n N] [-t TOOL]
+├── health
+├── alerts [-d N] [-s SEVERITY]
+├── completion bash|zsh|fish|powershell
+├── kb        add | list | search | reconcile | prepare
+├── wiki      init | ingest | query | lint | stats | backfill | full-check | calibrate | review
+├── memory    list | clear | project | pending | approve | reject | stats | reflect
+├── logs      list | view
+├── skill     list | get | validate | use | reset | status | init
+├── hooks     list | journal | trust approve|revoke
+├── mcp       status | tools | resources | prompts | retry | reload | enable | disable
+└── eval      tasks | validate | run | suites | suite-run | compare | reports | stats | rag |
+              agent | ci | trajectory | transcript | tool-selection | coherence | memory |
+              component | code-bench | humaneval | swe-bench | fine-grained | memory-bench |
+              hallucination | calibrate | fg | task | suite | baseline | benchmark
+```
 
-### Subcommand Groups
-
-| Group | Commands | Description |
-| --- | --- | --- |
-| `nexus kb` | add, list, search | Knowledge base management |
-| `nexus wiki` | init, ingest, query, lint, stats, calibrate, full-check, review | Hybrid Wiki + RAG system |
-| `nexus memory` | list, clear | Long-term memory management |
-| `nexus logs` | list, view | Trace log viewer |
-| `nexus skill` | list, init, validate, use, reset, status | Skill/workflow management |
-| `nexus eval` | 14 direct commands + task/suite/transcript subgroups | Evaluation system (most complex) |
+`eval` keeps both flat entry points (`eval baseline save`, `eval suite-run`) and nested ones (`eval suite baseline save`). Both use the same `EvalService`.
 
 ## TUI Architecture
 
-### Screen Layout
+### Layout
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ Top Bar (workspace/branch/model/hotkeys)                  │
+│ Header: AgentNexus · model · workspace · PLAN/effort/ctx  │
 ├─────────────────────────────────────────┬────────────────┤
-│                                         │                │
-│           Chat Area                     │  Side Panel    │
-│         (Message Stream)                │  (Info Panel)  │
-│                                         │                │
-│                                         │  ┌ Model       │
-│                                         │  ├ Task Timeline│
-│                                         │  ├ Todo List   │
-│                                         │  ├ Tools       │
-│                                         │  ├ MCP         │
-│                                         │  ├ Skill       │
-│                                         │  └ Session     │
+│                                         │  Sidebar       │
+│  Transcript                             │  Session       │
+│  (user / assistant / tool / result /    │  Model         │
+│   thinking / error)                     │  Context       │
+│                                         │  Activity      │
+│                                         │  todo/subagent │
 ├─────────────────────────────────────────┴────────────────┤
-│ Input Bar (> input field)                                 │
+│ Composer: ❯ input                                         │
+│           hints                                           │
 ├──────────────────────────────────────────────────────────┤
-│ HUD (model | context bar | tokens | version | workdir)   │
+│ Footer: activity (Ready / Thinking / action) · hints      │
 └──────────────────────────────────────────────────────────┘
 ```
 
-### Widget Components
+Width breakpoints live in `View()`:
 
-| Widget | File | Description |
-| --- | --- | --- |
-| `ChatScreen` | `tui/screens/chat.py` | Main screen, all interaction logic (1757+ lines) |
-| `InputBar` | `tui/widgets/input_bar.py` | Bottom input area, sends `AppSubmit` message |
-| `ChatMessage` | `tui/widgets/message.py` | Chat message rendering with code block support |
-| `ToolCall` | `tui/widgets/message.py` | Tool call display (warm orange border) |
-| `HUD` | `tui/widgets/hud.py` | Bottom status bar with context window `█░` progress |
-| `SidePanel` | `tui/widgets/side_panel.py` | Right info panel (7 sections) |
-| `ConfirmDialog` | `tui/widgets/confirm_dialog.py` | HITL confirmation modal |
+- At `>= 110` columns, a 30-column sidebar is rendered on the right and the main area shrinks
+- Below 110 columns the TUI uses a single column and hides the sidebar
+- Below 60 columns the footer hint is shortened; below 58 columns help entries switch to a compact two-line format
+- Width below 40 is clamped to 40; height below 10 is clamped to 10
+
+### Rendering Components
+
+| Component | File | Description |
+|------|------|------|
+| `bubbleModel` | `go/internal/cli/tui_bubble.go` | Bubble Tea model: keys, session, events and confirmations |
+| `View` / layout | `go/internal/cli/tui_ui.go` | Header, transcript, composer, footer, sidebar, help and confirmation dialog |
+| Slash commands | `go/internal/cli/tui_bubble.go`, `tui_commands.go` | Core and extended command implementations |
+| Line mode | `go/internal/cli/tui.go` | Reduced REPL when stdin is not interactive |
+
+Agent events reach Bubble Tea through a buffered channel: `token`, `tool_call`, `tool_result`, `thinking`/`reasoning`, `confirm_request`, `answer`, `error`, `turn_done`.
+
+### Keybindings
+
+| Key | Action |
+|------|------|
+| `Enter` | Send the current input |
+| `Ctrl+C` / `Ctrl+Q` | Quit when idle; cancel the running turn first when busy |
+| `Ctrl+N` | Create a new session |
+| `Ctrl+P` | Toggle plan mode |
+| `Ctrl+E` | Cycle thinking effort `none → low → medium → high` |
+| `Ctrl+L` | Clear the display |
+| `PgUp` / `PgDn` | Scroll up/down by 8 lines |
+| `Home` / `End` | Jump to the top/bottom of the transcript |
+| `Esc` | Close help; deny in a confirmation dialog |
+| `y` / `n` | Approve / deny in a confirmation dialog |
+| `Backspace`, character keys, space | Edit the input |
+
+`/help` opens the help panel; `Esc` closes it. Typing `/` shows up to six command suggestions.
+
+### Confirmation Flow
+
+Tools that require HITL emit `confirm_request`. The TUI renders a summary dialog; `y` approves and `n` or `Esc` denies. The result is returned to the waiting tool call through `Runtime.ResolveConfirmation`.
 
 ### Built-in Slash Commands
 
 | Command | Description |
-| --- | --- |
-| `/help` | Show help |
-| `/clear [--all]` | Clear screen (clears checkpoints with `--all`) |
-| `/undo` / `/redo` | Checkpoint navigation |
-| `/compact [instructions]` | Compress conversation context |
-| `/sessions` | List historical sessions |
-| `/skill status/list/use/...` | Skill management |
-| `/mcp status/tools/...` | MCP management |
-| `/exit` | Exit TUI |
+|------|------|
+| `/help` | Toggle command and keybinding help |
+| `/status` | Session, plan mode, skill, step and token status |
+| `/clear` | Clear display and conversation context |
+| `/session` | Show session ID and workspace |
+| `/plan on\|off` | Set plan mode |
+| `/effort none\|low\|medium\|high`, `/think ...` | Set thinking effort; `default` restores the default |
+| `/stop` | Cancel the running task |
+| `/todo` | Show the todo list |
+| `/subagents [list\|cancel ID\|send ID TEXT]` | Inspect or manage subagents |
+| `/timeline` | Recent session events |
+| `/context RUN_ID STEP_ID` | Show a context snapshot |
+| `/recover [status\|retry\|save]` | Recovery status and save retry |
+| `/undo` / `/redo` / `/reset` | Checkpoint operations |
+| `/compact [instructions]` | Compact session memory |
+| `/new` / `/sessions` / `/resume ID` | Create, list and restore sessions |
+| `/skills` / `/skill ID` | List or select a skill |
+| `/memory [list\|search\|short\|delete\|clear\|reflect]` | Memory operations |
+| `/kb [list\|search\|ingest]` | Knowledge base operations |
+| `/wiki [list\|stats\|query\|lint\|reviews\|text]` | Wiki operations |
+| `/stats [days]` / `/logs` / `/trace ID` | Runtime statistics and traces |
+| `/health` / `/alerts [days]` / `/audit` | Health checks, alerts and audit |
+| `/settings` / `/model` / `/providers` / `/persona` | Configuration summary and model info |
+| `/plugin` | Skill, hook and MCP discovery |
+| `/eval [tasks\|suites\|run SUITE]` | Evaluation entry points |
+| `/attach [list\|add PATH\|remove INDEX\|clear]` | Attachments |
+| `/draft [show\|load PATH\|clear\|send]` | Drafts |
+| `/quit`, `/exit` | Exit |
+
+See [TUI commands](tui-commands.md) for details.
+
+### Line Mode
+
+When stdin is not a character device, `nexus tui` uses `runLineTUI` with a smaller command set: `/help`, `/session`, `/status`, `/config`, `/sessions`, `/new`, `/resume ID`, `/history [N]`, `/search TEXT`, `/clear`, `/plan on|off`, `/skills`, `/skill ID`, `/todos`, `/memory`, `/effort LEVEL`, `/exit`, `/quit`. Tool confirmations are read from the next line with a `[y/N]` prompt.
 
 ## Design Patterns
 
 | Pattern | Application |
-| --- | --- |
-| **Typer Sub-app Nesting** | eval module 3 levels deep (eval > task/suite > baseline) |
-| **Deferred Import** | CLI commands use lazy `from ... import` inside functions |
-| **Textual Message Bus** | Components communicate via `Message` system |
-| **ChatService Abstraction** | ChatScreen wraps agent interaction through ChatService |
-| **Reactive Updates** | SidePanel uses `_refresh_section()` for per-section updates |
+|------|------|
+| **Cobra command tree** | One `newXxxCommand()` per domain, errors returned through `RunE` |
+| **Bubble Tea Elm architecture** | `Update` handles keys and events, `View` renders, `Init` subscribes to the event channel |
+| **Lip Gloss styling** | `AdaptiveColor` supports light/dark terminals; colors centralized in `tui_ui.go` |
+| **Event channel** | Agent callbacks write to a buffered channel so the reasoning loop never blocks |
+| **Shared runtime** | CLI, TUI and desktop share `app.Runtime`, sessions, memory and evaluation services |
