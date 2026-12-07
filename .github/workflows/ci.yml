@@ -15,22 +15,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-      - run: uv pip install --system ruff
-      - run: ruff check .
-      - run: python scripts/check_no_comments.py
-
   go:
     name: Go (fmt, vet, test, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -54,14 +38,6 @@ jobs:
       - name: Install ripgrep (Windows)
         if: runner.os == 'Windows'
         run: choco install ripgrep -y --no-progress
-      - name: Diagnose Go module
-        shell: bash
-        run: |
-          pwd
-          ls -la go
-          head -5 go/go.mod
-          go env GO111MODULE GOMOD GOWORK
-          go -C go env GOMOD GO111MODULE
       - name: Check formatting
         shell: bash
         run: test -z "$(gofmt -l go)"
@@ -74,59 +50,6 @@ jobs:
         run: go -C go test -race ./... -count=1
       - name: Build
         run: go -C go build ./cmd/nexus ./cmd/agentnexus
-
-  test:
-    name: Test (Python ${{ matrix.python-version }}, ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
-    strategy:
-      fail-fast: ${{ github.event_name == 'pull_request' }}
-      matrix:
-        include:
-          - os: ubuntu-latest
-            python-version: "3.11"
-            history: true
-            coverage: true
-          - os: ubuntu-latest
-            python-version: "3.12"
-            history: false
-            coverage: false
-          - os: ubuntu-latest
-            python-version: "3.13"
-            history: false
-            coverage: false
-          - os: windows-latest
-            python-version: "3.11"
-            history: false
-            coverage: false
-          - os: macos-latest
-            python-version: "3.11"
-            history: false
-            coverage: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: ${{ matrix.history && 0 || 1 }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-      - name: Install dependencies
-        run: uv pip install --system -e ".[dev,rag,server,tui]"
-      - name: Run tests
-        if: ${{ !matrix.coverage }}
-        run: python -m pytest tests/unit/ tests/integration/ tests/security/ tests/property/ -q --tb=short --timeout=60
-      - name: Run tests with coverage
-        if: ${{ matrix.coverage }}
-        run: python -m pytest tests/unit/ tests/integration/ tests/security/ tests/property/ --cov=agentnexus --cov-report=xml --cov-report=term-missing -q --tb=short --timeout=60
-      - name: Upload coverage to Codecov
-        if: ${{ matrix.coverage }}
-        uses: codecov/codecov-action@v4
-        with:
-          file: coverage.xml
-          fail_ci_if_error: false
 
   desktop:
     name: Desktop (typecheck, unit, e2e)

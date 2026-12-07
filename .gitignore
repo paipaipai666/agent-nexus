@@ -57,6 +57,8 @@ perf_test_compact_*.jsonl
 ERROR/*.stackdump
 **/traces/
 config/
+!go/internal/config/
+!go/internal/config/**
 .mcp.json
 experiments/
 **/.codegraph/
