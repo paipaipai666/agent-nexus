@@ -115,8 +115,10 @@ describe('Desktop initial window', () => {
     expect(fixture.spawn).not.toHaveBeenCalled()
   })
 
-  it('shows the local waiting page before loading the development renderer', async () => {
+  it('starts the Go backend before loading the development renderer', async () => {
     vi.stubEnv('VITE_DEV_SERVER_URL', 'http://localhost:5173/')
+    fixture.exists.mockReturnValue(true)
+    fixture.health = [503, 200]
     await import('../../electron/main')
     await flush()
     expect(fixture.window.loadURL).not.toHaveBeenCalled()
@@ -127,6 +129,7 @@ describe('Desktop initial window', () => {
 
     expect(fixture.window.show).toHaveBeenCalledOnce()
     expect(fixture.window.loadURL).toHaveBeenCalledWith('http://127.0.0.1:5173/')
-    expect(fixture.spawn).not.toHaveBeenCalled()
+    expect(fixture.spawn).toHaveBeenCalledOnce()
+    expect(fixture.window.webContents.send).not.toHaveBeenCalled()
   })
 })

@@ -4,22 +4,52 @@
 
 ## Environment Setup
 
+The Go backend is the release target. The desktop app remains Electron/React.
+
+```bash
+cd go
+go test ./... -count=1
+cd ../desktop
+npm ci
+npm run build:backend
+npm run build
+```
+
+Optional runtimes: `bubblewrap` (Linux native sandbox), Docker, `sandbox-exec` (macOS built in), Windows 10/11 Low Integrity sandbox.
+
+Python remains the parity oracle:
+
 ```bash
 pip install -e ".[dev,eval]"
 ```
 
-Optional runtimes: `sentence-transformers` (embedding), `pytesseract` (OCR), `scipy` (calibration), `bubblewrap` (Linux sandbox), Docker.
-
 ## Development Commands
 
 ```bash
-ruff check agentnexus/ tests/            # Lint
-python -m pytest tests/ -v               # Full test suite
-python -m pytest tests/unit/ -v          # Unit tests
-python -m pytest tests/integration/ -v   # Integration tests
-python -m pytest tests/perf/ -v --benchmark-only
-python -m pytest tests/ -v --cov=agentnexus --cov-report=html
-pyinstaller agentnexus.spec --noconfirm  # Package
+cd go
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+go test -race ./... -count=1
+go build ./cmd/nexus ./cmd/agentnexus
+```
+
+Desktop:
+
+```bash
+cd desktop
+npm run build:backend   # current-platform Go backend -> desktop/backend
+npm run electron:dev    # build backend and start Electron in dev mode
+npx tsc --noEmit
+npx vitest run
+npm run build           # Go backend + Vite + electron-builder
+```
+
+Python oracle:
+
+```bash
+ruff check agentnexus/ tests/
+python -m pytest tests/ -v
 ```
 
 ## Test Directory
@@ -40,10 +70,15 @@ temp_agentnexus_home  # Temporary isolated data directory
 mock_llm              # Mock AgentLLM.think()
 ```
 
-## CI Pipeline
+## Release Build
+
+`desktop/scripts/build-backend.mjs` cross-compiles the Go backend. `electron-builder` copies only Go binaries; it no longer packages `_internal` or a PyInstaller directory.
+
+CI pipeline:
 
 ```
-push/PR → ruff lint → pytest tests/ -v → eval sanity → [tag: v*] PyInstaller
+push/PR -> Go fmt/vet/test/race -> desktop typecheck/unit/e2e -> eval validate
+tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> smoke test
 ```
 
 ## Sync Checklist
@@ -52,7 +87,8 @@ push/PR → ruff lint → pytest tests/ -v → eval sanity → [tag: v*] PyInsta
 |------|----------|
 | New CLI command | `docs/commands.md` |
 | New config item | `docs/configuration.md` |
-| New dynamic import dependency | `agentnexus.spec` `hiddenimports` |
+| New shell backend | `go/internal/tools/shell_native_*.go` and its tests |
+| New desktop resource | `desktop/electron-builder.yml` and `desktop/scripts/build-backend.mjs` |
 | New tool | `docs/architecture.md` tool table |
 
 ## Known Issues

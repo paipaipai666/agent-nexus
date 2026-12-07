@@ -85,9 +85,24 @@ function killBackendTree(signal: NodeJS.Signals, proc = backendProcess) {
 }
 
 function getBackendBinaryPath(): string {
-  const resourcePath = process.resourcesPath || path.join(__dirname, '..')
-  const ext = process.platform === 'win32' ? '.exe' : ''
-  return path.join(resourcePath, 'backend', `agentnexus${ext}`)
+  const backendDir = isDev()
+    ? path.join(__dirname, '..', 'backend')
+    : path.join(process.resourcesPath || path.join(__dirname, '..'), 'backend')
+  const candidates: string[] = []
+  if (process.platform === 'win32') {
+    candidates.push('agentnexus.exe')
+  } else if (process.platform === 'darwin') {
+    candidates.push(`agentnexus-${process.arch === 'arm64' ? 'arm64' : 'x64'}`)
+    candidates.push('agentnexus')
+  } else {
+    candidates.push('agentnexus')
+    candidates.push(`agentnexus-linux-${process.arch === 'arm64' ? 'arm64' : 'x64'}`)
+  }
+  for (const candidate of candidates) {
+    const fullPath = path.join(backendDir, candidate)
+    if (fs.existsSync(fullPath)) return fullPath
+  }
+  return path.join(backendDir, candidates[0])
 }
 
 function checkLiveness(): Promise<boolean> {
@@ -267,6 +282,7 @@ async function createWindow() {
     await window.loadFile(path.join(assetsDirectory, 'loading.html'))
     await firstFrame
     if (window.isDestroyed()) return
+    const starting = backendRecovery.recover()
 
     if (development) {
       const devUrl = (process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173/')
@@ -289,9 +305,13 @@ async function createWindow() {
         }
       }
       await loadDev()
+      const ready = await starting
+      backendReady = ready
+      if (!window.isDestroyed() && !ready) {
+        window.webContents.send('backend-error', backendError || '后端启动失败，请重试连接或重启后端。')
+      }
       if (!window.isDestroyed()) window.webContents.openDevTools()
     } else {
-      const starting = backendRecovery.recover()
       await window.loadFile(path.join(assetsDirectory, 'index.html'))
       const ready = await starting
       backendReady = ready

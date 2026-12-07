@@ -79,8 +79,8 @@ func TestPromptParity(t *testing.T) {
 	writeFile(t, filepath.Join(longDir, "AGENTS.md"), strings.Repeat("x", 9000))
 
 	now := time.Date(2026, 12, 7, 10, 30, 0, 0, time.FixedZone("CST", 8*3600))
-	environment := EnvironmentBlock(nested, now)
-	wantEnvironment := strings.ReplaceAll(fixture["environment"].(string), "<ROOT>", root)
+	environment := normalizeEnvironment(EnvironmentBlock(nested, now), root)
+	wantEnvironment := normalizeEnvironment(strings.ReplaceAll(fixture["environment"].(string), "<ROOT>", root), root)
 	if environment != wantEnvironment {
 		t.Fatalf("environment mismatch:\n got %q\nwant %q", environment, wantEnvironment)
 	}
@@ -134,6 +134,18 @@ func writeFile(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
+}
+
+func normalizeEnvironment(value, root string) string {
+	value = strings.ReplaceAll(value, root, "<ROOT>")
+	value = strings.ReplaceAll(value, `\`, "/")
+	lines := strings.Split(value, "\n")
+	for index, line := range lines {
+		if strings.HasPrefix(line, "操作系统: ") {
+			lines[index] = "操作系统: <OS>"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func normalizePromptString(value, root string) string {

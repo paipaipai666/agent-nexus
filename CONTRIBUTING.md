@@ -21,6 +21,18 @@ LLM 输入的 prompt 和响应已记录在 trace 的 `input`/`output` 字段。
 
 ## 开发环境
 
+Go 后端是发布目标，桌面端使用 Electron/React。
+
+```bash
+cd go
+go test ./... -count=1
+cd ../desktop
+npm ci
+npm run build:backend
+```
+
+Python 仍作为 parity oracle：
+
 ```bash
 pip install -e ".[dev,eval]"
 ```
@@ -38,13 +50,27 @@ pip install -e ".[dev,eval]"
 提交 PR 前必过：
 
 ```bash
-ruff check agentnexus/ tests/                    # 零告警
-python -m pytest tests/ -v                        # 全绿
+cd go
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+go test -race ./... -count=1
+cd ../desktop
+npx tsc --noEmit
+npx vitest run
 ```
 
 涉及评估系统时另外运行：
 ```bash
-nexus eval ci -d 7                                # CI 评估
+cd go
+go run ./cmd/nexus eval validate
+go run ./cmd/nexus eval ci -d 7
+```
+
+Python oracle 变更仍需：
+```bash
+ruff check agentnexus/ tests/
+python -m pytest tests/ -v
 ```
 
 代码覆盖率不应显著下降（CI 会检查）。
@@ -133,10 +159,10 @@ PR 标题格式：`<type>: <简短描述>`
 项目经理执行：
 
 ```bash
-# 1. 更新版本号（pyproject.toml + agentnexus/__init__.py）
+# 1. 更新版本号（go/internal/cli/root.go；Python oracle 同步更新 pyproject.toml）
 # 2. 更新 CHANGELOG
 # 3. git tag v0.x.x && git push origin v0.x.x
-# 4. CI 自动构建跨平台二进制并发布 GitHub Release
+# 4. CI 交叉编译 Go 后端，electron-builder 打包，smoke test 后发布 GitHub Release
 ```
 
-CI 中 `release.yml` 的构建步骤用到 `agentnexus.spec`，因此 spec 文件必须与源码同步更新。
+`release.yml` 校验 tag 与 `go/internal/cli/root.go` 的 `Version` 一致。PyInstaller 不再参与发布。

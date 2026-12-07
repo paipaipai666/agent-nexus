@@ -4,22 +4,52 @@
 
 ## 环境搭建
 
+Go 后端是发布目标，桌面端仍使用 Electron/React。
+
+```bash
+cd go
+go test ./... -count=1
+cd ../desktop
+npm ci
+npm run build:backend
+npm run build
+```
+
+可选运行时：`bubblewrap`（Linux 原生沙箱）、Docker、`sandbox-exec`（macOS 自带）、Windows 10/11 的 Low Integrity 沙箱。
+
+Python 仍作为 parity oracle 保留：
+
 ```bash
 pip install -e ".[dev,eval]"
 ```
 
-可选运行时：`sentence-transformers`（嵌入）、`pytesseract`（OCR）、`scipy`（校准）、`bubblewrap`（Linux 沙箱）、Docker。
-
 ## 开发命令
 
 ```bash
-ruff check agentnexus/ tests/            # Lint
-python -m pytest tests/ -v               # 全量测试
-python -m pytest tests/unit/ -v          # 单元
-python -m pytest tests/integration/ -v   # 集成
-python -m pytest tests/perf/ -v --benchmark-only
-python -m pytest tests/ -v --cov=agentnexus --cov-report=html
-pyinstaller agentnexus.spec --noconfirm  # 打包
+cd go
+gofmt -w .
+go vet ./...
+go test ./... -count=1
+go test -race ./... -count=1
+go build ./cmd/nexus ./cmd/agentnexus
+```
+
+桌面端：
+
+```bash
+cd desktop
+npm run build:backend   # 当前平台 Go 后端 → desktop/backend
+npm run electron:dev    # 构建后端并启动 Electron 开发模式
+npx tsc --noEmit
+npx vitest run
+npm run build           # Go 后端 + Vite + electron-builder
+```
+
+Python oracle：
+
+```bash
+ruff check agentnexus/ tests/
+python -m pytest tests/ -v
 ```
 
 ## 测试目录
@@ -40,10 +70,15 @@ temp_agentnexus_home  # 临时隔离数据目录
 mock_llm              # Mock AgentLLM.think()
 ```
 
-## CI 流程
+## 发布构建
+
+`desktop/scripts/build-backend.mjs` 用交叉编译生成 Go 后端。`electron-builder` 只复制 Go 二进制，不再打包 `_internal` 或 PyInstaller 目录。
+
+CI 流程：
 
 ```
-push/PR → ruff lint → pytest tests/ -v → eval sanity → [tag: v*] PyInstaller
+push/PR → Go fmt/vet/test/race → desktop typecheck/unit/e2e → eval validate
+tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → smoke test
 ```
 
 ## 同步清单
@@ -52,7 +87,8 @@ push/PR → ruff lint → pytest tests/ -v → eval sanity → [tag: v*] PyInsta
 |------|----------|
 | 新 CLI 命令 | `docs/commands.md` |
 | 新配置项 | `docs/configuration.md` |
-| 新动态导入依赖 | `agentnexus.spec` 的 `hiddenimports` |
+| 新 shell 后端 | `go/internal/tools/shell_native_*.go` 和对应测试 |
+| 新桌面资源 | `desktop/electron-builder.yml` 与 `desktop/scripts/build-backend.mjs` |
 | 新工具 | `docs/architecture.md` 工具表 |
 
 ## 已知问题

@@ -16,8 +16,6 @@ win:
   extraResources:
     - from: "backend/agentnexus.exe"
       to: "backend/agentnexus.exe"
-    - from: "backend/_internal"
-      to: "backend/_internal"
 
 mac:
   target:
@@ -25,11 +23,14 @@ mac:
       arch:
         - x64
         - arm64
+  binaries:
+    - "Contents/Resources/backend/agentnexus-x64"
+    - "Contents/Resources/backend/agentnexus-arm64"
   extraResources:
-    - from: "backend/agentnexus"
-      to: "backend/agentnexus"
-    - from: "backend/_internal"
-      to: "backend/_internal"
+    - from: "backend/agentnexus-x64"
+      to: "backend/agentnexus-x64"
+    - from: "backend/agentnexus-arm64"
+      to: "backend/agentnexus-arm64"
 
 linux:
   target:
@@ -39,8 +40,6 @@ linux:
   extraResources:
     - from: "backend/agentnexus"
       to: "backend/agentnexus"
-    - from: "backend/_internal"
-      to: "backend/_internal"
 
 nsis:
   oneClick: false

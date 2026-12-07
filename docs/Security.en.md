@@ -11,6 +11,24 @@ All tools pass through [ToolRegistry](Tool-Governance.en.md) gates: RBAC → Sch
 - `shell_exec` sandbox degradation chain: bubblewrap (Linux) / Seatbelt (macOS) / Low-IL restricted token + Job Object (Windows) → Docker (with daemon probe; a stopped daemon keeps the chain degrading) → warned local fallback
 - Shell 3-layer blacklist (general + platform + user-defined)
 - NFKC normalization to prevent Unicode bypass
+- Native sandbox environment filtering removes sensitive names such as `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `AUTH`, `COOKIE`, and `SESSION` so LLM keys and cloud credentials do not enter child processes
+
+### Native sandboxes
+
+| Platform | Isolation | Network | Files |
+|----------|-----------|---------|-------|
+| Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace writable; `/tmp` is tmpfs |
+| macOS | Seatbelt `sandbox-exec`, `deny default` | Network denied by default | System directories read-only; workspace and temp writable |
+| Windows | Restricted token removes all privileges; token lowered to Low Integrity; Job Object contains the process tree | Job network rate limited to 1 byte/s | Workspace recursively labeled Low IL; low-integrity processes cannot write Medium/High IL objects |
+
+Windows details:
+
+- The workspace is persistently labeled Low Integrity. Files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
+- Low Integrity restricts writes and privilege escalation, not reads. Use the Docker backend when read isolation matters.
+- The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, desktop and clipboard UI restrictions, and terminates the full tree on timeout.
+- Apple marks `sandbox-exec` deprecated, but it remains the available Seatbelt entry point for arbitrary command-line processes.
+
+The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`, process limits, and a memory limit. `auto` falls back to warned local execution only after every native backend fails. Explicit `native` or `docker` never degrades silently.
 
 ## Path Sandbox (file tools)
 

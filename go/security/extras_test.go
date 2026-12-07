@@ -93,9 +93,6 @@ func TestLoadYAMLKeepsSQLAndShellStringsInert(t *testing.T) {
 	}
 }
 
-// The following are Python-only seams. Each is skipped explicitly so the port
-// record shows what was intentionally not covered and why.
-
 func TestPIIMaskingPort(t *testing.T) {
 	text := "mail alice@example.com key sk-abcdefghijklmnopqrstuvwxyz012345 phone 13812345678"
 	if !pii.Contains(text) {
@@ -129,10 +126,6 @@ func TestParseMemoryPayloadPort(t *testing.T) {
 	if len(parsed) == 0 {
 		t.Fatalf("parsed = %v", parsed)
 	}
-}
-
-func TestShellSandboxSeamSkipped(t *testing.T) {
-	t.Skip("Python-only seam: Go runNative is unavailable in this build and does not construct bubblewrap/seatbelt argument lists; Docker flags are covered indirectly by production tests")
 }
 
 func TestRegistryExplicitEmptyAllowedAgentsDenies(t *testing.T) {

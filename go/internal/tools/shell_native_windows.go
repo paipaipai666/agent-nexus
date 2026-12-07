@@ -1,0 +1,206 @@
+//go:build windows
+
+package tools
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const (
+	windowsDisableMaxPrivilege = 0x00000001
+	windowsJobNetRateControl   = 0x00000001
+	windowsJobNetMaxBandwidth  = 0x00000002
+)
+
+type jobObjectNetRateControlInformation struct {
+	MaxBandwidth uint64
+	ControlFlags uint32
+	DscpTag      byte
+}
+
+var (
+	windowsCreateRestrictedToken = windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateRestrictedToken")
+	windowsNtResumeProcess       = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
+	windowsPreparedWorkspaces    sync.Map
+)
+
+func runNative(command, workDir string, timeout int) (string, error) {
+	workDir, err := filepath.Abs(workDir)
+	if err != nil {
+		return "", shellUnavailable{message: "resolve sandbox workspace: " + err.Error()}
+	}
+	tempDir := filepath.Join(workDir, ".agentnexus-sandbox-tmp")
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		return "", shellUnavailable{message: "create sandbox temp: " + err.Error()}
+	}
+	if err := prepareLowIntegrityWorkspace(workDir); err != nil {
+		return "", shellUnavailable{message: err.Error()}
+	}
+	token, err := newLowIntegrityToken()
+	if err != nil {
+		return "", shellUnavailable{message: "create low-integrity token: " + err.Error()}
+	}
+	defer token.Close()
+	job, err := newSandboxJob()
+	if err != nil {
+		return "", shellUnavailable{message: "create sandbox job: " + err.Error()}
+	}
+	defer windows.CloseHandle(job)
+
+	cmd := localShellCommand(context.Background(), command)
+	cmd.Dir = workDir
+	cmd.Env = sandboxEnvironment(map[string]string{"TMP": tempDir, "TEMP": tempDir, "AGENTNEXUS_SANDBOX": "windows-low-il"})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	cmd.SysProcAttr.Token = syscall.Token(token)
+	cmd.SysProcAttr.CreationFlags = windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT
+	if err := cmd.Start(); err != nil {
+		return "", shellUnavailable{message: "start sandbox process: " + err.Error()}
+	}
+	processHandle, err := windows.OpenProcess(
+		windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE|windows.PROCESS_SUSPEND_RESUME|windows.SYNCHRONIZE,
+		false,
+		uint32(cmd.Process.Pid),
+	)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+		return "", shellUnavailable{message: "open sandbox process: " + err.Error()}
+	}
+	defer windows.CloseHandle(processHandle)
+	if err := windows.AssignProcessToJobObject(job, processHandle); err != nil {
+		_ = windows.TerminateProcess(processHandle, 1)
+		_, _ = cmd.Process.Wait()
+		return "", shellUnavailable{message: "assign sandbox job: " + err.Error()}
+	}
+	if err := resumeWindowsProcess(processHandle); err != nil {
+		_ = windows.TerminateJobObject(job, 1)
+		_, _ = cmd.Process.Wait()
+		return "", shellUnavailable{message: err.Error()}
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(time.Duration(timeout) * time.Second)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		code := 0
+		if err != nil {
+			exitError, ok := err.(*exec.ExitError)
+			if !ok {
+				return "", err
+			}
+			code = exitError.ExitCode()
+		}
+		return formatShellOutput(stdout.String(), stderr.String(), code), nil
+	case <-timer.C:
+		_ = windows.TerminateJobObject(job, 1)
+		<-done
+		return fmt.Sprintf("错误: 命令超时 (>%d秒): %s", timeout, truncateRunes(command, 200)), nil
+	}
+}
+
+func prepareLowIntegrityWorkspace(workDir string) error {
+	key := strings.ToLower(filepath.Clean(workDir))
+	if _, ok := windowsPreparedWorkspaces.Load(key); ok {
+		return nil
+	}
+	icacls, err := exec.LookPath("icacls")
+	if err != nil {
+		return fmt.Errorf("icacls is not available")
+	}
+	output, err := exec.Command(icacls, workDir, "/setintegritylevel", "(OI)(CI)Low", "/T", "/C", "/Q", "/L").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("label sandbox workspace low integrity: %s", strings.TrimSpace(string(output)))
+	}
+	windowsPreparedWorkspaces.Store(key, struct{}{})
+	return nil
+}
+
+func newLowIntegrityToken() (windows.Token, error) {
+	var base windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &base); err != nil {
+		return 0, err
+	}
+	defer base.Close()
+	var restricted windows.Token
+	result, _, callErr := windowsCreateRestrictedToken.Call(
+		uintptr(base),
+		windowsDisableMaxPrivilege,
+		0, 0,
+		0, 0,
+		0, 0,
+		uintptr(unsafe.Pointer(&restricted)),
+	)
+	if result == 0 {
+		if callErr == nil {
+			return 0, fmt.Errorf("CreateRestrictedToken failed")
+		}
+		return 0, callErr
+	}
+	lowSID, err := windows.StringToSid("S-1-16-4096")
+	if err != nil {
+		restricted.Close()
+		return 0, err
+	}
+	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: lowSID, Attributes: windows.SE_GROUP_INTEGRITY}}
+	if err := windows.SetTokenInformation(restricted, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
+		restricted.Close()
+		return 0, err
+	}
+	return restricted, nil
+}
+
+func newSandboxJob() (windows.Handle, error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+		windows.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION |
+		windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+	info.BasicLimitInformation.ActiveProcessLimit = 64
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
+		windows.CloseHandle(job)
+		return 0, err
+	}
+	ui := windows.JOBOBJECT_BASIC_UI_RESTRICTIONS{UIRestrictionsClass: windows.JOB_OBJECT_UILIMIT_DESKTOP |
+		windows.JOB_OBJECT_UILIMIT_DISPLAYSETTINGS |
+		windows.JOB_OBJECT_UILIMIT_EXITWINDOWS |
+		windows.JOB_OBJECT_UILIMIT_GLOBALATOMS |
+		windows.JOB_OBJECT_UILIMIT_HANDLES |
+		windows.JOB_OBJECT_UILIMIT_READCLIPBOARD |
+		windows.JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS |
+		windows.JOB_OBJECT_UILIMIT_WRITECLIPBOARD}
+	_, _ = windows.SetInformationJobObject(job, windows.JobObjectBasicUIRestrictions, uintptr(unsafe.Pointer(&ui)), uint32(unsafe.Sizeof(ui)))
+	network := jobObjectNetRateControlInformation{MaxBandwidth: 1, ControlFlags: windowsJobNetRateControl | windowsJobNetMaxBandwidth}
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectNetRateControlInformation, uintptr(unsafe.Pointer(&network)), uint32(unsafe.Sizeof(network))); err != nil {
+		windows.CloseHandle(job)
+		return 0, err
+	}
+	return job, nil
+}
+
+func resumeWindowsProcess(handle windows.Handle) error {
+	status, _, _ := windowsNtResumeProcess.Call(uintptr(handle))
+	if status != 0 {
+		return fmt.Errorf("resume sandbox process failed: 0x%x", status)
+	}
+	return nil
+}

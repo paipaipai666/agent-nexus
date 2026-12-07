@@ -54,18 +54,29 @@ User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
 
 ## Quick Start
 
+The release backend is Go. Python remains available as the parity oracle.
+
 ```bash
-# Install
-pip install -e ".[dev,eval]"
+cd go
+go build -o nexus ./cmd/nexus
 
 # Initialize (interactive setup)
-nexus init
+./nexus init
 
 # Start chatting
-nexus tui
+./nexus tui
 ```
 
-That's it. No API keys required for local models — just configure your LLM provider during `nexus init`.
+Desktop development and packaging:
+
+```bash
+cd desktop
+npm ci
+npm run electron:dev   # development
+npm run build          # Go backend + Electron installer
+```
+
+No API keys are required for local models. Configure your LLM provider during `nexus init`.
 
 ### More Commands
 

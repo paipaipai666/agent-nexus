@@ -54,18 +54,29 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 
 ## 快速开始
 
+发布后端是 Go。Python 继续作为 parity oracle 保留。
+
 ```bash
-# 安装
-pip install -e ".[dev,eval]"
+cd go
+go build -o nexus ./cmd/nexus
 
 # 初始化（交互式配置）
-nexus init
+./nexus init
 
 # 开始对话
-nexus tui
+./nexus tui
 ```
 
-就这么简单。本地模型无需 API Key —— `nexus init` 时配置你的 LLM 提供商即可。
+桌面端开发与打包：
+
+```bash
+cd desktop
+npm ci
+npm run electron:dev   # 开发模式
+npm run build          # Go 后端 + Electron 安装包
+```
+
+本地模型无需 API Key，`nexus init` 时配置你的 LLM 提供商即可。
 
 ### 更多命令
 

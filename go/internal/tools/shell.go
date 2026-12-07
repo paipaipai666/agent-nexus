@@ -163,16 +163,6 @@ func (t *Toolkit) ShellExec(params map[string]any) (any, error) {
 	return result, nil
 }
 
-func runNative(command, workDir string, timeout int) (string, error) {
-	if runtime.GOOS == "windows" {
-		return "", shellUnavailable{message: "Windows low-integrity sandbox is not available in this build"}
-	}
-	if runtime.GOOS == "darwin" {
-		return "", shellUnavailable{message: "Seatbelt sandbox is not available in this build"}
-	}
-	return "", shellUnavailable{message: "bubblewrap sandbox is not available in this build"}
-}
-
 func runDocker(command, workDir string, timeout int, cfg *config.Config) (string, error) {
 	docker, err := exec.LookPath("docker")
 	if err != nil {
@@ -204,17 +194,9 @@ func runDocker(command, workDir string, timeout int, cfg *config.Config) (string
 }
 
 func runLocally(command, workDir string, timeout int) string {
-	var cmd []string
-	if runtime.GOOS == "windows" {
-		cmd = []string{"cmd", "/c", command}
-	} else {
-		shell, err := exec.LookPath("sh")
-		if err != nil {
-			shell = "/bin/sh"
-		}
-		cmd = []string{shell, "-lc", command}
-	}
-	result, err := runCommand(cmd[0], cmd[1:], workDir, timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
+	defer cancel()
+	result, err := runPreparedCommand(ctx, localShellCommand(ctx, command), workDir)
 	if err != nil {
 		if _, isTimeout := err.(timeoutError); isTimeout {
 			return fmt.Sprintf("错误: 命令超时 (>%d秒): %s", timeout, truncateRunes(command, 200))
@@ -248,17 +230,34 @@ func (timeoutError) Error() string       { return "timeout" }
 func (missingInterpreter) Error() string { return "missing interpreter" }
 
 func runCommand(name string, args []string, workDir string, timeout int) (string, error) {
+	return runCommandEnv(name, args, workDir, timeout, nil)
+}
+
+func runCommandEnv(name string, args []string, workDir string, timeout int, environment []string) (string, error) {
 	if _, err := exec.LookPath(name); err != nil {
 		return "", missingInterpreter{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if environment != nil {
+		cmd.Env = environment
+	}
+	return runPreparedCommand(ctx, cmd, workDir)
+}
+
+func runPreparedCommand(ctx context.Context, cmd *exec.Cmd, workDir string) (string, error) {
 	cmd.Dir = workDir
+	configureProcess(cmd)
+	cmd.Cancel = func() error { return terminateProcessTree(cmd) }
+	cmd.WaitDelay = 2 * time.Second
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	if _, err := exec.LookPath(cmd.Path); err != nil {
+		return "", missingInterpreter{}
+	}
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", timeoutError{}
@@ -269,18 +268,22 @@ func runCommand(name string, args []string, workDir string, timeout int) (string
 	} else if err != nil {
 		return "", err
 	}
+	return formatShellOutput(stdout.String(), stderr.String(), code), nil
+}
+
+func formatShellOutput(stdout, stderr string, code int) string {
 	parts := []string{}
-	if text := trimRightSpace(stdout.String()); text != "" {
+	if text := trimRightSpace(stdout); text != "" {
 		parts = append(parts, "[stdout]\n"+text)
 	}
-	if text := trimRightSpace(stderr.String()); text != "" {
+	if text := trimRightSpace(stderr); text != "" {
 		parts = append(parts, "[stderr]\n"+text)
 	}
 	if len(parts) == 0 {
 		parts = append(parts, "[执行完成，无输出]")
 	}
 	parts = append(parts, fmt.Sprintf("exit_code: %d", code))
-	return strings.Join(parts, "\n"), nil
+	return strings.Join(parts, "\n")
 }
 
 func shellUnavailableMessage(failures []string) string {

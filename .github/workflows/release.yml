@@ -12,56 +12,42 @@ concurrency:
 
 jobs:
   build-backend:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-go@v5
         with:
-          python-version: '3.11'
-          cache: "pip"
-      - name: Validate version tag matches pyproject.toml
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Validate version tag matches Go CLI version
         shell: bash
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          FILE_VERSION=$(python -c "import re; f=open('pyproject.toml',encoding='utf-8').read(); m=re.search(r'^version\s*=\s*\"(.+?)\"',f,re.MULTILINE); print(m.group(1) if m else 'NOTFOUND')")
-          echo "Tag: $TAG_VERSION | pyproject.toml: $FILE_VERSION"
+          FILE_VERSION=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' go/internal/cli/root.go)
+          echo "Tag: $TAG_VERSION | Go CLI: $FILE_VERSION"
           if [ "$TAG_VERSION" != "$FILE_VERSION" ]; then
-            echo "::error::Version mismatch! Tag=$TAG_VERSION, pyproject.toml=$FILE_VERSION"
+            echo "::error::Version mismatch! Tag=$TAG_VERSION, Go CLI=$FILE_VERSION"
             exit 1
           fi
-          echo "✓ Versions match: $TAG_VERSION"
-      - name: Install deps
-        run: pip install pyinstaller .[all] "setuptools<81"
-      - name: Use CPU-only torch (Linux)
-        if: runner.os == 'Linux'
-        run: pip install --force-reinstall --no-deps torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Build backend binary
-        run: pyinstaller agentnexus.spec --noconfirm
+          echo "Versions match: $TAG_VERSION"
+      - name: Build Go backend binaries
+        working-directory: go
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p ../dist/agentnexus-windows-x64 ../dist/agentnexus-linux-x64 ../dist/agentnexus-macos-x64 ../dist/agentnexus-macos-arm64
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-windows-x64/agentnexus.exe ./cmd/agentnexus
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-linux-x64/agentnexus ./cmd/agentnexus
+          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-x64/agentnexus ./cmd/agentnexus
+          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-arm64/agentnexus ./cmd/agentnexus
       - name: List dist contents
         shell: bash
-        run: ls -la dist/
-      - name: Rename backend directory with platform suffix
-        shell: bash
-        run: |
-          cd dist
-          if [ -d agentnexus ]; then
-            if [ "${{ runner.os }}" = "Windows" ]; then
-              mv agentnexus agentnexus-windows-x64
-            elif [ "${{ runner.os }}" = "macOS" ]; then
-              mv agentnexus agentnexus-macos-x64
-            else
-              mv agentnexus agentnexus-linux-x64
-            fi
-          fi
-          ls -la
-      - name: Upload backend artifact
+        run: ls -lh dist/agentnexus-*/*
+      - name: Upload backend binaries
         uses: actions/upload-artifact@v4
         with:
-          name: backend-${{ matrix.os }}
-          path: dist/agentnexus*
+          name: backend-binaries
+          path: dist/agentnexus-*
 
   build-desktop:
     needs: build-backend
@@ -80,10 +66,10 @@ jobs:
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci
-      - name: Download backend binary
+      - name: Download backend binaries
         uses: actions/download-artifact@v4
         with:
-          name: backend-${{ matrix.os }}
+          name: backend-binaries
           path: dist/
       - name: Make backend executable (Linux/macOS)
         if: runner.os != 'Windows'
@@ -102,12 +88,13 @@ jobs:
         run: |
           mkdir -p desktop/backend
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cp -r dist/agentnexus-windows-x64/. desktop/backend/
+            cp dist/agentnexus-windows-x64/agentnexus.exe desktop/backend/agentnexus.exe
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            cp -r dist/agentnexus-macos-x64/. desktop/backend/
-            chmod +x desktop/backend/agentnexus
+            cp dist/agentnexus-macos-x64/agentnexus desktop/backend/agentnexus-x64
+            cp dist/agentnexus-macos-arm64/agentnexus desktop/backend/agentnexus-arm64
+            chmod +x desktop/backend/agentnexus-x64 desktop/backend/agentnexus-arm64
           else
-            cp -r dist/agentnexus-linux-x64/. desktop/backend/
+            cp dist/agentnexus-linux-x64/agentnexus desktop/backend/agentnexus
             chmod +x desktop/backend/agentnexus
           fi
           echo "=== staged backend ==="
@@ -164,10 +151,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Download backend binary
+      - name: Download backend binaries
         uses: actions/download-artifact@v4
         with:
-          name: backend-${{ matrix.os }}
+          name: backend-binaries
           path: dist/
       - name: Make executable (Linux/macOS)
         if: runner.os != 'Windows'
@@ -176,12 +163,17 @@ jobs:
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
-            ./dist/agentnexus-windows-x64/agentnexus.exe version
+            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            ./dist/agentnexus-macos-x64/agentnexus version
+            if [ "$(uname -m)" = "arm64" ]; then
+              BIN=./dist/agentnexus-macos-arm64/agentnexus
+            else
+              BIN=./dist/agentnexus-macos-x64/agentnexus
+            fi
           else
-            ./dist/agentnexus-linux-x64/agentnexus version
+            BIN=./dist/agentnexus-linux-x64/agentnexus
           fi
+          "$BIN" version
       - name: Liveness and readiness probes stay decoupled
         shell: bash
         run: |
@@ -190,7 +182,11 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then
             BIN=./dist/agentnexus-windows-x64/agentnexus.exe
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            BIN=./dist/agentnexus-macos-x64/agentnexus
+            if [ "$(uname -m)" = "arm64" ]; then
+              BIN=./dist/agentnexus-macos-arm64/agentnexus
+            else
+              BIN=./dist/agentnexus-macos-x64/agentnexus
+            fi
           else
             BIN=./dist/agentnexus-linux-x64/agentnexus
           fi
@@ -261,7 +257,11 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then
             BIN=./dist/agentnexus-windows-x64/agentnexus.exe
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            BIN=./dist/agentnexus-macos-x64/agentnexus
+            if [ "$(uname -m)" = "arm64" ]; then
+              BIN=./dist/agentnexus-macos-arm64/agentnexus
+            else
+              BIN=./dist/agentnexus-macos-x64/agentnexus
+            fi
           else
             BIN=./dist/agentnexus-linux-x64/agentnexus
           fi

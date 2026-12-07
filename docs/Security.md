@@ -11,6 +11,24 @@
 - `shell_exec` 沙箱降级链：bubblewrap (Linux) / Seatbelt (macOS) / Low-IL 受限令牌+Job Object (Windows) → Docker（含 daemon 探测，daemon 不可用会继续降级） → 本地警告兜底
 - Shell 三层黑名单（通用 + 平台 + 用户自定义）
 - NFKC 归一化防 Unicode 绕过
+- 原生沙箱环境变量过滤 `KEY`、`TOKEN`、`SECRET`、`PASSWORD`、`AUTH`、`COOKIE`、`SESSION` 等敏感名称，避免 LLM key 和云凭据进入子进程
+
+### 原生沙箱
+
+| 平台 | 隔离方式 | 网络 | 文件 |
+|------|----------|------|------|
+| Linux | `bwrap --unshare-all --die-with-parent --new-session` | 独立 network namespace，默认断网 | 系统目录只读；workspace 可写；`/tmp` 为 tmpfs |
+| macOS | Seatbelt `sandbox-exec`，`deny default` | 默认拒绝 network | 系统目录只读；workspace 和临时目录可写 |
+| Windows | 受限令牌移除全部特权，令牌降为 Low Integrity；Job Object 限制进程树 | Job 网络限速 1 byte/s | workspace 递归标记 Low IL；低完整性进程无法写入 Medium/High IL 对象 |
+
+Windows 细节：
+
+- 工作区会被持久标记为 Low Integrity，沙箱创建的文件会保留该标签。需要恢复时执行 `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`。
+- Low Integrity 限制写入和提权，不限制读取。需要读取隔离时使用 Docker 后端。
+- Job Object 设置 `KILL_ON_JOB_CLOSE`、64 进程上限、桌面/剪贴板 UI 限制；超时会终止整棵进程树。
+- `sandbox-exec` 已被 Apple 标记为 deprecated，但目前仍是任意命令行进程可用的 Seatbelt 入口。
+
+Docker 后端使用 `--network none`、`--cap-drop ALL`、`no-new-privileges`、进程数限制和内存限制。所有原生后端都不可用时，`auto` 才会带警告退回本地执行；显式 `native` 或 `docker` 不会静默降级。
 
 ## 路径沙箱（file 工具）
 

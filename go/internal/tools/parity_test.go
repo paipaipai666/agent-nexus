@@ -13,7 +13,10 @@ import (
 	"agentnexus/internal/config"
 )
 
-var mtimePattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
+var (
+	mtimePattern   = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
+	versionPattern = regexp.MustCompile(`[0-9a-f]{64}`)
+)
 
 type toolCase struct {
 	name string
@@ -99,7 +102,8 @@ func normalizeToolValue(value any, workspace string) any {
 	switch v := value.(type) {
 	case string:
 		normalized := strings.ReplaceAll(v, workspace, "<WS>")
-		return mtimePattern.ReplaceAllString(normalized, "<MTIME>")
+		normalized = mtimePattern.ReplaceAllString(normalized, "<MTIME>")
+		return versionPattern.ReplaceAllString(normalized, "<HASH>")
 	case []any:
 		out := make([]any, len(v))
 		for i := range v {
@@ -110,6 +114,12 @@ func normalizeToolValue(value any, workspace string) any {
 		out := map[string]any{}
 		for key, item := range v {
 			out[key] = normalizeToolValue(item, workspace)
+		}
+		if _, hasPath := out["path"]; hasPath {
+			if stats, ok := out["stats"].(map[string]any); ok {
+				stats["before_bytes"] = "<BYTES>"
+				stats["after_bytes"] = "<BYTES>"
+			}
 		}
 		return out
 	default:
@@ -136,10 +146,12 @@ func normalizeGrepResult(value any) any {
 		return value
 	}
 	lines := strings.Split(text, "\n")
-	if len(lines) <= 2 {
-		return value
-	}
 	body := append([]string(nil), lines[1:]...)
+	for index, line := range body {
+		body[index] = strings.ReplaceAll(line, "\\", "/")
+		body[index] = strings.ReplaceAll(body[index], "  ./", "  ")
+		body[index] = strings.TrimPrefix(body[index], "./")
+	}
 	sort.Strings(body)
 	return lines[0] + "\n" + strings.Join(body, "\n")
 }
