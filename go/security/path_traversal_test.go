@@ -66,7 +66,7 @@ func TestResolvePathNormalAndWorkspaceRoots(t *testing.T) {
 	}
 
 	resolved, err = toolkit.ResolvePath(".")
-	if err != nil || !strings.HasPrefix(resolved, filepath.Clean(workspace)) {
+	if err != nil || !strings.HasPrefix(resolved, filepath.Clean(expectedWorkspace)) {
 		t.Fatalf("workspace root not allowed: %q %v", resolved, err)
 	}
 }
