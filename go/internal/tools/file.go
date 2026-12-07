@@ -80,6 +80,7 @@ func (t *Toolkit) allowedRoots() []string {
 		if err != nil {
 			continue
 		}
+		absolute = resolveExistingPath(absolute)
 		key := strings.ToLower(absolute)
 		if _, exists := seen[key]; exists {
 			continue
@@ -100,6 +101,7 @@ func (t *Toolkit) ResolvePath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	normalized = resolveExistingPath(normalized)
 	if !withinAny(normalized, roots) {
 		return "", &PathEscapeError{Path: path, Resolved: normalized, Roots: roots}
 	}
@@ -111,6 +113,17 @@ func (t *Toolkit) ResolvePath(path string) (string, error) {
 		return "", &PathEscapeError{Path: path, Resolved: resolved, Roots: roots, Symlink: true}
 	}
 	return resolved, nil
+}
+
+func resolveExistingPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(resolveExistingPath(parent), filepath.Base(path))
 }
 
 func withinAny(path string, roots []string) bool {

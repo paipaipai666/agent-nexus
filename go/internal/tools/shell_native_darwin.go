@@ -15,6 +15,7 @@ func runNative(command, workDir string, timeout int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	workDir = resolveExistingPath(workDir)
 	sandboxExec, err := exec.LookPath("sandbox-exec")
 	if err != nil {
 		return "", shellUnavailable{message: "macOS sandbox-exec/Seatbelt is not available"}
@@ -35,8 +36,8 @@ func seatbeltProfile(workDir string) string {
 	work := strconv.Quote(workDir)
 	return fmt.Sprintf(`(version 1)
 (deny default)
-(allow process*)
-(allow sysctl-read)
+(allow process-exec process-fork)
+(allow sysctl-read mach-lookup signal)
 (allow file-read* (literal "/bin") (literal "/usr") (literal "/System") (literal "/Library") (literal "/private/etc"))
 (allow file-read* (subpath "/bin") (subpath "/usr") (subpath "/System") (subpath "/Library") (subpath "/private/etc"))
 (allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/stdout") (literal "/dev/stderr"))

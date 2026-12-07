@@ -169,3 +169,22 @@ func TestSymlinkChainEscapeIsBlocked(t *testing.T) {
 	_, err := toolkit.ResolvePath("chain")
 	requirePathEscape(t, err)
 }
+
+func TestSymlinkedWorkspaceRootIsAllowed(t *testing.T) {
+	toolkit, workspace := newToolkit(t)
+	link := filepath.Join(t.TempDir(), "workspace-link")
+	if !createSymlink(t, workspace, link) {
+		t.Skip("symlink creation not supported on this system")
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "inside.txt"), []byte("data"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	toolkit.Workspace = link
+	resolved, err := toolkit.ResolvePath("inside.txt")
+	if err != nil {
+		t.Fatalf("symlinked workspace root rejected: %v", err)
+	}
+	if data, err := os.ReadFile(resolved); err != nil || string(data) != "data" {
+		t.Fatalf("resolved = %q err=%v", data, err)
+	}
+}
