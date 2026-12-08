@@ -28,7 +28,7 @@ Every tool call goes through `tools.Registry.Invoke` (`go/internal/tools/registr
 | Platform | Isolation | Network | Files |
 | --- | --- | --- | --- |
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace bound as writable `/workspace`; `/tmp` is tmpfs |
-| macOS | Seatbelt `sandbox-exec` with `(allow default)` | `(deny network*)` | `(deny file-read*)`, then allow workspace, system directories, and `/dev`; `(deny file-write*)`, then allow workspace, `/tmp`, `/private/tmp`, and standard output devices |
+| macOS | Seatbelt `sandbox-exec` with `(deny default)` plus the `bsd.sb` baseline | `(deny network*)` | `(deny file-read*)`, then allow workspace, system directories, and `/dev`; `(deny file-write*)`, then allow workspace, `/tmp`, `/private/tmp`, and standard output devices |
 | Windows | Restricted token strips all privileges and disables the current user SID, then lowers integrity to Low; a Job Object contains the process tree | Job network rate-limited to 1 byte/s (not disconnected) | Workspace recursively labeled Low IL and granted `BUILTIN\Users` read/write; user profile directories are unreadable because the user SID is disabled |
 
 ### Platform Limitations
@@ -44,7 +44,7 @@ Windows:
 macOS:
 
 - Apple marks `sandbox-exec` deprecated, though it remains available as the Seatbelt entry point for command-line processes.
-- The profile is allow-default with read, write, and network denial, then allows the workspace, system directories, `/dev`, `/tmp`, and `/private/tmp`. Reads of user files outside the workspace are denied; metadata reads remain globally allowed.
+- The profile uses `(deny default)` plus the `bsd.sb` baseline, then denies read, write, and network, and allows the workspace, system directories, `/dev`, `/tmp`, and `/private/tmp`. Reads of user files outside the workspace are denied; metadata reads remain globally allowed.
 - `file-map-executable` is globally allowed so system dylibs can load. This does not grant content reads.
 
 Linux:

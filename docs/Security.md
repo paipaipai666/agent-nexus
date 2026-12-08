@@ -28,7 +28,7 @@
 | 平台 | 隔离方式 | 网络 | 文件 |
 | --- | --- | --- | --- |
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | 独立 network namespace，默认断网 | 系统目录只读；workspace 绑定为 `/workspace` 可写；`/tmp` 为 tmpfs |
-| macOS | Seatbelt `sandbox-exec`，`(allow default)` | `(deny network*)` | `(deny file-read*)` 后仅放行 workspace、系统目录与 `/dev`；`(deny file-write*)` 后仅 workspace、`/tmp`、`/private/tmp` 与标准输出设备可写 |
+| macOS | Seatbelt `sandbox-exec`，`(deny default)` + `bsd.sb` 基线 | `(deny network*)` | `(deny file-read*)` 后仅放行 workspace、系统目录与 `/dev`；`(deny file-write*)` 后仅 workspace、`/tmp`、`/private/tmp` 与标准输出设备可写 |
 | Windows | 受限令牌移除全部特权并禁用当前用户 SID，完整性级别降为 Low；Job Object 约束进程树 | Job 网络限速 1 byte/s（不是断网） | workspace 递归标记 Low IL 并授予 `BUILTIN\Users` 读写；用户配置目录因用户 SID 被禁用而不可读 |
 
 ### 平台限制
@@ -44,7 +44,7 @@ Windows：
 macOS：
 
 - `sandbox-exec` 已被 Apple 标记为 deprecated，但仍可作为命令行进程的 Seatbelt 入口。
-- profile 为 allow-default 加读/写/网络拒绝，再放行 workspace、系统目录、`/dev`、`/tmp` 与 `/private/tmp`。workspace 之外的用户文件读取被拒绝，元数据读取仍全局放行。
+- profile 使用 `(deny default)` 加 `bsd.sb` 基线，再拒绝读/写/网络，并放行 workspace、系统目录、`/dev`、`/tmp` 与 `/private/tmp`。workspace 之外的用户文件读取被拒绝，元数据读取仍全局放行。
 - `file-map-executable` 全局放行以加载系统动态库；这不等于放行文件内容读取。
 
 Linux：
