@@ -41,7 +41,7 @@ func seatbeltProfile(workDir string) string {
 (allow file-read-metadata)
 (allow file-map-executable)
 (allow file-read* (subpath %s))
-(allow file-read* (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/Library") (subpath "/private/etc") (subpath "/private/tmp") (subpath "/tmp") (subpath "/dev") (subpath "/private/var/db") (subpath "/opt/homebrew") (subpath "/usr/local"))
+(allow file-read* (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/Library") (subpath "/private/etc") (subpath "/private/tmp") (subpath "/tmp") (subpath "/dev") (subpath "/private/var/db") (subpath "/private/var/folders") (subpath "/private/var/tmp") (subpath "/private/var/run") (subpath "/opt/homebrew") (subpath "/usr/local"))
 (deny file-write*)
 (allow file-write* (subpath %s))
 (allow file-write* (subpath "/private/tmp") (subpath "/tmp"))
