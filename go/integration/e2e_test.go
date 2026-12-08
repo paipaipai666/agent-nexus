@@ -60,6 +60,7 @@ func (c *captureServer) lastBody() string {
 func newRuntime(t *testing.T) (*app.Runtime, string, string, *captureServer) {
 	t.Helper()
 	home := t.TempDir()
+	t.Setenv("AGENTNEXUS_HOME", home)
 	workspace := t.TempDir()
 	llm := newCaptureServer(t, "pong")
 	cfg, err := config.FromMap(map[string]any{
@@ -231,6 +232,7 @@ func TestRetrySaveIsIdempotent(t *testing.T) {
 
 func TestProviderFailureIsPersistedForRecovery(t *testing.T) {
 	home := t.TempDir()
+	t.Setenv("AGENTNEXUS_HOME", home)
 	workspace := t.TempDir()
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

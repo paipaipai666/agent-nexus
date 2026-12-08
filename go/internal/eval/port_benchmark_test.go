@@ -108,7 +108,10 @@ func TestBenchmarkRunnerPort(t *testing.T) {
 		Qrels:   map[string]map[string]int{"q1": {"d1": 1}},
 	}
 	for _, mode := range []string{"dense", "hybrid"} {
-		result := RunBenchmarkRetrieval(data, benchmarkTestEncoder{}, mode, 10, 10, "fixture-model")
+		result, err := RunBenchmarkRetrieval(data, benchmarkTestEncoder{}, mode, 10, 10, "fixture-model")
+		if err != nil {
+			t.Fatalf("%s benchmark: %v", mode, err)
+		}
 		if result.Dataset != "fixture" || result.NDocs != 2 || result.NQueriesWithRels != 1 {
 			t.Fatalf("%s result = %+v", mode, result)
 		}

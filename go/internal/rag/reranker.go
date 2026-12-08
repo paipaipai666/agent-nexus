@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	sentencepiece "github.com/eliben/go-sentencepiece"
+	sentencepiece "github.com/tggo/goSentencePiece"
 )
 
 type Reranker interface {
@@ -34,7 +34,7 @@ type rerankerConfig struct {
 type rerankerModel struct {
 	config      rerankerConfig
 	err         error
-	processor   *sentencepiece.Processor
+	processor   *sentencepiece.Tokenizer
 	word        *tensor
 	position    *tensor
 	tokenType   *tensor
@@ -80,14 +80,14 @@ func (r *CrossEncoder) ScoreBatch(query string, passages []string) ([]float32, e
 	return scores, nil
 }
 
-func loadSentencePiece(path string) (processor *sentencepiece.Processor, err error) {
+func loadSentencePiece(path string) (processor *sentencepiece.Tokenizer, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			processor = nil
 			err = fmt.Errorf("invalid sentencepiece model: %v", recovered)
 		}
 	}()
-	return sentencepiece.NewProcessorFromPath(path)
+	return sentencepiece.NewTokenizer(path)
 }
 
 func (r *CrossEncoder) load() {
@@ -173,16 +173,18 @@ func (r *CrossEncoder) Score(query, passage string) (float32, error) {
 }
 
 func (m *rerankerModel) score(query, passage string) (float32, error) {
-	queryTokens := m.processor.Encode(query)
-	passageTokens := m.processor.Encode(passage)
+	queryTokens, err := m.processor.Encode(query)
+	if err != nil {
+		return 0, err
+	}
+	passageTokens, err := m.processor.Encode(passage)
+	if err != nil {
+		return 0, err
+	}
 	ids := []int{0}
-	for _, token := range queryTokens {
-		ids = append(ids, token.ID)
-	}
+	ids = append(ids, queryTokens...)
 	ids = append(ids, 2, 2)
-	for _, token := range passageTokens {
-		ids = append(ids, token.ID)
-	}
+	ids = append(ids, passageTokens...)
 	ids = append(ids, 2)
 	maxLength := 512
 	if m.config.MaxPositions > 0 && m.config.MaxPositions < maxLength {

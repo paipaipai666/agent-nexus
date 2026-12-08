@@ -585,6 +585,7 @@ func newEvalBenchmarkCommand() *cobra.Command {
 			return nil
 		},
 	}
+	var benchmarkMode, benchmarkDataset string
 	run := &cobra.Command{
 		Use:   "run SUITE",
 		Short: "运行检索基准测试。",
@@ -599,7 +600,11 @@ func newEvalBenchmarkCommand() *cobra.Command {
 				return err
 			}
 			defer runtime.Close()
-			result, err := runtime.RunRetrievalBenchmark(context.Background(), args[0], "dense", 10)
+			var only []string
+			if benchmarkDataset != "" {
+				only = []string{benchmarkDataset}
+			}
+			result, err := runtime.RunRetrievalBenchmarkFiltered(context.Background(), args[0], benchmarkMode, 10, only)
 			if err != nil {
 				return err
 			}
@@ -607,6 +612,8 @@ func newEvalBenchmarkCommand() *cobra.Command {
 			return nil
 		},
 	}
+	run.Flags().StringVar(&benchmarkMode, "mode", "dense", "检索模式: dense / hybrid / sparse")
+	run.Flags().StringVar(&benchmarkDataset, "dataset", "", "只运行指定数据集，如 NFCorpus / SciFact / ArguAna")
 	var gateSuite, gateMetric, gateReport string
 	var gateMin float64
 	gate := &cobra.Command{

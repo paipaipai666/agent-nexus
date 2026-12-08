@@ -114,6 +114,7 @@ func ScoreRankings(rankings map[string][]string, qrels map[string]map[string]int
 	aps := []float64{}
 	hits := []float64{}
 	precisions := []float64{}
+	reciprocals := []float64{}
 	recalls := map[int][]float64{}
 	for _, rk := range recallKs {
 		recalls[rk] = []float64{}
@@ -135,6 +136,17 @@ func ScoreRankings(rankings map[string][]string, qrels map[string]map[string]int
 		aps = append(aps, AveragePrecision(ranking, relevant))
 		hits = append(hits, HitsAtK(ranking, relevant, k))
 		precisions = append(precisions, PrecisionAtK(ranking, relevant, k))
+		reciprocal := 0.0
+		for rank, documentID := range ranking {
+			if rank >= k {
+				break
+			}
+			if relevant[documentID] {
+				reciprocal = 1 / float64(rank+1)
+				break
+			}
+		}
+		reciprocals = append(reciprocals, reciprocal)
 		for _, rk := range recallKs {
 			recalls[rk] = append(recalls[rk], RecallAtK(ranking, relevant, rk))
 		}
@@ -151,8 +163,9 @@ func ScoreRankings(rankings map[string][]string, qrels map[string]map[string]int
 	}
 	metrics := map[string]float64{
 		"map": mean(aps), "hits@" + itoa(k): mean(hits), "precision@" + itoa(k): mean(precisions),
-		"ndcg@" + itoa(k): mean(ndcgs),
+		"ndcg@" + itoa(k): mean(ndcgs), "mrr": mean(reciprocals),
 	}
+	metrics["hit_rate"] = metrics["hits@"+itoa(k)]
 	for _, rk := range recallKs {
 		metrics["recall@"+itoa(rk)] = mean(recalls[rk])
 	}

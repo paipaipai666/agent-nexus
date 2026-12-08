@@ -92,7 +92,7 @@ Config keys: `enable_query_rewrite`, `enable_multi_query`, `rag_multi_query_coun
 ## RAG Evaluation
 
 ```bash
-# Run the built-in 60-question retrieval eval
+# Run the real BEIR retrieval benchmark
 nexus eval rag --top-k 3
 
 # List benchmark suites
@@ -112,9 +112,8 @@ The built-in dataset is `go/internal/eval/rag_eval.json`, with knowledge-base te
 | `hit_rate` | Share of questions where at least one reference context appears in top-k |
 | `mrr` | Mean reciprocal rank of the first hit |
 | `avg_latency_ms` | Mean retrieval latency per question |
-| `ndcg@10` | Compatibility field filled with `hit_rate` in benchmark reports |
 
-`nexus eval benchmark run` runs the same built-in eval and writes results to `traces/evals/benchmark-*.json`; `gate` reads the latest report and compares `--metric` against `--min`.
+`nexus eval benchmark run` loads the real BEIR/MultiHop corpora and reports `ndcg@10`, `hit_rate`, `mrr`, `map`, `precision@10`, `recall@100`, and `elapsed_s` in `traces/evals/benchmark-*.json`; `gate` reads the latest report and compares `--metric` against `--min`.
 
 ## Maintenance
 

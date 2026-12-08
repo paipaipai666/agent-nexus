@@ -78,6 +78,7 @@ type DatasetResult struct {
 
 type SuiteReport struct {
 	Suite   string
+	Mode    string
 	RunAt   string
 	Results []DatasetResult
 }
@@ -94,7 +95,7 @@ func (r SuiteReport) ToDict() map[string]any {
 		})
 	}
 	return map[string]any{
-		"suite": r.Suite, "run_at": r.RunAt, "kind": "retrieval-benchmark", "results": results,
+		"suite": r.Suite, "mode": r.Mode, "run_at": r.RunAt, "kind": "retrieval-benchmark", "results": results,
 	}
 }
 
@@ -150,7 +151,8 @@ func EnsureBEIRDataset(spec BEIRDatasetSpec, offline bool) (string, error) {
 }
 
 func downloadFile(url, target string) error {
-	response, err := http.Get(url)
+	client := &http.Client{Timeout: 20 * time.Minute}
+	response, err := client.Get(url)
 	if err != nil {
 		return fmt.Errorf("failed to download %s: %w", url, err)
 	}
@@ -431,8 +433,8 @@ func LoadRGBQueries(language, task string, offline bool) ([]RGBQuery, error) {
 	if err != nil {
 		return nil, fmt.Errorf("RGB data not found: %s. Download: %s/data/%s", path, rgbRepoRaw, filename)
 	}
-	var rows []map[string]any
-	if err := json.Unmarshal(raw, &rows); err != nil {
+	rows, err := decodeRGBRows(raw)
+	if err != nil {
 		return nil, err
 	}
 	queries := make([]RGBQuery, 0, len(rows))
@@ -460,6 +462,26 @@ func LoadRGBQueries(language, task string, offline bool) ([]RGBQuery, error) {
 		})
 	}
 	return queries, nil
+}
+
+func decodeRGBRows(raw []byte) ([]map[string]any, error) {
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err == nil {
+		return rows, nil
+	}
+	rows = []map[string]any{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var row map[string]any
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 func stringList(value any) []string {

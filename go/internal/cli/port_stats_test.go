@@ -80,8 +80,37 @@ func TestEvalStatsCommandPort(t *testing.T) {
 	}
 }
 
+func writeBenchmarkFixtures(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range []string{"nfcorpus", "scifact", "arguana"} {
+		directory := filepath.Join(root, "beir", name)
+		if err := os.MkdirAll(filepath.Join(directory, "qrels"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		corpus := `{"_id":"d1","title":"Alpha","text":"alpha document"}
+{"_id":"d2","title":"Beta","text":"beta document"}
+`
+		queries := `{"_id":"q1","text":"alpha"}
+`
+		qrels := "query-id\tcorpus-id\tscore\nq1\td1\t1\n"
+		for path, content := range map[string]string{
+			filepath.Join(directory, "corpus.jsonl"):      corpus,
+			filepath.Join(directory, "queries.jsonl"):     queries,
+			filepath.Join(directory, "qrels", "test.tsv"): qrels,
+			filepath.Join(directory, ".complete"):         "",
+		} {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return root
+}
+
 func TestEvalBenchmarkRunReportPort(t *testing.T) {
 	home := setHome(t)
+	t.Setenv("AGENTNEXUS_BENCHMARK_CACHE", writeBenchmarkFixtures(t))
 	out, err := runCLI(t, "eval", "benchmark", "run", "beir-lite")
 	if err != nil {
 		t.Fatalf("eval benchmark run: %v", err)
@@ -103,16 +132,17 @@ func TestEvalBenchmarkRunReportPort(t *testing.T) {
 	if payload.Suite != "beir-lite" || payload.Kind != "retrieval-benchmark" || payload.Mode != "dense" {
 		t.Fatalf("unexpected payload header: %+v", payload)
 	}
-	if len(payload.Results) != 1 {
-		t.Fatalf("results = %+v, want one dataset", payload.Results)
+	if len(payload.Results) != 3 {
+		t.Fatalf("results = %+v, want three BEIR datasets", payload.Results)
 	}
-	result := payload.Results[0]
-	if result.Dataset == "" || result.Mode != "dense" || result.NQueries == 0 {
-		t.Fatalf("unexpected result row: %+v", result)
-	}
-	for _, metric := range []string{"hit_rate", "mrr", "ndcg@10"} {
-		if _, ok := result.Metrics[metric]; !ok {
-			t.Fatalf("metrics missing %q: %+v", metric, result.Metrics)
+	for _, result := range payload.Results {
+		if result.Dataset == "" || result.Mode != "dense" || result.NQueries == 0 {
+			t.Fatalf("unexpected result row: %+v", result)
+		}
+		for _, metric := range []string{"hit_rate", "mrr", "ndcg@10"} {
+			if _, ok := result.Metrics[metric]; !ok {
+				t.Fatalf("metrics missing %q: %+v", metric, result.Metrics)
+			}
 		}
 	}
 
@@ -134,11 +164,11 @@ func TestEvalBenchmarkRunReportPort(t *testing.T) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		t.Fatalf("report is not JSON: %v", err)
 	}
-	if stored.Suite != "beir-lite" || stored.Kind != "retrieval-benchmark" || len(stored.Results) != 1 {
+	if stored.Suite != "beir-lite" || stored.Kind != "retrieval-benchmark" || len(stored.Results) != 3 {
 		t.Fatalf("unexpected stored report: %s", raw)
 	}
-	if stored.Results[0].Metrics["mrr"] != result.Metrics["mrr"] {
-		t.Fatalf("stored mrr %v != printed mrr %v", stored.Results[0].Metrics["mrr"], result.Metrics["mrr"])
+	if stored.Results[0].Metrics["mrr"] != payload.Results[0].Metrics["mrr"] {
+		t.Fatalf("stored mrr %v != printed mrr %v", stored.Results[0].Metrics["mrr"], payload.Results[0].Metrics["mrr"])
 	}
 }
 

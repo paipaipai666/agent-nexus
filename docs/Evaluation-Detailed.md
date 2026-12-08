@@ -37,7 +37,7 @@ CLI 入口在 `go/internal/cli/eval.go`，运行时编排在 `go/internal/app/ra
 | Agent / Trace | `agent_eval.go` | 答案率、工具成功率、截断率、错误率、延迟分位、token、工具明细 |
 | RAG | `app/rag_eval.go`、`eval/rag_eval.json` | 临时 namespace 摄取 + 逐题检索，输出 hit_rate / mrr / 延迟 |
 | 任务/套件 | `service.go`、`tasks/*.yaml` | YAML 任务加载、grader 评分、套件并发执行、报告持久化 |
-| Benchmark | `benchmark_data.go`、`benchmark_runner.go` | BEIR/MultiHop/RGB 数据加载与检索指标；CLI 当前只运行内置 60 题 |
+| Benchmark | `benchmark_data.go`、`benchmark_runner.go` | BEIR/MultiHop/RGB 数据加载与检索指标；CLI 运行真实 BEIR/MultiHop 语料 |
 | HumanEval | `code_gen.go` | JSONL 题目加载、Python 子进程执行测试、pass@1 汇总 |
 | SWE-bench | `code_gen.go` | 复用 HumanEval 执行器，按补丁测试结果统计 resolve rate |
 | Statistics | `statistics.go` | 指标聚合与分位数 |
@@ -112,7 +112,7 @@ eval benchmark run multihop
 eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
 ```
 
-`newEvalBenchmarkCommand` 的 `run` 调用 `RunRetrievalBenchmark(suite, "dense", 10)`。当前实现实际运行内置 60 题 RAG 评估，以 `hit_rate` 填充 `ndcg@10`，并把报告写入 `traces/evals/benchmark-*.json`。`benchmark_data.go` 中的 BEIR/MultiHop/RGB 加载与 `benchmark_runner.go` 的检索实现已存在，但尚未接入该 CLI 子命令。
+`newEvalBenchmarkCommand` 的 `run` 调用 `RunRetrievalBenchmark(suite, "dense", 10)`，通过 `benchmark_data.go` 加载 BEIR 或 MultiHop-RAG 真实语料，再用 `benchmark_runner.go` 建立稠密/混合索引并计算 NDCG@10、hit rate、MRR、MAP、precision 与 recall。缓存缺失时下载到 `~/.cache/agentnexus/benchmarks`；报告写入 `traces/evals/benchmark-*.json`。RGB 加载器同时接受 JSON 数组与官方 JSONL 格式，用于生成式评测数据准备。
 
 `gate` 读取最新报告，逐 dataset 检查 `--metric` 是否 ≥ `--min`，缺失指标也算失败。
 

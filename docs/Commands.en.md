@@ -108,7 +108,7 @@ Subcommand groups:
 | `eval transcript show <trace_id>` | Show all spans of one trace |
 | `eval transcript failures [-d N] [-n N]` | Show failed traces |
 | `eval benchmark list` | List retrieval benchmark suites |
-| `eval benchmark run <suite>` | Run a retrieval benchmark |
+| `eval benchmark run <suite> [--mode dense\|hybrid\|sparse] [--dataset NAME]` | Run a real retrieval benchmark |
 | `eval benchmark gate [-s SUITE] [-m METRIC] [--min N] [-r REPORT]` | CI regression gate; defaults `multihop`, `ndcg@10` |
 
 ## Skill `nexus skill`

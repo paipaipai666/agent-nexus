@@ -13,6 +13,10 @@ type BenchmarkEncoder interface {
 	Encode(text string, normalize bool) ([]float32, error)
 }
 
+type ConcurrentBenchmarkEncoder interface {
+	EncodeConcurrent(texts []string, normalize bool) ([][]float32, error)
+}
+
 type BenchmarkIndex struct {
 	Data      BenchmarkData
 	Encoder   BenchmarkEncoder
@@ -20,6 +24,7 @@ type BenchmarkIndex struct {
 	docOrder  []string
 	vectors   map[string][]float32
 	tf        map[string]map[string]float64
+	postings  map[string][]string
 	docLength map[string]int
 	avgLength float64
 	idf       map[string]float64
@@ -33,26 +38,44 @@ func (i *BenchmarkIndex) Build() error {
 	i.texts = map[string]string{}
 	i.docOrder = make([]string, 0, len(i.Data.Docs))
 	i.tf = map[string]map[string]float64{}
+	i.postings = map[string][]string{}
 	i.docLength = map[string]int{}
 	totalLength := 0
+	docTexts := make([]string, 0, len(i.Data.Docs))
 	for _, doc := range i.Data.Docs {
 		text := doc.IndexedText()
 		i.texts[doc.DocID] = text
 		i.docOrder = append(i.docOrder, doc.DocID)
+		docTexts = append(docTexts, text)
 		frequencies := map[string]float64{}
 		tokens := benchmarkTokens(text)
 		for _, token := range tokens {
 			frequencies[token]++
 		}
 		i.tf[doc.DocID] = frequencies
+		for token := range frequencies {
+			i.postings[token] = append(i.postings[token], doc.DocID)
+		}
 		i.docLength[doc.DocID] = len(tokens)
 		totalLength += len(tokens)
-		if i.Encoder != nil {
-			vector, err := i.Encoder.Encode(text, true)
+	}
+	if i.Encoder != nil {
+		if concurrent, ok := i.Encoder.(ConcurrentBenchmarkEncoder); ok {
+			vectors, err := concurrent.EncodeConcurrent(docTexts, true)
 			if err != nil {
 				return err
 			}
-			i.vectors[doc.DocID] = vector
+			for index, docID := range i.docOrder {
+				i.vectors[docID] = vectors[index]
+			}
+		} else {
+			for index, docID := range i.docOrder {
+				vector, err := i.Encoder.Encode(docTexts[index], true)
+				if err != nil {
+					return err
+				}
+				i.vectors[docID] = vector
+			}
 		}
 	}
 	if len(i.docOrder) > 0 {
@@ -96,7 +119,7 @@ func (i *BenchmarkIndex) bm25(query string, topK int) []string {
 		if idf == 0 {
 			continue
 		}
-		for _, docID := range i.docOrder {
+		for _, docID := range i.postings[token] {
 			frequency := i.tf[docID][token]
 			if frequency == 0 {
 				continue
@@ -132,6 +155,10 @@ func (i *BenchmarkIndex) dense(query string, depth int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return i.denseVector(vector, depth), nil
+}
+
+func (i *BenchmarkIndex) denseVector(vector []float32, depth int) []string {
 	type scored struct {
 		id    string
 		score float32
@@ -153,7 +180,7 @@ func (i *BenchmarkIndex) dense(query string, depth int) ([]string, error) {
 	for index, value := range values {
 		out[index] = value.id
 	}
-	return out, nil
+	return out
 }
 
 func cosineFloat32(first, second []float32) float32 {
@@ -169,12 +196,32 @@ func cosineFloat32(first, second []float32) float32 {
 }
 
 func (i *BenchmarkIndex) RetrieveAll(queries []string, mode string, depth int) ([][]string, error) {
-	if mode != "dense" && mode != "hybrid" {
-		return nil, fmt.Errorf("unknown retrieval mode '%s'. Choose from dense, hybrid", mode)
+	if mode != "dense" && mode != "hybrid" && mode != "sparse" {
+		return nil, fmt.Errorf("unknown retrieval mode '%s'. Choose from dense, hybrid, sparse", mode)
 	}
 	ranked := make([][]string, 0, len(queries))
-	for _, query := range queries {
-		denseRanking, err := i.dense(query, depth)
+	if mode == "sparse" {
+		for _, query := range queries {
+			ranked = append(ranked, i.bm25(query, depth))
+		}
+		return ranked, nil
+	}
+	var queryVectors [][]float32
+	if concurrent, ok := i.Encoder.(ConcurrentBenchmarkEncoder); ok {
+		vectors, err := concurrent.EncodeConcurrent(queries, true)
+		if err != nil {
+			return nil, err
+		}
+		queryVectors = vectors
+	}
+	for index, query := range queries {
+		var denseRanking []string
+		var err error
+		if queryVectors != nil {
+			denseRanking = i.denseVector(queryVectors[index], depth)
+		} else {
+			denseRanking, err = i.dense(query, depth)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -210,15 +257,20 @@ func reciprocalRankFusion(dense, sparse []string, k int) []string {
 	return ids
 }
 
-func RunBenchmarkRetrieval(data BenchmarkData, encoder BenchmarkEncoder, mode string, depth, k int, embeddingModel string) DatasetResult {
+func RunBenchmarkRetrieval(data BenchmarkData, encoder BenchmarkEncoder, mode string, depth, k int, embeddingModel string) (DatasetResult, error) {
 	started := time.Now()
 	index := NewBenchmarkIndex(data, encoder)
-	_ = index.Build()
+	if err := index.Build(); err != nil {
+		return DatasetResult{}, err
+	}
 	queries := make([]string, len(data.Queries))
 	for position, query := range data.Queries {
 		queries[position] = query.Text
 	}
-	ranked, _ := index.RetrieveAll(queries, mode, depth)
+	ranked, err := index.RetrieveAll(queries, mode, depth)
+	if err != nil {
+		return DatasetResult{}, err
+	}
 	rankings := map[string][]string{}
 	for position, query := range data.Queries {
 		if position < len(ranked) {
@@ -231,5 +283,5 @@ func RunBenchmarkRetrieval(data BenchmarkData, encoder BenchmarkEncoder, mode st
 		NDocs: len(data.Docs), NQueries: len(data.Queries), NQueriesWithRels: withRels,
 		Depth: depth, Metrics: metrics, ElapsedSeconds: time.Since(started).Seconds(),
 		LicenseNote: data.LicenseNote,
-	}
+	}, nil
 }

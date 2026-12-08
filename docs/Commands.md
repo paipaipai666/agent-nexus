@@ -108,7 +108,7 @@ Cobra 命令树包含 20 个顶层命令：10 个直接命令、8 个子命令�
 | `eval transcript show <trace_id>` | 显示指定 Trace 的完整 span |
 | `eval transcript failures [-d N] [-n N]` | 显示失败的 Trace |
 | `eval benchmark list` | 列出检索基准套件 |
-| `eval benchmark run <suite>` | 运行检索基准 |
+| `eval benchmark run <suite> [--mode dense\|hybrid\|sparse] [--dataset NAME]` | 运行真实检索基准 |
 | `eval benchmark gate [-s SUITE] [-m METRIC] [--min N] [-r REPORT]` | CI 回归门禁，默认 `multihop`、`ndcg@10` |
 
 ## Skill `nexus skill`

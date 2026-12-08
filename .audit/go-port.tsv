@@ -145,3 +145,12 @@
 2026-12-08T18:30	gap	p2-windows-read	Windows native read isolation is best-effort: files or directories that grant BUILTIN\Users remain readable; Docker remains the strict backend
 2026-12-08T19:00	verify	p2	CI run 47972772864 all jobs green: Go Windows/Linux/macOS, race on Ubuntu, desktop typecheck/Vitest/Playwright, real Electron backend, Eval Gate
 2026-12-08T19:00	fix	p2-windows-admin	Windows restricted token also disables BUILTIN\Administrators; CI read test now denies an ACL that grants only SYSTEM, Administrators, and the user SID
+2026-12-08T20:00	unit	p1-reranker	real BAAI/bge-reranker-v2-m3 weights cached (2,271,071,852 bytes, SHA256 d9e3e081...); Unigram tokenizer via tggo/goSentencePiece; real score positive 0.995955 > negative 0.828308, batch 0.985825/0.409487
+2026-12-08T20:00	unit	p1-datasets	real BEIR NFCorpus/SciFact/ArguAna, MultiHopRAG corpus/query, and RGB en/zh noise/rejection JSONL caches downloaded; RGB loader accepts JSON array and JSONL
+2026-12-08T20:00	fix	p1-benchmark	CLI benchmark now loads real BEIR/MultiHop data, supports dense/hybrid/sparse and --dataset, writes real NDCG/hit_rate/MRR/MAP/precision/recall reports
+2026-12-08T20:00	fix	p1-concurrency	BGE embedding uses EncodeConcurrent with per-model tokenizer mutex; benchmark indexes and query batches encode in parallel
+2026-12-08T20:00	verify	p1-bench	BEIR sparse: NFCorpus ndcg@10 0.3062, SciFact 0.6634, ArguAna 0.3409; MultiHopRAG ndcg@10 0.7312; real reranker inference 19.2s
+2026-12-08T20:00	gap	p1-dense	Dense full BEIR with pure-Go BGE is CPU-bound (17k docs); sparse real-data runs complete, dense/reranker inference validated separately
+2026-12-08T20:30	verify	p1-tests	go test ./... 1071 passed in 29 packages; real reranker test runs when cache exists and skips otherwise; integration upload test isolates AGENTNEXUS_HOME
+2026-12-08T20:30	fix	p1-bm25	BM25 now uses inverted postings instead of scanning every document per token; sparse BEIR runs NFCorpus 0.5s, SciFact 2.2s, ArguAna 200s
+2026-12-08T20:30	gap	p1-release	release workflow/tag and macOS installer still pending

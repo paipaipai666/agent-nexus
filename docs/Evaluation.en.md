@@ -46,7 +46,8 @@ eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
 ```
 
 - `list` returns `beir-lite` (NFCorpus / SciFact / ArguAna) and `multihop` (MultiHop-RAG).
-- `run` accepts `beir-lite` / `multihop`, runs the built-in 60-question retrieval eval, and writes `traces/evals/benchmark-*.json`. The current implementation does not download BEIR/MultiHop corpora; `ndcg@10` in the report is filled from `hit_rate`.
+- `run` accepts `beir-lite` / `multihop`, loads the real BEIR (NFCorpus / SciFact / ArguAna) or MultiHop-RAG corpus, downloads it when the cache is missing, and writes `traces/evals/benchmark-*.json`. `ndcg@10`, `hit_rate`, `mrr`, `map`, `precision@10`, and `recall@100` are measured retrieval metrics; `elapsed_s` covers indexing and retrieval.
+- `--mode dense|hybrid|sparse` selects dense, RRF hybrid, or BM25-only retrieval; `--dataset NAME` runs one dataset. `sparse` skips embedding-model loading and is the fast way to validate real corpora and BM25 metrics.
 - `gate` reads the latest benchmark report, compares `--metric` (default `ndcg@10`) against `--min`, and exits 1 on failure.
 
 ## Tasks and Suites

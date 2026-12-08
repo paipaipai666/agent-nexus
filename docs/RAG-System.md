@@ -92,7 +92,7 @@ ChunkDocument()
 ## RAG 评估
 
 ```bash
-# 运行内置 60 题检索评估
+# 运行真实 BEIR 检索基准
 nexus eval rag --top-k 3
 
 # 查看基准套件
@@ -112,9 +112,8 @@ nexus eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
 | `hit_rate` | top-k 中至少命中一个参考上下文的题目比例 |
 | `mrr` | 第一个命中的排名倒数均值 |
 | `avg_latency_ms` | 单题平均检索延迟 |
-| `ndcg@10` | 基准报告中以 `hit_rate` 填充的兼容字段 |
 
-`nexus eval benchmark run` 会运行同一套内置评估并把结果写入 `traces/evals/benchmark-*.json`；`gate` 读取最新报告并按 `--metric`、`--min` 判定。
+`nexus eval benchmark run` 会加载真实 BEIR/MultiHop 语料，输出 `ndcg@10`、`hit_rate`、`mrr`、`map`、`precision@10`、`recall@100` 与 `elapsed_s`，并写入 `traces/evals/benchmark-*.json`；`gate` 读取最新报告并按 `--metric`、`--min` 判定。
 
 ## 维护
 

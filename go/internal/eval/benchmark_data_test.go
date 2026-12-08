@@ -53,7 +53,8 @@ func TestLoadRGBQueriesPort(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("AGENTNEXUS_BENCHMARK_CACHE", cache)
 	writeBenchmarkFile(t, filepath.Join(cache, "rgb", "zh.json"),
-		`[{"id":1,"query":"问题","answer":[["答案一"],["答案二"]],"positive":["p1","p2","p3"],"negative":["n1","n2"]}]`)
+		`{"id":1,"query":"问题","answer":[["答案一"],["答案二"]],"positive":["p1","p2","p3"],"negative":["n1","n2"]}
+`)
 	queries, err := LoadRGBQueries("zh", "noise", true)
 	if err != nil || len(queries) != 1 {
 		t.Fatalf("queries = %+v err=%v", queries, err)

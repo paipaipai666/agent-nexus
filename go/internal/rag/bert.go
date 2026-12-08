@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	"github.com/sugarme/tokenizer"
@@ -42,6 +43,7 @@ type bertModel struct {
 	config      bertConfig
 	err         error
 	tokenizer   *tokenizer.Tokenizer
+	tokenMu     sync.Mutex
 	word        *tensor
 	position    *tensor
 	tokenType   *tensor
@@ -145,8 +147,61 @@ func (e *BertEmbedder) Encode(text string, normalize bool) ([]float32, error) {
 	return e.model.encode(text, normalize)
 }
 
+func (e *BertEmbedder) EncodeConcurrent(texts []string, normalize bool) ([][]float32, error) {
+	e.once.Do(e.load)
+	if e.err != nil || e.model == nil {
+		out := make([][]float32, len(texts))
+		for index, text := range texts {
+			vector, err := e.fallback.Encode(text, normalize)
+			if err != nil {
+				return nil, err
+			}
+			out[index] = vector
+		}
+		return out, nil
+	}
+	out := make([][]float32, len(texts))
+	jobs := make(chan int)
+	var group sync.WaitGroup
+	var firstErr error
+	var errMu sync.Mutex
+	workers := runtime.GOMAXPROCS(0)
+	if workers > len(texts) {
+		workers = len(texts)
+	}
+	for worker := 0; worker < workers; worker++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			for index := range jobs {
+				vector, err := e.model.encode(texts[index], normalize)
+				if err != nil {
+					errMu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					errMu.Unlock()
+					continue
+				}
+				out[index] = vector
+			}
+		}()
+	}
+	for index := range texts {
+		jobs <- index
+	}
+	close(jobs)
+	group.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
+}
+
 func (m *bertModel) encode(text string, normalize bool) ([]float32, error) {
+	m.tokenMu.Lock()
 	encoding, err := m.tokenizer.EncodeSingle(text, true)
+	m.tokenMu.Unlock()
 	if err != nil {
 		return nil, err
 	}

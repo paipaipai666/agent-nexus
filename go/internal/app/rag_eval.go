@@ -101,28 +101,52 @@ func safeDivide(a, b float64) float64 {
 }
 
 func (r *Runtime) RunRetrievalBenchmark(ctx context.Context, suite, mode string, topK int) (map[string]any, error) {
-	if suite != "beir-lite" && suite != "multihop" {
+	return r.RunRetrievalBenchmarkFiltered(ctx, suite, mode, topK, nil)
+}
+
+func (r *Runtime) RunRetrievalBenchmarkFiltered(ctx context.Context, suite, mode string, topK int, only []string) (map[string]any, error) {
+	spec, ok := eval.BenchmarkSuites()[suite]
+	if !ok {
 		return nil, fmt.Errorf("unknown benchmark suite: %s", suite)
 	}
 	if mode == "" {
 		mode = "dense"
 	}
-	result, err := r.RunRAGEval(ctx, topK)
+	if mode != "dense" && mode != "hybrid" && mode != "sparse" {
+		return nil, fmt.Errorf("unknown retrieval mode '%s'. Choose from dense, hybrid, sparse", mode)
+	}
+	if topK <= 0 {
+		topK = 10
+	}
+	depth := topK * 10
+	if depth < 100 {
+		depth = 100
+	}
+	datasets, err := eval.LoadSuiteDatasets(spec, only, false)
 	if err != nil {
 		return nil, err
 	}
-	metrics, _ := result["metrics"].(map[string]any)
-	payload := map[string]any{
-		"suite": suite, "kind": "retrieval-benchmark", "mode": mode,
-		"run_at": time.Now().UTC().Format(time.RFC3339),
-		"results": []map[string]any{{
-			"dataset": "builtin-rag-60", "mode": mode,
-			"n_queries": metrics["samples"], "metrics": map[string]any{
-				"hit_rate": metrics["hit_rate"], "mrr": metrics["mrr"],
-				"ndcg@10": metrics["hit_rate"], "avg_latency_ms": metrics["avg_latency_ms"],
-			},
-		}},
+	var encoder eval.BenchmarkEncoder
+	if mode != "sparse" {
+		encoder = rag.NewEmbedder(r.Config.EmbeddingModel)
 	}
+	results := make([]eval.DatasetResult, 0, len(datasets))
+	for _, dataset := range datasets {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		result, err := eval.RunBenchmarkRetrieval(dataset.Data, encoder, mode, depth, topK, r.Config.EmbeddingModel)
+		if err != nil {
+			return nil, err
+		}
+		result.DataPath = filepath.Dir(eval.BEIRCacheRoot())
+		if suite == "multihop" {
+			result.DataPath = filepath.Dir(eval.MultiHopCacheRoot())
+		}
+		results = append(results, result)
+	}
+	report := eval.SuiteReport{Suite: suite, Mode: mode, RunAt: time.Now().UTC().Format(time.RFC3339), Results: results}
+	payload := report.ToDict()
 	directory := filepath.Join(r.Config.TracesDir, "evals")
 	_ = os.MkdirAll(directory, 0o755)
 	raw, _ := json.MarshalIndent(payload, "", "  ")

@@ -46,7 +46,8 @@ eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
 ```
 
 - `list` 返回 `beir-lite`（NFCorpus / SciFact / ArguAna）与 `multihop`（MultiHop-RAG）。
-- `run` 接受 `beir-lite` / `multihop`，运行内置 60 题检索评估，写入 `traces/evals/benchmark-*.json`。当前实现不下载 BEIR/MultiHop 语料，报告中的 `ndcg@10` 由 `hit_rate` 填充。
+- `run` 接受 `beir-lite` / `multihop`，加载真实 BEIR（NFCorpus / SciFact / ArguAna）或 MultiHop-RAG 语料；缓存缺失时自动下载，报告写入 `traces/evals/benchmark-*.json`。`ndcg@10`、`hit_rate`、`mrr`、`map`、`precision@10`、`recall@100` 均为实际检索指标，`elapsed_s` 为本次索引与检索耗时。
+- `--mode dense|hybrid|sparse` 选择稠密、RRF 混合或纯 BM25；`--dataset NAME` 只运行一个数据集。`sparse` 不需要加载 embedding 模型，适合快速核对真实语料和 BM25 指标。
 - `gate` 读取最新 benchmark 报告，按 `--metric`（默认 `ndcg@10`）和 `--min` 判定，失败 `exit 1`。
 
 ## 任务与套件

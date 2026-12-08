@@ -1,6 +1,6 @@
 # Prepare knowledge base models
 
-The desktop installer excludes model weights. The default embedding model is about 96,405,966 bytes (about 92 MiB) on first download. The optional reranker is about 2,293,259,337 bytes (about 2.14 GiB).
+The desktop installer excludes model weights. The default embedding model is about 95,827,648 bytes (about 91 MiB) on first download. The optional reranker is about 2,271,071,852 bytes (about 2.12 GiB).
 
 ## Start using the knowledge base
 
