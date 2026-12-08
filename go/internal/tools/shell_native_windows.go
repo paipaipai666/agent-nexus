@@ -173,7 +173,11 @@ func newRestrictedToken() (windows.Token, error) {
 	if err != nil {
 		return 0, err
 	}
+	admins, _ := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	disabled := []windows.SIDAndAttributes{{Sid: user.User.Sid}}
+	if admins != nil {
+		disabled = append(disabled, windows.SIDAndAttributes{Sid: admins})
+	}
 	var restricted windows.Token
 	result, _, callErr := windowsCreateRestrictedToken.Call(
 		uintptr(base),
