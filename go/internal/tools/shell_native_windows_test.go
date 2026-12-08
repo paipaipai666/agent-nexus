@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
@@ -55,10 +57,10 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 	} else {
 		defer os.Remove(secret)
 		icacls, _ := exec.LookPath("icacls")
-		user := os.Getenv("USERNAME")
-		if icacls == "" || user == "" {
-			t.Logf("skipping read isolation check: icacls or USERNAME unavailable")
-		} else if output, err := exec.Command(icacls, secret, "/inheritance:r", "/grant:r", user+":(F)").CombinedOutput(); err != nil {
+		user, userErr := currentUserSID()
+		if icacls == "" || userErr != nil {
+			t.Logf("skipping read isolation check: icacls or user SID unavailable")
+		} else if output, err := exec.Command(icacls, secret, "/inheritance:r", "/grant:r", "*"+user+":(F)").CombinedOutput(); err != nil {
 			t.Logf("skipping read isolation check: %s %v", output, err)
 		} else {
 			readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
@@ -70,6 +72,19 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 			}
 		}
 	}
+}
+
+func currentUserSID() (string, error) {
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &token); err != nil {
+		return "", err
+	}
+	defer token.Close()
+	user, err := token.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return user.User.Sid.String(), nil
 }
 
 func TestWindowsSandboxEnvironmentOverridesTemp(t *testing.T) {
