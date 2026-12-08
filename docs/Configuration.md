@@ -75,9 +75,9 @@
 |------|--------|------|
 | `max_agent_steps` | `50` | 最大 ReAct 步数，范围 1–200 |
 | `append_system_prompt` | `""` | 追加到系统上下文末尾的用户指令，不覆盖安全约束 |
-| `subagent_max_concurrent` | `3` | 声明并校验；运行时并发信号量固定为 4，当前不读取此值 |
+| `subagent_max_concurrent` | `3` | 并发子代理上限，范围 1–8；运行时信号量使用此值 |
 | `subagent_timeout_sec` | `1800` | 子代理超时（秒），必须大于 0 |
-| `subagent_collaboration_enabled` | `true` | 声明并校验；当前没有消费方 |
+| `subagent_collaboration_enabled` | `true` | 为 `false` 时不注册 `subagent_start`/`subagent_wait`/`subagent_send` 及子代理 `report`/`ask` 工具，并拒绝向子代理发送消息；`subagent_run` 保持可用 |
 
 ## 记忆、上下文与压缩
 

@@ -52,7 +52,7 @@
 ### 健康检查
 
 - `GET /alive`：无条件返回 `{"status":"alive"}`，用于存活探测。
-- `GET /health`：调用 `Runtime.Health()`，聚合 `llm`、`memory`、`traces_dir`、`disk_space`、`mcp` 五项检查与 `uptime_seconds`。任一项降级时整体 `status = degraded`，HTTP 返回 503；全部正常返回 200。
+- `GET /health`：调用 `Runtime.Health()`，聚合 `llm`、`memory`、`traces_dir`、`disk_space`、`mcp`、`shell_sandbox` 六项检查与 `uptime_seconds`。任一项降级时整体 `status = degraded`，HTTP 返回 503；全部正常返回 200。
 
 ### API 路由
 

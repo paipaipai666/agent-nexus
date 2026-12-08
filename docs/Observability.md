@@ -13,7 +13,7 @@ AgentNexus 的可观测性围绕**七大观测对象**设计：目标、计划�
 | 指标计算 | `observability.ComputeStats` / `GET /api/stats` | Token、成本、延迟、成功率、工具失败率、Prompt cache |
 | 审计 | `tools.Registry` 内存审计 + Trace `tool` span | `GET /api/audit`、`nexus audit`、TUI |
 | 告警 | `observability.AlertManager` + `~/.agentnexus/alerts/*.jsonl` | 规则引擎与告警历史 |
-| 健康检查 | `Runtime.Health()` / `GET /health` | 五项子系统 readiness |
+| 健康检查 | `Runtime.Health()` / `GET /health` | 六项子系统 readiness |
 | 会话时间线 | `session_events` / `context_snapshots` | 单会话逐步动作与模型上下文 |
 
 ## Trace 系统
@@ -107,7 +107,8 @@ AgentNexus 的可观测性围绕**七大观测对象**设计：目标、计划�
     "memory": { "status": "ok", "memory_count": 42 },
     "traces_dir": { "status": "ok", "path": "~/.agentnexus/traces" },
     "disk_space": { "status": "ok", "free_gb": 120.5, "total_gb": 500.0, "used_pct": 45.2 },
-    "mcp": { "status": "ok", "total": 3, "healthy": 3, "degraded": 0, "failed": 0 }
+    "mcp": { "status": "ok", "total": 3, "healthy": 3, "degraded": 0, "failed": 0 },
+    "shell_sandbox": { "status": "ok", "backend": "bubblewrap" }
   },
   "uptime_seconds": 3600,
   "timestamp": 1760000000.0
@@ -173,7 +174,7 @@ nexus alerts --days 7          # 告警历史
 | 页面 | 路由 | 功能 |
 | --- | --- | --- |
 | Stats | `/settings/stats` | 统计卡片 + Token 图表 + Trace 详情 |
-| Health | `/settings/health` | 健康检查仪表盘（5 项子系统） |
+| Health | `/settings/health` | 健康检查仪表盘（6 项子系统） |
 | Alerts | `/settings/alerts` | 告警历史 + 规则列表 |
 | Audit | `/settings/audit` | 审计日志查看器 |
 | Timeline | `/chat/{sessionId}/timeline` | 会话级时间线：每步动作与模型上下文 |

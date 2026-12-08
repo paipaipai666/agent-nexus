@@ -4,12 +4,12 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**A production-grade, local-first AI agent with FSM-driven safety, 1066 Go tests and 300 desktop tests.**
+**A production-grade, local-first AI agent with FSM-driven safety, 1070 Go tests and 300 desktop tests.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
-[![Tests](https://img.shields.io/badge/Tests-1066%20Go%20%7C%20300%20desktop-00C853)](go/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/AgentNexus/AgentNexus)
+[![CI](https://img.shields.io/github/actions/workflow/status/paipaipai666/agent-nexus/ci.yml?branch=main&label=CI&logo=github)](https://github.com/paipaipai666/agent-nexus/actions)
+[![Tests](https://img.shields.io/badge/Tests-1070%20Go%20%7C%20300%20desktop-00C853)](go/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/paipaipai666/agent-nexus)
 
 AgentNexus is a **ReAct (Thought→Action→Observe) single-agent** CLI tool. Vectors, memory, and trace logs stay on your machine. Model requests go only to the provider you configure.
 
@@ -159,7 +159,7 @@ For model download sizes, retries, and offline preparation, see [Prepare knowled
 
 **Desktop**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**Testing**: Go · 1066 tests across 29 packages; desktop · 257 Vitest tests and 43 Playwright tests
+**Testing**: Go · 1070 tests across 29 packages; desktop · 257 Vitest tests and 43 Playwright tests
 
 ## Contributing
 

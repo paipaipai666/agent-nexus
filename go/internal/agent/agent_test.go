@@ -10,6 +10,7 @@ import (
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/llm"
+	"agentnexus/internal/memory"
 	"agentnexus/internal/tools"
 )
 
@@ -108,6 +109,32 @@ func TestAgentNativeToolRound(t *testing.T) {
 	if !foundTool || !foundAssistant {
 		t.Fatalf("second request missing tool exchange: %+v", second)
 	}
+}
+
+func TestAgentTagsToolMemoryForCompaction(t *testing.T) {
+	provider := &scriptedProvider{results: []llm.StreamResult{
+		{Text: "I will read.", ToolCalls: []domain.ToolCall{{ID: "call_a", Name: "file_read", Arguments: map[string]any{"path": "note.txt"}}}, FinishReason: "tool_calls"},
+		{Text: "done", FinishReason: "stop"},
+	}}
+	instance, workspace, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": true})
+	instance.Memory = memory.NewManager(instance.Config, "test", workspace, memory.NewShortTerm(100, 200000, ""), nil, nil)
+	defer instance.Memory.Close()
+	if _, err := instance.Run(context.Background(), "read note.txt"); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	for _, entry := range instance.Memory.ShortTerm.All() {
+		if entry.Role == "tool" && strings.HasPrefix(entry.Content, "[file_read] ") {
+			name, _ := memory.ParseToolMessage(entry.Content)
+			if name != "file_read" || !memory.IsRecoverableTool(name) {
+				t.Fatalf("tool memory not recoverable: %q", entry.Content)
+			}
+			if formatted := formatToolForContext(entry.Content, 2000); strings.Contains(formatted, "[file_read]") {
+				t.Fatalf("history kept tool tag: %q", formatted)
+			}
+			return
+		}
+	}
+	t.Fatal("tool memory was not tagged")
 }
 
 func TestAgentJSONProtocolRound(t *testing.T) {

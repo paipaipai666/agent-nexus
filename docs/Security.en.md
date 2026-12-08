@@ -28,14 +28,15 @@ Every tool call goes through `tools.Registry.Invoke` (`go/internal/tools/registr
 | Platform | Isolation | Network | Files |
 | --- | --- | --- | --- |
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | Separate network namespace, offline by default | System directories read-only; workspace bound as writable `/workspace`; `/tmp` is tmpfs |
-| macOS | Seatbelt `sandbox-exec` with `(allow default)` | `(deny network*)` | `(deny file-write*)`; only workspace, `/tmp`, `/private/tmp`, and standard output devices are writable |
-| Windows | Restricted token strips all privileges and lowers integrity to Low; a Job Object contains the process tree | Job network rate-limited to 1 byte/s (not disconnected) | Workspace recursively labeled Low IL; low-integrity processes cannot write Medium/High IL objects |
+| macOS | Seatbelt `sandbox-exec` with `(allow default)` | `(deny network*)` | `(deny file-read*)`, then allow workspace, system directories, and `/dev`; `(deny file-write*)`, then allow workspace, `/tmp`, `/private/tmp`, and standard output devices |
+| Windows | Restricted token strips all privileges and disables the current user SID, then lowers integrity to Low; a Job Object contains the process tree | Job network rate-limited to 1 byte/s (not disconnected) | Workspace recursively labeled Low IL and granted `BUILTIN\Users` read/write; user profile directories are unreadable because the user SID is disabled |
 
 ### Platform Limitations
 
 Windows:
 
-- Low Integrity provides **write and privilege isolation**, not read isolation. Low-integrity processes can still read Medium/High IL objects.
+- The restricted token disables the current user SID and retains `BUILTIN\Users`; the workspace is recursively granted Users read/write. User profile directories normally grant only the user SID, so sandbox reads are denied. Paths that explicitly grant Users remain readable, so this is not complete read isolation.
+- `HOME`, `USERPROFILE`, `APPDATA`, and `LOCALAPPDATA` are redirected into sandbox directories under the workspace so tools do not fail on unreadable profiles. Commands that require the current user identity or profile data may fail; use Docker when strict identity semantics matter.
 - The workspace is persistently labeled Low Integrity, and files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
 - The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, and desktop/clipboard UI restrictions; timeout terminates the whole job.
 - Network is throttled, not blocked. 1 byte/s makes network use impractical but does not forbid it; use the Docker backend when strict isolation matters.
@@ -43,7 +44,12 @@ Windows:
 macOS:
 
 - Apple marks `sandbox-exec` deprecated, though it remains available as the Seatbelt entry point for command-line processes.
-- The profile is allow-default with write and network denial. **Read isolation is not guaranteed**; use the Docker backend for sensitive reads, as with the Windows native backend.
+- The profile is allow-default with read, write, and network denial, then allows the workspace, system directories, `/dev`, `/tmp`, and `/private/tmp`. Reads of user files outside the workspace are denied; metadata reads remain globally allowed.
+- `file-map-executable` is globally allowed so system dylibs can load. This does not grant content reads.
+
+Linux:
+
+- The native backend requires `bubblewrap` (`bwrap` or `bubblewrap`) on the host. When missing, `auto` tries Docker next and then falls back to local execution with a warning; the `shell_sandbox` check in `nexus health` reports degraded.
 
 The Docker backend uses `--network none`, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 64`, CPU and memory limits, and runs as the current user on non-Windows hosts.
 

@@ -294,6 +294,15 @@ func TestCompactionEnginePort(t *testing.T) {
 		if name, _ := ParseToolMessage("plain result"); name != "" {
 			t.Fatalf("plain parse = %q", name)
 		}
+		name, params = ParseToolMessage("[file_read] content")
+		if name != "file_read" || params != "content" || !IsRecoverableTool(name) {
+			t.Fatalf("tagged parse = %q %q", name, params)
+		}
+		for _, tool := range []string{"file_read", "file_list", "file_write", "grep_search", "shell_exec", "web_search", "web_fetch", "kb_search", "history_search", "memory_search"} {
+			if !IsRecoverableTool(tool) {
+				t.Fatalf("%s is not recoverable", tool)
+			}
+		}
 	})
 	t.Run("extract_xml_tag", func(t *testing.T) {
 		if value := ExtractXMLTag("prefix <summary> hello world </summary> suffix", "summary"); value != "hello world" {

@@ -57,7 +57,7 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 
 **LTM Drain**：分段摘要前将 importance ≥ 0.7 且内容不少于 20 字符的非工具消息写入 LTM（截断 2000 字符），确保关键信息不丢失。
 
-**可恢复工具**：`read`、`bash`、`grep`、`glob`、`web_search`、`web_fetch`、`edit`、`write`、`search`。压缩后可按 `post_compact_max_files` / `post_compact_token_per_file` 恢复最近读取的文件。
+**可恢复工具**：`file_read`、`file_list`、`file_write`、`grep_search`、`shell_exec`、`web_search`、`web_fetch`、`kb_search`、`history_search`、`memory_search`。压缩后可按 `post_compact_max_files` / `post_compact_token_per_file` 恢复最近读取的文件。
 
 ## 读时投影（projection.go）
 

@@ -48,17 +48,31 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
 		t.Fatalf("outside file exists: %v", err)
 	}
+
+	secret := filepath.Join(home, "agentnexus-sandbox-secret.txt")
+	if err := os.WriteFile(secret, []byte("secret\n"), 0o644); err != nil {
+		t.Logf("skipping read isolation check: %v", err)
+	} else {
+		defer os.Remove(secret)
+		readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
+		if err != nil {
+			t.Fatalf("sandbox: %v", err)
+		}
+		if strings.Contains(readBlocked, "secret") || strings.Contains(readBlocked, "exit_code: 0") {
+			t.Fatalf("outside read succeeded: %s", readBlocked)
+		}
+	}
 }
 
 func TestWindowsSandboxEnvironmentOverridesTemp(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("AGENTNEXUS_LLM_API_KEY", "secret")
-	environment := sandboxEnvironment(map[string]string{"TMP": temp, "TEMP": temp, "AGENTNEXUS_SANDBOX": "windows-low-il"})
+	environment := sandboxEnvironment(map[string]string{"TMP": temp, "TEMP": temp, "AGENTNEXUS_SANDBOX": "windows-restricted-user"})
 	joined := strings.Join(environment, "\n")
 	if strings.Contains(joined, "secret") {
 		t.Fatalf("secret leaked into environment: %s", joined)
 	}
-	if !strings.Contains(joined, "TMP="+temp) || !strings.Contains(joined, "AGENTNEXUS_SANDBOX=windows-low-il") {
+	if !strings.Contains(joined, "TMP="+temp) || !strings.Contains(joined, "AGENTNEXUS_SANDBOX=windows-restricted-user") {
 		t.Fatalf("environment = %s", joined)
 	}
 }

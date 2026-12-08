@@ -110,12 +110,16 @@ func NewRuntime(cfg *config.Config) (*Runtime, error) {
 	evalService := eval.NewService(cfg.TracesDir, nil, func(ctx context.Context, prompt string) (string, error) {
 		return agent.NewLLMClient(cfg).Complete(prompt)
 	})
+	subagentLimit := cfg.SubagentMaxConcurrent
+	if subagentLimit < 1 {
+		subagentLimit = 3
+	}
 	runtime := &Runtime{
 		Config: cfg, MemoryStore: memoryStore, Catalog: catalog,
 		StartTime: time.Now(), Sessions: map[string]*Session{},
 		RAG: ragService, Wiki: wikiService, Skills: skillService, Hooks: hookManager,
 		MCP: mcpManager, Eval: evalService,
-		subagents: map[string]map[string]any{}, subagentSem: make(chan struct{}, 4),
+		subagents: map[string]map[string]any{}, subagentSem: make(chan struct{}, subagentLimit),
 		confirmations: map[string]*pendingConfirmation{},
 	}
 	evalService.Runner = runtime.evalRunner
@@ -725,6 +729,7 @@ func (r *Runtime) Health() (map[string]any, bool) {
 		checks["traces_dir"] = map[string]any{"status": "ok", "path": r.Config.TracesDir}
 	}
 	checks["mcp"] = r.mcpHealth()
+	checks["shell_sandbox"] = shellSandboxHealth(r.Config)
 	if _, err := os.Stat(r.Config.TracesDir); err != nil {
 		_ = os.MkdirAll(r.Config.TracesDir, 0o755)
 		healthFile := filepath.Join(r.Config.TracesDir, ".health_check")

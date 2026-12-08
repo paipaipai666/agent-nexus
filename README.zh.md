@@ -4,12 +4,12 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**生产级、本地优先 AI Agent — FSM 驱动安全循环 + 1066 个 Go 测试和 300 个桌面端测试。**
+**生产级、本地优先 AI Agent — FSM 驱动安全循环 + 1070 个 Go 测试和 300 个桌面端测试。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/AgentNexus/AgentNexus/ci.yml?label=CI&logo=github)](https://github.com/AgentNexus/AgentNexus/actions)
-[![Tests](https://img.shields.io/badge/Tests-1066%20Go%20%7C%20300%20desktop-00C853)](go/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/AgentNexus/AgentNexus)
+[![CI](https://img.shields.io/github/actions/workflow/status/paipaipai666/agent-nexus/ci.yml?branch=main&label=CI&logo=github)](https://github.com/paipaipai666/agent-nexus/actions)
+[![Tests](https://img.shields.io/badge/Tests-1070%20Go%20%7C%20300%20desktop-00C853)](go/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/paipaipai666/agent-nexus)
 
 AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI 工具。向量、记忆和 Trace 日志保存在本机。模型请求只发送到你配置的提供商。
 
@@ -159,7 +159,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 
 **桌面端**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
-**测试**: Go · 29 个包 1066 个测试；桌面端 · 257 个 Vitest 测试和 43 个 Playwright 测试
+**测试**: Go · 29 个包 1070 个测试；桌面端 · 257 个 Vitest 测试和 43 个 Playwright 测试
 
 ## 贡献
 

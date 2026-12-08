@@ -10,13 +10,16 @@ import (
 
 func TestSeatbeltProfileRestrictsNetworkAndWrites(t *testing.T) {
 	profile := seatbeltProfile("/tmp/work")
-	for _, required := range []string{"(deny network*)", "(deny file-write*)", `(subpath "/tmp/work")`, "(allow file-write*"} {
+	for _, required := range []string{"(deny network*)", "(deny file-read*)", "(deny file-write*)", `(subpath "/tmp/work")`, "(allow file-write*"} {
 		if !strings.Contains(profile, required) {
 			t.Fatalf("missing %q in profile:\n%s", required, profile)
 		}
 	}
 	if strings.Contains(profile, "(allow network") {
 		t.Fatalf("network allowed:\n%s", profile)
+	}
+	if !strings.Contains(profile, "(allow file-read* (subpath \"/tmp/work\"))") {
+		t.Fatalf("workspace read not allowed:\n%s", profile)
 	}
 }
 

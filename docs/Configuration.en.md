@@ -75,9 +75,9 @@ Judge resolution: `judge_model` → legacy Judge fields (if any is set) → acti
 |------|--------|------|
 | `max_agent_steps` | `50` | Max ReAct steps, range 1–200 |
 | `append_system_prompt` | `""` | Appended to the end of the system context; never overrides safety constraints |
-| `subagent_max_concurrent` | `3` | Declared and validated; the runtime semaphore is fixed at 4 and does not read this value |
+| `subagent_max_concurrent` | `3` | Maximum concurrent subagents, range 1–8; the runtime semaphore uses this value |
 | `subagent_timeout_sec` | `1800` | Subagent timeout (seconds), must be greater than 0 |
-| `subagent_collaboration_enabled` | `true` | Declared and validated; no consumer today |
+| `subagent_collaboration_enabled` | `true` | When `false`, `subagent_start`, `subagent_wait`, and `subagent_send` plus child `report`/`ask` tools are not registered, and message posts are rejected; `subagent_run` remains available |
 
 ## Memory, Context, and Compaction
 

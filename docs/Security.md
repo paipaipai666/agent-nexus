@@ -28,14 +28,15 @@
 | 平台 | 隔离方式 | 网络 | 文件 |
 | --- | --- | --- | --- |
 | Linux | `bwrap --unshare-all --die-with-parent --new-session` | 独立 network namespace，默认断网 | 系统目录只读；workspace 绑定为 `/workspace` 可写；`/tmp` 为 tmpfs |
-| macOS | Seatbelt `sandbox-exec`，`(allow default)` | `(deny network*)` | `(deny file-write*)`，仅 workspace、`/tmp`、`/private/tmp` 与标准输出设备可写 |
-| Windows | 受限令牌移除全部特权，完整性级别降为 Low；Job Object 约束进程树 | Job 网络限速 1 byte/s（不是断网） | workspace 递归标记 Low IL；低完整性进程无法写入 Medium/High IL 对象 |
+| macOS | Seatbelt `sandbox-exec`，`(allow default)` | `(deny network*)` | `(deny file-read*)` 后仅放行 workspace、系统目录与 `/dev`；`(deny file-write*)` 后仅 workspace、`/tmp`、`/private/tmp` 与标准输出设备可写 |
+| Windows | 受限令牌移除全部特权并禁用当前用户 SID，完整性级别降为 Low；Job Object 约束进程树 | Job 网络限速 1 byte/s（不是断网） | workspace 递归标记 Low IL 并授予 `BUILTIN\Users` 读写；用户配置目录因用户 SID 被禁用而不可读 |
 
 ### 平台限制
 
 Windows：
 
-- Low Integrity 提供**写入与提权隔离**，不提供读取隔离。低完整性进程仍可读取 Medium/High IL 对象。
+- 受限令牌禁用当前用户 SID，并保留 `BUILTIN\Users`；workspace 递归授予 Users 读写。用户配置目录通常只授予用户 SID，因此沙箱读取被拒绝。仍可读取显式授予 Users 的其他路径，这不是完整的读隔离。
+- `HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA` 重定向到 workspace 内的沙箱目录，避免工具因用户配置不可读而失败。依赖当前用户身份或用户配置的命令可能失败，需要严格身份语义时应改用 Docker。
 - workspace 会被持久标记为 Low Integrity，沙箱创建的文件保留该标签。恢复执行：`icacls "C:\path\to\workspace" /setintegritylevel Medium /T`。
 - Job Object 设置 `KILL_ON_JOB_CLOSE`、64 进程上限、桌面/剪贴板等 UI 限制；超时终止整个 Job。
 - 网络为限速而非阻断，1 byte/s 只能显著拖慢而非完全禁止网络访问；需要严格断网时使用 Docker。
@@ -43,7 +44,12 @@ Windows：
 macOS：
 
 - `sandbox-exec` 已被 Apple 标记为 deprecated，但仍可作为命令行进程的 Seatbelt 入口。
-- profile 为 allow-default 加写/网络拒绝，**读取隔离不保证**；与 Windows 原生后端一样，敏感读取需要 Docker 后端。
+- profile 为 allow-default 加读/写/网络拒绝，再放行 workspace、系统目录、`/dev`、`/tmp` 与 `/private/tmp`。workspace 之外的用户文件读取被拒绝，元数据读取仍全局放行。
+- `file-map-executable` 全局放行以加载系统动态库；这不等于放行文件内容读取。
+
+Linux：
+
+- 原生后端依赖系统安装 `bubblewrap`（`bwrap` 或 `bubblewrap`）。缺失时 `auto` 会继续尝试 Docker，再退回带警告的本地执行；`nexus health` 的 `shell_sandbox` 检查会报告 degraded。
 
 Docker 后端使用 `--network none`、`--cap-drop ALL`、`no-new-privileges`、`--pids-limit 64`、CPU 与内存限制，并以当前用户身份运行（非 Windows）。
 

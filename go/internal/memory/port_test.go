@@ -483,10 +483,10 @@ func TestManagerOffloadLargeToolResultPort(t *testing.T) {
 	settings.LargeResultThreshold = 1024
 	manager := NewManager(&settings, "sess-42", "", NewShortTerm(50, 0, ""), nil, nil)
 
-	content := strings.Repeat("x", 2000)
+	content := "[file_read] " + strings.Repeat("x", 2000)
 	manager.Append("tool", content, nil)
 	stored := manager.ShortTerm.All()[0].Content
-	if !strings.Contains(stored, "[工具结果已缓存]") || !strings.Contains(stored, "预览(前500字符)") {
+	if !strings.HasPrefix(stored, "[file_read] [工具结果已缓存]") || !strings.Contains(stored, "预览(前500字符)") {
 		t.Fatalf("stored %q", stored)
 	}
 	if !strings.Contains(stored, strings.Repeat("x", 500)) || strings.Contains(stored, strings.Repeat("x", 501)) {

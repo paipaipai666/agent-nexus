@@ -449,7 +449,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 		}
 		a.Output("观察: " + rendered)
 		if a.Memory != nil {
-			a.Memory.Append("tool", rendered, nil)
+			a.Memory.Append("tool", toolMemoryContent(call.Name, rendered), nil)
 		}
 		ctx.Messages = append(ctx.Messages, domain.Message{
 			Role: "tool", ToolCallID: call.ID, Content: rendered,
@@ -897,10 +897,35 @@ func formatTurnsForContext(turns [][]memory.Entry) string {
 	return strings.Join(lines, "\n")
 }
 
+func toolMemoryContent(name, rendered string) string {
+	if name == "" {
+		return rendered
+	}
+	return "[" + name + "] " + rendered
+}
+
+func stripToolTag(content string) string {
+	if !strings.HasPrefix(content, "[") {
+		return content
+	}
+	end := strings.Index(content, "]")
+	if end <= 1 {
+		return content
+	}
+	name := content[1:end]
+	for _, char := range name {
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') &&
+			(char < '0' || char > '9') && char != '_' && char != '-' {
+			return content
+		}
+	}
+	return strings.TrimSpace(content[end+1:])
+}
+
 func formatToolForContext(content string, limit int) string {
-	observation := content
-	if index := strings.Index(content, "Observation: "); index >= 0 {
-		observation = content[index+len("Observation: "):]
+	observation := stripToolTag(content)
+	if index := strings.Index(observation, "Observation: "); index >= 0 {
+		observation = observation[index+len("Observation: "):]
 	}
 	observation = strings.Join(strings.Fields(observation), " ")
 	if len([]rune(observation)) > limit {

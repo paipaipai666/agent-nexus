@@ -39,6 +39,9 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 		params["run_id"] = session.CurrentRunID()
 		return runtime.runSubagent(workspace, params)
 	})
+	if !runtime.Config.SubagentCollaborationEnabled {
+		return
+	}
 	startMeta := meta
 	startMeta.Name = "subagent_start"
 	startMeta.Description = "启动后台子任务并立即返回身份。主代理可以继续工作，随后用 subagent_wait 获取结果。" +
@@ -358,6 +361,9 @@ func (r *Runtime) SubagentMessages(subagentID string) []map[string]any {
 }
 
 func registerChildSubagentTools(registry *tools.Registry, runtime *Runtime, subagentID string) {
+	if !runtime.Config.SubagentCollaborationEnabled {
+		return
+	}
 	reportMeta := tools.ToolMeta{
 		Name:        "subagent_report",
 		Description: "向主代理汇报阶段进展，返回持久化回执。参数: content(必填), request_id(可选)。",

@@ -184,6 +184,13 @@ func (m *Manager) Append(role, content string, metadata map[string]any) {
 	m.ShortTerm.Append(role, content, metadata)
 }
 
+func toolTagPrefix(content string) string {
+	if name, _, ok := parseBracketToolMessage(strings.TrimSpace(content)); ok {
+		return "[" + name + "] "
+	}
+	return ""
+}
+
 func (m *Manager) offloadLargeResult(content string) string {
 	base := ""
 	if m.Settings != nil {
@@ -196,8 +203,10 @@ func (m *Manager) offloadLargeResult(content string) string {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return content
 	}
-	preview := string([]rune(content)[:minInt(len([]rune(content)), 500)])
-	return fmt.Sprintf("[工具结果已缓存] 文件: %s\n预览(前500字符): %s", path, preview)
+	tag := toolTagPrefix(content)
+	body := content[len(tag):]
+	preview := string([]rune(body)[:minInt(len([]rune(body)), 500)])
+	return tag + fmt.Sprintf("[工具结果已缓存] 文件: %s\n预览(前500字符): %s", path, preview)
 }
 
 func cleanupStaleOffloads(dir string) {

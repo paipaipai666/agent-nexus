@@ -191,7 +191,7 @@ func TestInitCommandWritesConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init: %v", err)
 	}
-	if !strings.Contains(out, "Configuration complete") {
+	if !strings.Contains(out, "Configuration complete") || !strings.Contains(out, "nexus tui") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	data, err := config.LoadYAML(filepath.Join(home, "config.yaml"))

@@ -355,7 +355,7 @@ func newInitCommand() *cobra.Command {
 				return err
 			}
 			fmt.Println()
-			fmt.Println("Configuration complete! Try: nexus run 'hello'")
+			fmt.Println("Configuration complete! Try: nexus tui")
 			fmt.Printf("Config file: %s\n", configPath)
 			return nil
 		},

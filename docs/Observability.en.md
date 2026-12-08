@@ -13,7 +13,7 @@ AgentNexus observability is built around **seven observable objects**: goals, pl
 | Metrics | `observability.ComputeStats` / `GET /api/stats` | Tokens, cost, latency, success rate, tool failure rate, prompt cache |
 | Audit | `tools.Registry` in-memory audit + trace `tool` spans | `GET /api/audit`, `nexus audit`, TUI |
 | Alerting | `observability.AlertManager` + `~/.agentnexus/alerts/*.jsonl` | Rule engine and alert history |
-| Health | `Runtime.Health()` / `GET /health` | Five subsystem readiness checks |
+| Health | `Runtime.Health()` / `GET /health` | Six subsystem readiness checks |
 | Session timeline | `session_events` / `context_snapshots` | Per-session steps and model context |
 
 ## Trace System
@@ -107,7 +107,8 @@ One span per line:
     "memory": { "status": "ok", "memory_count": 42 },
     "traces_dir": { "status": "ok", "path": "~/.agentnexus/traces" },
     "disk_space": { "status": "ok", "free_gb": 120.5, "total_gb": 500.0, "used_pct": 45.2 },
-    "mcp": { "status": "ok", "total": 3, "healthy": 3, "degraded": 0, "failed": 0 }
+    "mcp": { "status": "ok", "total": 3, "healthy": 3, "degraded": 0, "failed": 0 },
+    "shell_sandbox": { "status": "ok", "backend": "bubblewrap" }
   },
   "uptime_seconds": 3600,
   "timestamp": 1760000000.0
@@ -173,7 +174,7 @@ nexus alerts --days 7          # Alert history
 | Page | Route | Function |
 | --- | --- | --- |
 | Stats | `/settings/stats` | Stat cards + token chart + trace detail |
-| Health | `/settings/health` | Health dashboard (5 subsystems) |
+| Health | `/settings/health` | Health dashboard (6 subsystems) |
 | Alerts | `/settings/alerts` | Alert history + rules |
 | Audit | `/settings/audit` | Audit viewer |
 | Timeline | `/chat/{sessionId}/timeline` | Per-session steps and model context |

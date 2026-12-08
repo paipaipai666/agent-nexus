@@ -73,6 +73,10 @@ func (s *Server) handleSubagentMessages(w http.ResponseWriter, r *http.Request) 
 		})
 		return
 	}
+	if !s.Runtime.Config.SubagentCollaborationEnabled {
+		writeError(w, http.StatusConflict, "collaboration_disabled", "subagent collaboration is disabled")
+		return
+	}
 	var request struct {
 		Content string `json:"content"`
 	}

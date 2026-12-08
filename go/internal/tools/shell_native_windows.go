@@ -45,10 +45,20 @@ func runNative(command, workDir string, timeout int) (string, error) {
 	if err := os.MkdirAll(tempDir, 0o755); err != nil {
 		return "", shellUnavailable{message: "create sandbox temp: " + err.Error()}
 	}
+	appData := filepath.Join(tempDir, "appdata")
+	localAppData := filepath.Join(tempDir, "localappdata")
+	for _, directory := range []string{appData, localAppData} {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			return "", shellUnavailable{message: "create sandbox profile: " + err.Error()}
+		}
+	}
 	if err := prepareLowIntegrityWorkspace(workDir); err != nil {
 		return "", shellUnavailable{message: err.Error()}
 	}
-	token, err := newLowIntegrityToken()
+	if err := prepareRestrictedWorkspace(workDir); err != nil {
+		return "", shellUnavailable{message: err.Error()}
+	}
+	token, err := newRestrictedToken()
 	if err != nil {
 		return "", shellUnavailable{message: "create low-integrity token: " + err.Error()}
 	}
@@ -61,7 +71,11 @@ func runNative(command, workDir string, timeout int) (string, error) {
 
 	cmd := localShellCommand(context.Background(), command)
 	cmd.Dir = workDir
-	cmd.Env = sandboxEnvironment(map[string]string{"TMP": tempDir, "TEMP": tempDir, "AGENTNEXUS_SANDBOX": "windows-low-il"})
+	cmd.Env = sandboxEnvironment(map[string]string{
+		"HOME": workDir, "USERPROFILE": workDir,
+		"APPDATA": appData, "LOCALAPPDATA": localAppData,
+		"TMP": tempDir, "TEMP": tempDir, "AGENTNEXUS_SANDBOX": "windows-restricted-user",
+	})
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -115,6 +129,23 @@ func runNative(command, workDir string, timeout int) (string, error) {
 	}
 }
 
+func prepareRestrictedWorkspace(workDir string) error {
+	key := strings.ToLower(filepath.Clean(workDir)) + "|users"
+	if _, ok := windowsPreparedWorkspaces.Load(key); ok {
+		return nil
+	}
+	icacls, err := exec.LookPath("icacls")
+	if err != nil {
+		return fmt.Errorf("icacls is not available")
+	}
+	output, err := exec.Command(icacls, workDir, "/grant", "*S-1-5-32-545:(OI)(CI)M", "/T", "/C", "/Q", "/L").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("grant sandbox access to workspace: %s", strings.TrimSpace(string(output)))
+	}
+	windowsPreparedWorkspaces.Store(key, struct{}{})
+	return nil
+}
+
 func prepareLowIntegrityWorkspace(workDir string) error {
 	key := strings.ToLower(filepath.Clean(workDir))
 	if _, ok := windowsPreparedWorkspaces.Load(key); ok {
@@ -132,17 +163,23 @@ func prepareLowIntegrityWorkspace(workDir string) error {
 	return nil
 }
 
-func newLowIntegrityToken() (windows.Token, error) {
+func newRestrictedToken() (windows.Token, error) {
 	var base windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &base); err != nil {
 		return 0, err
 	}
 	defer base.Close()
+	user, err := base.GetTokenUser()
+	if err != nil {
+		return 0, err
+	}
+	disabled := []windows.SIDAndAttributes{{Sid: user.User.Sid}}
 	var restricted windows.Token
 	result, _, callErr := windowsCreateRestrictedToken.Call(
 		uintptr(base),
 		windowsDisableMaxPrivilege,
-		0, 0,
+		uintptr(len(disabled)),
+		uintptr(unsafe.Pointer(&disabled[0])),
 		0, 0,
 		0, 0,
 		uintptr(unsafe.Pointer(&restricted)),

@@ -57,7 +57,7 @@ The agent confirms completion after the final answer passes stop checks and the 
 
 **LTM Drain**: Before segment summarization, non-tool messages with importance ≥ 0.7 and at least 20 characters are saved to LTM (truncated to 2000 chars) so critical information survives compaction.
 
-**Recoverable tools**: `read`, `bash`, `grep`, `glob`, `web_search`, `web_fetch`, `edit`, `write`, `search`. After compaction, recently read files can be restored under `post_compact_max_files` / `post_compact_token_per_file`.
+**Recoverable tools**: `file_read`, `file_list`, `file_write`, `grep_search`, `shell_exec`, `web_search`, `web_fetch`, `kb_search`, `history_search`, `memory_search`. After compaction, recently read files can be restored under `post_compact_max_files` / `post_compact_token_per_file`.
 
 ## Read-Time Projection (projection.go)
 

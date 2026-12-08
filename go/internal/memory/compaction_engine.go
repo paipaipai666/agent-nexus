@@ -15,14 +15,21 @@ import (
 var segmentPrompt string
 
 var recoverableTools = map[string]bool{
-	"read": true, "bash": true, "grep": true, "glob": true,
-	"web_search": true, "web_fetch": true, "edit": true, "write": true, "search": true,
+	"file_read": true, "file_list": true, "file_write": true, "grep_search": true, "shell_exec": true,
+	"web_search": true, "web_fetch": true, "kb_search": true, "history_search": true, "memory_search": true,
+	"read": true, "bash": true, "grep": true, "glob": true, "edit": true, "write": true, "search": true,
 }
 
 var toolMessagePattern = regexp.MustCompile(`(?i)^Action:\s*([\w-]+)\[([^\]]*)\]`)
 
 func ParseToolMessage(content string) (string, string) {
-	match := toolMessagePattern.FindStringSubmatch(strings.TrimSpace(content))
+	trimmed := strings.TrimSpace(content)
+	if strings.HasPrefix(trimmed, "[") {
+		if name, rest, ok := parseBracketToolMessage(trimmed); ok {
+			return name, rest
+		}
+	}
+	match := toolMessagePattern.FindStringSubmatch(trimmed)
 	if match == nil {
 		return "", ""
 	}

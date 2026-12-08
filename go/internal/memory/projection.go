@@ -174,15 +174,26 @@ func truncateProjectionText(content string) string {
 
 func ParseTaggedToolMessage(content string) (string, string) {
 	trimmed := strings.TrimSpace(content)
-	if strings.HasPrefix(trimmed, "[") {
-		if end := strings.Index(trimmed, "]"); end > 0 {
-			name := strings.TrimSpace(trimmed[1:end])
-			rest := strings.TrimSpace(trimmed[end+1:])
-			return name, rest
-		}
+	if name, rest, ok := parseBracketToolMessage(trimmed); ok {
+		return name, rest
 	}
 	if index := strings.Index(trimmed, ":"); index > 0 {
 		return strings.TrimSpace(trimmed[:index]), strings.TrimSpace(trimmed[index+1:])
 	}
 	return "", trimmed
+}
+
+func parseBracketToolMessage(content string) (string, string, bool) {
+	if !strings.HasPrefix(content, "[") {
+		return "", content, false
+	}
+	end := strings.Index(content, "]")
+	if end <= 1 {
+		return "", content, false
+	}
+	name := strings.TrimSpace(content[1:end])
+	if name == "" {
+		return "", content, false
+	}
+	return name, strings.TrimSpace(content[end+1:]), true
 }
