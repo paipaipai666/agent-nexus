@@ -63,6 +63,8 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 		} else if output, err := exec.Command(icacls, secret, "/inheritance:r", "/grant:r", "*"+user+":(F)").CombinedOutput(); err != nil {
 			t.Logf("skipping read isolation check: %s %v", output, err)
 		} else {
+			acl, _ := exec.Command(icacls, secret).CombinedOutput()
+			t.Logf("read fixture SID=%s ACL=%s", user, acl)
 			readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
 			if err != nil {
 				t.Fatalf("sandbox: %v", err)
