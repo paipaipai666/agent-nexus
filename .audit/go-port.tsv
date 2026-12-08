@@ -140,3 +140,8 @@
 2026-12-08T18:00	decision	tui-parity	Textual widget/pixel parity is closed as a non-goal; Bubble Tea functional parity and the redesigned TUI are the delivered surface
 2026-12-08T18:00	verify	gate	go test 1070 passed in 29 packages; Windows native sandbox read/write/timeout tests pass; macOS profile compiles for darwin/amd64
 2026-12-08T18:00	gap	p2-windows-network	Windows native backend still throttles network at 1 B/s instead of hard-blocking it; Docker --network none remains the strict option
+2026-12-08T18:30	fix	p2-macos-baseline	Seatbelt profile now uses deny-default plus the system bsd.sb baseline, then explicit read/write/network denial and workspace/system/temp allowlists; macOS CI test passes
+2026-12-08T18:30	fix	p2-windows-read	Windows read test now uses a user-only ACL file; the restricted token disables the current user SID, so user-only files are denied while Users-readable paths remain available
+2026-12-08T18:30	gap	p2-windows-read	Windows native read isolation is best-effort: files or directories that grant BUILTIN\Users remain readable; Docker remains the strict backend
+2026-12-08T19:00	verify	p2	CI run 47972772864 all jobs green: Go Windows/Linux/macOS, race on Ubuntu, desktop typecheck/Vitest/Playwright, real Electron backend, Eval Gate
+2026-12-08T19:00	fix	p2-windows-admin	Windows restricted token also disables BUILTIN\Administrators; CI read test now denies an ACL that grants only SYSTEM, Administrators, and the user SID
