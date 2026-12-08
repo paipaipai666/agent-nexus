@@ -35,7 +35,7 @@
 
 Windows：
 
-- 受限令牌禁用当前用户 SID，并保留 `BUILTIN\Users`；workspace 递归授予 Users 读写。用户配置目录通常只授予用户 SID，因此沙箱读取被拒绝。仍可读取显式授予 Users 的其他路径，这不是完整的读隔离。
+- 受限令牌禁用当前用户 SID，并保留 `BUILTIN\Users`；workspace 递归授予 Users 读写。仅授予用户 SID 的文件会被拒绝读取；若目录或文件额外授予 Users，沙箱仍可读取。这不是完整的读隔离，敏感数据应使用 Docker 后端。
 - `HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA` 重定向到 workspace 内的沙箱目录，避免工具因用户配置不可读而失败。依赖当前用户身份或用户配置的命令可能失败，需要严格身份语义时应改用 Docker。
 - workspace 会被持久标记为 Low Integrity，沙箱创建的文件保留该标签。恢复执行：`icacls "C:\path\to\workspace" /setintegritylevel Medium /T`。
 - Job Object 设置 `KILL_ON_JOB_CLOSE`、64 进程上限、桌面/剪贴板等 UI 限制；超时终止整个 Job。

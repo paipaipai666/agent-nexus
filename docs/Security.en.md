@@ -35,7 +35,7 @@ Every tool call goes through `tools.Registry.Invoke` (`go/internal/tools/registr
 
 Windows:
 
-- The restricted token disables the current user SID and retains `BUILTIN\Users`; the workspace is recursively granted Users read/write. User profile directories normally grant only the user SID, so sandbox reads are denied. Paths that explicitly grant Users remain readable, so this is not complete read isolation.
+- The restricted token disables the current user SID and retains `BUILTIN\Users`; the workspace is recursively granted Users read/write. Files that grant only the user SID are denied; files or directories that also grant Users remain readable. This is not complete read isolation, so use the Docker backend for sensitive data.
 - `HOME`, `USERPROFILE`, `APPDATA`, and `LOCALAPPDATA` are redirected into sandbox directories under the workspace so tools do not fail on unreadable profiles. Commands that require the current user identity or profile data may fail; use Docker when strict identity semantics matter.
 - The workspace is persistently labeled Low Integrity, and files created by the sandbox keep that label. Reset with `icacls "C:\path\to\workspace" /setintegritylevel Medium /T`.
 - The Job Object sets `KILL_ON_JOB_CLOSE`, a 64-process limit, and desktop/clipboard UI restrictions; timeout terminates the whole job.

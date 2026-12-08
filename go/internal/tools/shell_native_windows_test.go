@@ -54,12 +54,20 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 		t.Logf("skipping read isolation check: %v", err)
 	} else {
 		defer os.Remove(secret)
-		readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
-		if err != nil {
-			t.Fatalf("sandbox: %v", err)
-		}
-		if strings.Contains(readBlocked, "secret") || strings.Contains(readBlocked, "exit_code: 0") {
-			t.Fatalf("outside read succeeded: %s", readBlocked)
+		icacls, _ := exec.LookPath("icacls")
+		user := os.Getenv("USERNAME")
+		if icacls == "" || user == "" {
+			t.Logf("skipping read isolation check: icacls or USERNAME unavailable")
+		} else if output, err := exec.Command(icacls, secret, "/inheritance:r", "/grant:r", user+":(F)").CombinedOutput(); err != nil {
+			t.Logf("skipping read isolation check: %s %v", output, err)
+		} else {
+			readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
+			if err != nil {
+				t.Fatalf("sandbox: %v", err)
+			}
+			if strings.Contains(readBlocked, "secret") || strings.Contains(readBlocked, "exit_code: 0") {
+				t.Fatalf("outside read succeeded: %s", readBlocked)
+			}
 		}
 	}
 }
