@@ -154,3 +154,5 @@
 2026-12-08T20:30	verify	p1-tests	go test ./... 1071 passed in 29 packages; real reranker test runs when cache exists and skips otherwise; integration upload test isolates AGENTNEXUS_HOME
 2026-12-08T20:30	fix	p1-bm25	BM25 now uses inverted postings instead of scanning every document per token; sparse BEIR runs NFCorpus 0.5s, SciFact 2.2s, ArguAna 200s
 2026-12-08T20:30	gap	p1-release	release workflow/tag and macOS installer still pending
+2026-12-08T21:00	verify	p1-final	go test ./... 1071 passed in 29 packages; go vet clean; race 167 passed in rag/eval; release workflow 47990774908 all jobs green
+2026-12-08T21:00	release	v0.2.18	GitHub release published with Windows NSIS, Linux AppImage/deb, macOS x64/arm64 DMGs; Go backend and Electron desktop built from the same tag
