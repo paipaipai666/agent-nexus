@@ -39,7 +39,7 @@ export function formatDuration(ms?: number): string {
 export type ToolBodyKind = 'diff' | 'search' | 'shell' | 'file' | 'plain'
 
 const DIFF_TOOLS = new Set(['file_write', 'file_edit', 'edit_file', 'write_file', 'apply_patch'])
-const SEARCH_TOOLS = new Set(['web_search', 'web_fetch', 'kb_search', 'grep_search', 'history_search', 'memory_search'])
+const SEARCH_TOOLS = new Set(['web_search', 'web_fetch', 'grep_search', 'history_search'])
 const SHELL_TOOLS = new Set(['shell_exec', 'python_execute', 'bash', 'execute_command', 'run_command'])
 const FILE_TOOLS = new Set(['file_read', 'read_file', 'file_list', 'file_read_text'])
 

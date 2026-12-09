@@ -41,7 +41,6 @@ func newServeCommand() *cobra.Command {
 				}
 				token = base64.RawURLEncoding.EncodeToString(raw)
 			}
-			_, _ = runtime.RAG.Catalog.MarkStaleIngestionRuns()
 			if runtime.MCP != nil {
 				runtime.MCP.Start()
 			}

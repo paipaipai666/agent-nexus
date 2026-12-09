@@ -151,7 +151,6 @@ export default function EvalPage() {
     if (c === 'tool_use') return '🔧'
     if (c === 'reasoning') return '🧠'
     if (c === 'conversation') return '💬'
-    if (c === 'rag') return '📚'
     return '📋'
   }
 
@@ -225,7 +224,6 @@ export default function EvalPage() {
                 <option value="tool_use">Tool Use</option>
                 <option value="reasoning">Reasoning</option>
                 <option value="conversation">Conversation</option>
-                <option value="rag">RAG</option>
               </select>
               <select className="input-field text-xs" value={filterDifficulty} onChange={e => setFilterDifficulty(e.target.value)}>
                 <option value="">All Difficulties</option>

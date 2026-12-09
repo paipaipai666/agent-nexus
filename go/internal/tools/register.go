@@ -13,7 +13,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 				Name: "file_read",
 				Description: "读取文件内容，返回带行号的内容以及当前 version 指纹。参数: path(文件路径,必填), " +
 					"offset(起始行号,0起,默认0), limit(返回行数,默认最多1000)。" +
-					"[不适用] 搜索代码内容(用grep_search), 读取知识库文档(用kb_search)。",
+					"[不适用] 搜索代码内容(用grep_search)。",
 				ParamSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -87,7 +87,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					"glob(文件过滤,如 '*.py' 或 '**/*.py', 默认 '*'), " +
 					"max_results(最大结果数,1-50,默认10), " +
 					"literal(字面量匹配,默认true; 设为false启用正则)。" +
-					"[不适用] 搜索知识库文档(用kb_search), 搜索网页(用web_search)。",
+					"[不适用] 搜索网页(用web_search)。",
 				ParamSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -139,38 +139,6 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 			return err
 		}
 	}
-	if toolkit.RAG != nil {
-		if err := registry.Register(ToolMeta{
-			Name: "kb_search",
-			Description: "检索本地知识库文档，返回带引用的相关片段。参数: query(搜索词,必填), " +
-				"namespace(命名空间,默认 default), top_k(返回条数,默认5), view(section=按章节扩展/chunk=仅块), " +
-				"source(按来源过滤), file_format(按格式过滤), section_title(按章节标题过滤), page_number(按页码过滤), " +
-				"block_type(paragraph/list/heading/code), has_code(仅含代码), has_list(仅含列表), heading_depth(标题层级)。",
-			ParamSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"query":         map[string]any{"type": "string"},
-					"namespace":     map[string]any{"type": "string", "default": "default"},
-					"top_k":         map[string]any{"type": "integer", "default": 5},
-					"view":          map[string]any{"type": "string", "enum": []any{"section", "chunk"}, "default": "section"},
-					"source":        map[string]any{"type": "string"},
-					"file_format":   map[string]any{"type": "string"},
-					"section_title": map[string]any{"type": "string"},
-					"page_number":   map[string]any{"type": "integer"},
-					"block_type":    map[string]any{"type": "string"},
-					"has_code":      map[string]any{"type": "boolean"},
-					"has_list":      map[string]any{"type": "boolean"},
-					"heading_depth": map[string]any{"type": "integer"},
-				},
-				"required": []any{"query"},
-			},
-			RiskLevel: RiskLow, TimeoutSec: 30, RateLimitPerMin: 20, AuditEnabled: true,
-			SourceType: "builtin", SourceID: "builtin", Enabled: true,
-			ConcurrencySafe: true, ReadOnly: true,
-		}, toolkit.KBSearch); err != nil {
-			return err
-		}
-	}
 	if toolkit.Memory != nil {
 		memoryDefinitions := []struct {
 			meta ToolMeta
@@ -181,7 +149,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					Name: "history_search",
 					Description: "检索已折叠归档的早期对话原文（上下文中出现[历史索引目录]时，" +
 						"用于取回错误码/ID/路径/配置值/人名/日期等被折叠的具体细节）。" +
-						"[不适用] 检索长期记忆偏好(用memory_search), 搜索代码文件(用grep_search)。",
+						"[不适用] 搜索代码文件(用grep_search)。",
 					ParamSchema: map[string]any{
 						"type": "object",
 						"properties": map[string]any{
@@ -195,22 +163,6 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					ConcurrencySafe: true, ReadOnly: true,
 				},
 				fn: toolkit.HistorySearch,
-			},
-			{
-				meta: ToolMeta{
-					Name: "memory_search",
-					Description: "检索长期记忆中的用户偏好、历史事实和结论，参数为搜索关键词。" +
-						"[不适用] 搜索代码文件(用grep_search), 搜索知识库文档(用kb_search)。",
-					ParamSchema: map[string]any{
-						"type":       "object",
-						"properties": map[string]any{"query": map[string]any{"type": "string"}},
-						"required":   []any{"query"},
-					},
-					RiskLevel: RiskLow, TimeoutSec: 30, RateLimitPerMin: 10, AuditEnabled: true,
-					SourceType: "builtin", SourceID: "builtin", Enabled: true,
-					ConcurrencySafe: true, ReadOnly: true,
-				},
-				fn: toolkit.MemorySearch,
 			},
 			{
 				meta: ToolMeta{
@@ -239,7 +191,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 				meta: ToolMeta{
 					Name: "memory_project_status",
 					Description: "查看当前项目的项目级记忆(.agentnexus/ 目录)的索引和当前状态。" +
-						"[不适用] 搜索记忆内容(用memory_search), 写入记忆(用memory_save)。",
+						"[不适用] 写入记忆(用memory_save)。",
 					ParamSchema: map[string]any{"type": "object", "properties": map[string]any{}},
 					RiskLevel:   RiskLow, TimeoutSec: 30, RateLimitPerMin: 10, AuditEnabled: true,
 					SourceType: "builtin", SourceID: "builtin", Enabled: true,

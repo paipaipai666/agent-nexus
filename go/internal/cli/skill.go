@@ -248,14 +248,6 @@ tool_policy:
   deny: []
   max_risk: high
   allow_subagents: false
-memory_policy:
-  inject_long_term: true
-  allow_save: true
-retrieval_policy:
-  namespace: default
-  view: section
-  top_k: 5
-  filters: {}
 steps:
   - type: prompt
     id: scope

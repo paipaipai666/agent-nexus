@@ -186,7 +186,7 @@ func getJSON(t *testing.T, url string) map[string]any {
 var _ = os.Getenv
 var _ = filepath.Separator
 
-func TestServerKnowledgeWikiSkillsHooksEvalMCP(t *testing.T) {
+func TestServerSkillsHooksEvalMCP(t *testing.T) {
 	home := t.TempDir()
 	cfg, _ := config.FromMap(map[string]any{}, home)
 	_ = cfg.Finalize(home)
@@ -198,31 +198,6 @@ func TestServerKnowledgeWikiSkillsHooksEvalMCP(t *testing.T) {
 	server := New(runtime, "127.0.0.1", 0, "")
 	httpServer := httptest.NewServer(server.Handler())
 	defer httpServer.Close()
-
-	kbModels := getJSON(t, httpServer.URL+"/api/kb/models")
-	if kbModels["models"] == nil {
-		t.Fatalf("kb models %v", kbModels)
-	}
-	kbSearch := postJSON(t, httpServer.URL+"/api/kb/search", map[string]any{"query": "anything"})
-	if kbSearch["results"] == nil {
-		t.Fatalf("kb search %v", kbSearch)
-	}
-
-	ingest := postJSON(t, httpServer.URL+"/api/wiki/ingest", map[string]any{
-		"source_text": "AgentNexus uses SQLite and JSONL.", "source_uri": "unit-test.md",
-		"namespace": "default",
-	})
-	if ingest["page_id"] == nil {
-		t.Fatalf("wiki ingest %v", ingest)
-	}
-	wikiStats := getJSON(t, httpServer.URL+"/api/wiki/stats?namespace=default")
-	if wikiStats["pages"] == nil {
-		t.Fatalf("wiki stats %v", wikiStats)
-	}
-	query := postJSON(t, httpServer.URL+"/api/wiki/query", map[string]any{"question": "SQLite", "namespace": "default"})
-	if query["decision"] == nil {
-		t.Fatalf("wiki query %v", query)
-	}
 
 	skills := getJSON(t, httpServer.URL+"/api/skills")
 	if skills["skills"] == nil {

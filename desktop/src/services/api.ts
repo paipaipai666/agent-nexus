@@ -117,60 +117,8 @@ export interface ProviderSaveInput {
   models: ModelDraft[]
 }
 
-interface LocalModelInfo {
-  name: string
-  message: string
-  download_bytes: number | null
-}
-
-export type LocalModelStatus = LocalModelInfo & (
-  | { state: 'ready' | 'cached'; identity: string }
-  | { state: 'missing' | 'downloading' | 'loading' | 'failed' }
-)
-
-export interface KnowledgeModels {
-  models: { embedding: LocalModelStatus; reranker: LocalModelStatus }
-  index_state: 'empty' | 'ready' | 'rebuild_required'
-}
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function parseLocalModel(value: unknown): LocalModelStatus {
-  if (!isObject(value) || typeof value.name !== 'string' || typeof value.message !== 'string') {
-    throw new Error('Invalid local model status')
-  }
-  const downloadBytes = value.download_bytes
-  if (downloadBytes !== null && (typeof downloadBytes !== 'number' || !Number.isFinite(downloadBytes) || downloadBytes < 0)) {
-    throw new Error('Invalid model download size')
-  }
-  const info = { name: value.name, message: value.message, download_bytes: downloadBytes }
-  switch (value.state) {
-    case 'ready':
-    case 'cached':
-      if (typeof value.identity !== 'string') throw new Error('Missing model identity')
-      return { ...info, state: value.state, identity: value.identity }
-    case 'missing':
-    case 'downloading':
-    case 'loading':
-    case 'failed':
-      return { ...info, state: value.state }
-    default:
-      throw new Error('Unknown local model status')
-  }
-}
-
-function parseKnowledgeModels(value: unknown): KnowledgeModels {
-  if (!isObject(value) || !isObject(value.models)) throw new Error('Invalid knowledge model status')
-  const state = value.index_state
-  if (state !== 'empty' && state !== 'ready' && state !== 'rebuild_required') {
-    throw new Error('Unknown knowledge index status')
-  }
-  return {
-    models: { embedding: parseLocalModel(value.models.embedding), reranker: parseLocalModel(value.models.reranker) },
-    index_state: state,
-  }
 }
 
 export class ApiError extends Error {
@@ -221,17 +169,6 @@ async function request<T>(path: string, options: RequestInit & { query?: Record<
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
   return fetchJson<T>(`${BASE_URL}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()), allowStatuses }, timeoutMs)
-}
-
-async function uploadRequest<T>(path: string, file: File, query?: Record<string, string>): Promise<T> {
-  const formData = new FormData()
-  formData.append('file', file)
-  const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
-
-  return fetchJson<T>(`${BASE_URL}${path}${qs}`, {
-    method: 'POST',
-    body: formData,
-  }, 120000)
 }
 
 export const api = {
@@ -323,49 +260,6 @@ export const api = {
       `/api/session/${sessionId}/context-steps/${runId}`
     ),
 
-  listDocuments: (signal?: AbortSignal) =>
-    request<{ documents: any[]; total_chunks: number }>('/api/kb/documents', { signal }),
-
-  searchKnowledge: (query: string, topK = 5) =>
-    request<{ results: any[]; ranking_mode: 'hybrid' | 'rerank' }>('/api/kb/search', {
-      method: 'POST',
-      body: JSON.stringify({ query, top_k: topK }),
-    }),
-
-  getKnowledgeModels: async (signal?: AbortSignal) =>
-    parseKnowledgeModels(await request<unknown>('/api/kb/models', { signal })),
-
-  prepareKnowledgeModel: async (kind: 'embedding' | 'reranker') => {
-    await request<unknown>(`/api/kb/models/${kind}/prepare`, { method: 'POST' })
-  },
-
-  uploadDocumentWithProgress: (file: File) =>
-    uploadRequest<{ status: string; run_id: string; filename: string }>('/api/kb/documents', file),
-
-  getIngestionProgress: (runId: string) =>
-    request<{
-      run_id: string
-      status: string
-      source_uri: string
-      documents_seen: number
-      chunks_written: number
-      error_message: string
-      metadata: {
-        progress_stage?: string
-        progress_pct?: number
-        progress_message?: string
-        replaced_chunks?: number
-        duration_ms?: number
-      }
-      started_at: string | null
-      finished_at: string | null
-    }>(`/api/kb/documents/runs/${runId}`),
-
-  deleteDocument: (docId: string) =>
-    request<{ status: string; doc_id: string }>(`/api/kb/documents/${docId}`, {
-      method: 'DELETE',
-    }),
-
   listSkills: () =>
     request<{ skills: Array<{ id: string; display_name: string; description: string; enabled: boolean }>; count: number }>('/api/skills'),
 
@@ -397,12 +291,6 @@ export const api = {
 
   runReflection: (days = 7, maxMemories = 50) =>
     request<{ patterns_found: number; patterns_saved: number; memories_reviewed: number; error?: string; reason?: string }>(`/api/memory/reflect?days=${days}&max_memories=${maxMemories}`, { method: 'POST' }),
-
-  searchMemory: (query: string, limit = 5) =>
-    request<{ results: any[]; query: string }>('/api/memory/search', {
-      method: 'POST',
-      body: JSON.stringify({ query, limit }),
-    }),
 
   deleteMemory: (memoryId: string) =>
     request<{ status: string; memory_id: string }>(`/api/memory/${memoryId}`, {
@@ -615,79 +503,10 @@ export const api = {
   listEvalDatasets: () =>
     request<{ datasets: Array<{ name: string; filename: string; samples: number }> }>('/api/eval/datasets'),
 
-  runEvalRag: (quick = true, topK = 3) =>
-    request<{ status: string; results: any }>('/api/eval/run', {
-      method: 'POST',
-      body: JSON.stringify({ quick, top_k: topK }),
-    }),
-
   listEvalReports: () =>
     request<{ reports: any[] }>('/api/eval/reports'),
 
   getEvalStats: () =>
     request<any>('/api/eval/stats'),
 
-  getWikiStats: (namespace = 'default') =>
-    request<{ page_count: number; statement_count: number; pending_reviews: number; confidence_distribution: Record<string, number>; calibration_needed: boolean }>(
-      `/api/wiki/stats?namespace=${namespace}`
-    ),
-
-  listWikiPages: (namespace = 'default', limit = 100) =>
-    request<{ pages: Array<{ page_id: string; title: string; page_type: string; confidence: string; statement_count: number; source_namespace: string; created_at: string; updated_at: string }>; total: number }>(
-      `/api/wiki/pages?namespace=${namespace}&limit=${limit}`
-    ),
-
-  getWikiPage: (pageId: string) =>
-    request<any>(`/api/wiki/pages/${pageId}`),
-
-  deleteWikiPage: (pageId: string) =>
-    request<{ status: string; page_id: string }>(`/api/wiki/pages/${pageId}`, {
-      method: 'DELETE',
-    }),
-
-  wikiQuery: (question: string, namespace = 'default', forceRag = false) =>
-    request<{ used_wiki: boolean; decision: string; confidence: string; answer: string; source_chunks: string[]; disclaimer: string; rag_results: any[] }>('/api/wiki/query', {
-      method: 'POST',
-      body: JSON.stringify({ question, namespace, force_rag: forceRag }),
-    }),
-
-  wikiIngestText: (sourceText: string, sourceUri: string, namespace = 'default', pageType = 'concept') =>
-    request<{ status: string; page_id: string; title: string; statement_count: number; confidence: string }>('/api/wiki/ingest', {
-      method: 'POST',
-      body: JSON.stringify({ source_text: sourceText, source_uri: sourceUri, namespace, page_type: pageType }),
-    }),
-
-  wikiIngestFile: (file: File, namespace = 'default', pageType = 'concept') =>
-    uploadRequest<{ status: string; page_id: string; title: string; statement_count: number; confidence: string }>(
-      '/api/wiki/ingest/file', file, { namespace, page_type: pageType }),
-
-  wikiLint: (namespace = 'default') =>
-    request<{ items: Array<{ item_id: string; priority: number; page_id: string; description: string }>; total: number }>(
-      `/api/wiki/lint?namespace=${namespace}`,
-      { method: 'POST' }
-    ),
-
-  listWikiReviews: (status = 'pending', limit = 50) =>
-    request<{ items: Array<{ item_id: string; priority: number; page_id: string; statement_id: string; description: string; status: string; deadline: string; created_at: string }>; total: number }>(
-      `/api/wiki/review?status=${status}&limit=${limit}`
-    ),
-
-  resolveWikiReview: (itemId: string) =>
-    request<{ status: string; item_id: string }>('/api/wiki/review/resolve', {
-      method: 'POST',
-      body: JSON.stringify({ item_id: itemId }),
-    }),
-
-  processWikiReviews: () =>
-    request<{ actions: any[]; total: number }>('/api/wiki/review/process', {
-      method: 'POST',
-    }),
-
-  wikiBackfill: (namespace = 'default') =>
-    request<{ created: number; deleted: number; errors: any[] }>(`/api/wiki/backfill?namespace=${namespace}`, {
-      method: 'POST',
-    }),
-
-  getWikiCalibration: () =>
-    request<{ calibration: any }>('/api/wiki/calibration'),
 }

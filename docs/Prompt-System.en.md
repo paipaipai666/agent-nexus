@@ -8,7 +8,6 @@ Prompts are embedded with `go:embed` from each package's own `assets/` directory
 |------|------|------|
 | `go/internal/prompts` | `assets/` | `react.txt`, `react_think.txt`, `stance.txt`, `autonomy.txt`, `accountability.txt`, `eval_*.txt` |
 | `go/internal/memory` | `assets/` | `memory_extract.txt`, `memory_gate.txt`, `memory_segment_summarize.txt` |
-| `go/internal/rag` | `assets/` | `rag_query_rewrite.txt`, `rag_multi_query.txt`, `rag_hyde.txt` |
 
 Variables are injected with `fmt.Sprintf` or `strings.ReplaceAll` (e.g. `{query}`, `{rewritten_query}`, `{count}`); there is no template engine.
 
@@ -18,8 +17,7 @@ Variables are injected with `fmt.Sprintf` or `strings.ReplaceAll` (e.g. `{query}
 |------|------|------|
 | **Agent** | `react.txt`, `react_think.txt` | ReAct system prompt (normal / thinking) |
 | **Memory** | `memory_extract.txt`, `memory_gate.txt`, `memory_segment_summarize.txt` | Memory extraction, write gate, segment compaction |
-| **RAG Enhancement** | `rag_query_rewrite.txt`, `rag_multi_query.txt`, `rag_hyde.txt` | Pre-retrieval query rewrite, multi-query, HyDE |
-| **Evaluation** | `eval_answer_relevancy.txt`, `eval_citation.txt`, `eval_correctness.txt`, `eval_faithfulness.txt`, `eval_generate.txt`, `eval_precision.txt`, `eval_quality_batch.txt`, `eval_recall.txt`, `eval_refusal.txt`, `eval_relevancy.txt` | RAG and quality metrics |
+| **Evaluation** | `eval_correctness.txt`, `eval_generate.txt`, `eval_quality_batch.txt` | Answer quality metrics |
 | **Behavioral** | `assets/stance.txt`, `assets/autonomy.txt`, `assets/accountability.txt` | Platform-level behavioral principles, always loaded |
 
 The repository has no built-in `security.txt` template; safety constraints come from the system prompt rules and runtime tool governance.

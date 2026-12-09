@@ -19,11 +19,9 @@ import (
 	"agentnexus/internal/hooks"
 	"agentnexus/internal/mcp"
 	"agentnexus/internal/memory"
-	"agentnexus/internal/rag"
 	"agentnexus/internal/skills"
 	"agentnexus/internal/store"
 	"agentnexus/internal/tools"
-	"agentnexus/internal/wiki"
 )
 
 type Session struct {
@@ -54,15 +52,12 @@ type Session struct {
 type Runtime struct {
 	Config        *config.Config
 	MemoryStore   *store.MemoryStore
-	Catalog       *store.CatalogStore
 	AuthToken     string
 	StartTime     time.Time
 	Sessions      map[string]*Session
 	mu            sync.RWMutex
 	Audit         []tools.AuditEntry
 	Shutdown      func()
-	RAG           *rag.Service
-	Wiki          *wiki.Service
 	Skills        *skills.Service
 	Hooks         *hooks.Manager
 	MCP           *mcp.Manager
@@ -81,27 +76,8 @@ func NewRuntime(cfg *config.Config) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	catalog, err := store.OpenCatalog(cfg.RAGCatalogDBPath)
-	if err != nil {
-		memoryStore.Close()
-		return nil, err
-	}
-	ragCatalog, err := rag.NewCatalog(catalog.DB)
-	if err != nil {
-		memoryStore.Close()
-		catalog.Close()
-		return nil, err
-	}
-	ragService := rag.NewService(ragCatalog, rag.NewEmbedder(cfg.EmbeddingModel), cfg.RAGCollectionPrefix, cfg.RAGDefaultNamespace)
-	ragService.Reranker = rag.NewReranker(cfg.RerankerModel)
-	ragService.LLM = agent.NewLLMClient(cfg)
-	ragService.EnableQueryRewrite = cfg.EnableQueryRewrite
-	ragService.EnableMultiQuery = cfg.EnableMultiQuery
-	ragService.RAGMultiQueryCount = cfg.RAGMultiQueryCount
-	ragService.EnableHyDE = cfg.EnableHyDE
-	ragService.HyDEQuestionOnly = cfg.HyDEQuestionOnly
-	wikiService := wiki.NewService(wiki.NewStore(catalog.DB), ragService, cfg, rag.NewEmbedder(cfg.EmbeddingModel))
 	home, _ := config.HomeDir()
+	_ = store.RemoveLegacyRetrievalFiles(home)
 	workspace, _ := os.Getwd()
 	skillRegistry := skills.FromConfig(home, cfg.ExtensionsDirs, workspace, cfg.SkillsDefaultNamespace)
 	skillService := skills.NewService(skillRegistry, cfg.DefaultSkill)
@@ -115,9 +91,9 @@ func NewRuntime(cfg *config.Config) (*Runtime, error) {
 		subagentLimit = 3
 	}
 	runtime := &Runtime{
-		Config: cfg, MemoryStore: memoryStore, Catalog: catalog,
+		Config: cfg, MemoryStore: memoryStore,
 		StartTime: time.Now(), Sessions: map[string]*Session{},
-		RAG: ragService, Wiki: wikiService, Skills: skillService, Hooks: hookManager,
+		Skills: skillService, Hooks: hookManager,
 		MCP: mcpManager, Eval: evalService,
 		subagents: map[string]map[string]any{}, subagentSem: make(chan struct{}, subagentLimit),
 		confirmations: map[string]*pendingConfirmation{},
@@ -142,7 +118,6 @@ func (r *Runtime) Close() {
 		r.MCP.Close()
 	}
 	r.MemoryStore.Close()
-	r.Catalog.Close()
 }
 
 func (r *Runtime) CreateSession(skill, profile, workspace string) (*Session, error) {
@@ -228,7 +203,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 	session.Todo = todo
 	client := agent.NewLLMClient(r.Config)
 	shortTerm := memory.NewShortTerm(50, 0, "")
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays, r.RAG.Embedder)
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
 	if err != nil {
 		return err
 	}
@@ -240,7 +215,6 @@ func (r *Runtime) initializeSession(session *Session) error {
 	toolkit := tools.NewToolkit(r.Config, session.Workspace)
 	toolkit.Todo = todo
 	toolkit.Memory = session.Memory
-	toolkit.RAG = r.RAG
 	toolkit.NonInteractive = false
 	if err := tools.RegisterCoreTools(registry, toolkit); err != nil {
 		return err
@@ -907,7 +881,7 @@ func (r *Runtime) LongTermMemory() (*memory.LongTerm, error) {
 	if r.ltm != nil {
 		return r.ltm, nil
 	}
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays, r.RAG.Embedder)
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
 	if err != nil {
 		return nil, err
 	}
@@ -944,30 +918,6 @@ func skillScore(value any) float64 {
 		return float64(typed)
 	default:
 		return 0
-	}
-}
-
-func (r *Runtime) SetEmbedder(embedder rag.Embedder) {
-	r.RAG.Embedder = embedder
-	r.RAG.ResetVectors()
-	if r.Wiki != nil {
-		r.Wiki.Embedder = embedder
-	}
-	r.ltmMu.Lock()
-	if r.ltm != nil {
-		r.ltm.Embedder = embedder
-	}
-	r.ltmMu.Unlock()
-	r.mu.RLock()
-	sessions := make([]*Session, 0, len(r.Sessions))
-	for _, session := range r.Sessions {
-		sessions = append(sessions, session)
-	}
-	r.mu.RUnlock()
-	for _, session := range sessions {
-		if session.Memory != nil && session.Memory.LongTerm != nil {
-			session.Memory.LongTerm.Embedder = embedder
-		}
 	}
 }
 

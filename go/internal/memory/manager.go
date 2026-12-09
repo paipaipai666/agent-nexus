@@ -119,49 +119,7 @@ func (m *Manager) InitSession(question string) string {
 			parts = append(parts, context)
 		}
 	}
-	if block := m.ltmContextBlock(question); block != "" {
-		parts = append(parts, block)
-	}
 	return strings.Join(parts, "\n")
-}
-
-func (m *Manager) ltmContextBlock(question string) string {
-	if m.LongTerm == nil {
-		return ""
-	}
-	query := question
-	if summary := m.ShortTerm.Summary(); summary != "" {
-		query = truncateRunes(summary, 300) + " " + question
-	}
-	memories, err := m.LongTerm.SearchText(query, "", 5, 0.5)
-	if err != nil || len(memories) == 0 {
-		return ""
-	}
-	m.lastWrites = m.LongTerm.WriteCounter()
-	labels := map[string]string{"fact": "事实", "preference": "偏好", "note": "笔记"}
-	lines := []string{}
-	hasStrong := false
-	for _, item := range memories {
-		category := stringValue(item["category"])
-		label := labels[category]
-		if label == "" {
-			label = category
-		}
-		score := floatValue(item["_score"], 0)
-		stars := "★☆☆"
-		if score >= 0.7 {
-			stars = "★★★"
-			hasStrong = true
-		} else if score >= 0.5 {
-			stars = "★★☆"
-		}
-		lines = append(lines, fmt.Sprintf("- %s [%s] %s", stars, label, stringValue(item["content"])))
-	}
-	header := "相关历史记忆:\n"
-	if hasStrong {
-		header = "相关历史记忆 (★越多越相关):\n"
-	}
-	return header + strings.Join(lines, "\n") + "\n"
 }
 
 func (m *Manager) HasNewMemories() bool {
@@ -194,7 +152,7 @@ func toolTagPrefix(content string) string {
 func (m *Manager) offloadLargeResult(content string) string {
 	base := ""
 	if m.Settings != nil {
-		base = filepath.Dir(m.Settings.ChromaPersistDir)
+		base = m.Settings.DataDir
 	}
 	dir := filepath.Join(base, "offload")
 	_ = os.MkdirAll(dir, 0o755)

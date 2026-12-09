@@ -68,34 +68,18 @@ Bubble Tea 界面使用备用屏幕。宽度达到 110 列时右侧显示 30 列
 
 `status` 显示当前恢复信息；`retry` 与 `save` 调用会话的 `RetrySave`。恢复只处理结果保存，不会重新执行已完成的工具调用。
 
-## 记忆、知识库与 Wiki
+## 记忆
 
 ```text
 /memory
 /memory list
-/memory search <query>
 /memory short
 /memory delete <id>
 /memory clear
 /memory reflect [days]
-
-/kb
-/kb list
-/kb search <query>
-/kb ingest <path>
-
-/wiki
-/wiki list
-/wiki stats
-/wiki query <question>
-/wiki lint
-/wiki reviews
-/wiki text <text>
 ```
 
 - `/memory` 默认列出最近 10 条长期记忆；`short` 显示短期记忆消息；`delete` 按 ID 删除；`clear` 清空全部长期记忆；`reflect` 默认分析最近 30 天。
-- `/kb` 默认显示知识库 chunk 数；`search` 使用配置中的默认命名空间，返回引用与分数；`ingest` 导入文件并在成功后通知 Wiki。
-- `/wiki` 默认列出最近 20 个页面；`query` 走置信度路由；`reviews` 列出待审条目；`text` 把一段文本摄取为 `tui://text` 页面。
 
 ## 运行观测与评估
 

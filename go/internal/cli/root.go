@@ -20,9 +20,8 @@ const Version = "0.2.18"
 var settableKeys = []string{
 	"active_model", "autocompact_buffer_tokens", "budget_complex_max_tokens",
 	"budget_exceed_strategy", "budget_high_value_max_tokens", "budget_simple_max_tokens",
-	"default_skill", "embedding_model", "enable_context_expansion",
-	"enable_contextual_retrieval", "enable_hyde", "enable_multi_query",
-	"enable_query_rewrite", "file_read_max_mb", "hyde_question_only",
+	"data_dir", "default_skill",
+	"file_read_max_mb",
 	"judge_api_key", "judge_base_url", "judge_model", "judge_model_id",
 	"large_result_threshold", "llm_api_key", "llm_base_url", "llm_model_id",
 	"llm_timeout", "max_agent_steps", "max_memories", "mcp_enabled",
@@ -30,8 +29,6 @@ var settableKeys = []string{
 	"model_json_mode", "model_thinking", "model_thinking_effort",
 	"model_tool_calling", "offload_enabled", "post_compact_max_files",
 	"post_compact_token_budget", "post_compact_token_per_file",
-	"rag_collection_prefix", "rag_context_max_chunks", "rag_context_window",
-	"rag_default_namespace", "rag_multi_query_count", "reranker_model",
 	"runtime_profile", "shell_confirm", "shell_enabled",
 	"shell_execution_backend", "shell_execution_docker_image",
 	"shell_execution_memory_mb", "shell_timeout", "skill_auto_route",
@@ -58,8 +55,6 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(newAuditCommand())
 	root.AddCommand(newTUICommand())
 	root.AddCommand(newServeCommand())
-	root.AddCommand(newKBCommand())
-	root.AddCommand(newWikiCommand())
 	root.AddCommand(newMemoryCommand())
 	root.AddCommand(newSkillCommand())
 	root.AddCommand(newHooksCommand())

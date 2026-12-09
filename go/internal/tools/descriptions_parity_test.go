@@ -20,9 +20,6 @@ func TestRegisteredToolDescriptions(t *testing.T) {
 	if err := RegisterWebTools(registry, toolkit); err != nil {
 		t.Fatalf("web tools: %v", err)
 	}
-	registerTestTool(t, registry, ToolMeta{Name: "kb_search", Description: "知识库检索。[不适用] 搜索代码(用grep_search)。"}, func(map[string]any) (any, error) {
-		return "", nil
-	})
 
 	names := map[string]bool{}
 	for _, name := range registry.List() {

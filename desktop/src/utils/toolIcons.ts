@@ -1,5 +1,5 @@
 import {
-  BookOpen, Bot, Brain, ClipboardCheck, Download, FileText, FolderOpen, Globe,
+  Bot, ClipboardCheck, Download, FileText, FolderOpen, Globe,
   History, Info, ListChecks, ListPlus, ListTodo, PenLine, Puzzle, Save, Smile,
   SquareTerminal, Terminal, TextSearch, type LucideIcon,
 } from 'lucide-react'
@@ -10,12 +10,10 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   file_list: FolderOpen,
   grep_search: TextSearch,
   web_search: Globe,
-  kb_search: BookOpen,
   web_fetch: Download,
   history_search: History,
   python_execute: SquareTerminal,
   shell_exec: Terminal,
-  memory_search: Brain,
   memory_save: Save,
   memory_project_status: Info,
   todo_add: ListPlus,

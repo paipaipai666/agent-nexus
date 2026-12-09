@@ -15,7 +15,6 @@ import (
 
 	"agentnexus/internal/app"
 	"agentnexus/internal/config"
-	"agentnexus/internal/rag"
 )
 
 type captureServer struct {
@@ -128,28 +127,6 @@ func TestAttachmentImageReachesProvider(t *testing.T) {
 	body := llm.lastBody()
 	if !strings.Contains(body, "image_url") || !strings.Contains(body, "data:image/png;base64") {
 		t.Fatalf("attachment image missing from provider request: %s", body[:minInt(len(body), 1000)])
-	}
-}
-
-func TestRAGAndWikiIntegration(t *testing.T) {
-	runtime, workspace, _, _ := newRuntime(t)
-	_ = workspace
-	document, chunks, err := runtime.RAG.IngestText("default", "notes.md",
-		"Qdrant uses HNSW indexing for vector search.\n\nBM25 matches exact keywords.", "md", nil)
-	if err != nil || document.DocumentID == "" || len(chunks) == 0 {
-		t.Fatalf("ingest: %v %v %d", err, document, len(chunks))
-	}
-	results, err := runtime.RAG.Search("default", "vector indexing", 3, rag.MetadataFilters{}, "section")
-	if err != nil || len(results) == 0 {
-		t.Fatalf("search: %v %v", results, err)
-	}
-	page, err := runtime.Wiki.Ingest("Qdrant uses HNSW indexing.", "notes.md", "default", "concept")
-	if err != nil || page.PageID == "" {
-		t.Fatalf("wiki: %v %v", page, err)
-	}
-	query, err := runtime.Wiki.Query("HNSW", "default", false)
-	if err != nil || query.Answer == "" {
-		t.Fatalf("query: %v %v", query, err)
 	}
 }
 

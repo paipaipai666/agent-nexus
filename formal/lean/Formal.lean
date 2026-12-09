@@ -5,4 +5,3 @@ import Formal.Collaboration
 import Formal.Memory
 import Formal.Transport
 import Formal.Governance
-import Formal.Knowledge

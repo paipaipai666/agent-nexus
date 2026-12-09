@@ -6,6 +6,8 @@ All notable changes to AgentNexus will be documented in this file.
 
 ### Bug Fixes
 
+- **Windows 原生沙箱超时路径可能永久阻塞** — `runNative` 在超时后终止 job object 并等待 `cmd.Wait()`；只要仍有进程存活并持有继承的 stdout/stderr 管道（例如 job 终止失败），等待就永不返回，工具调用会挂死，超时形同虚设。现在终止后只做 2 秒有界等待，随后直接返回超时消息，由 `defer CloseHandle(job)` 的 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 兜底清理存活进程。新增 `TestWindowsNativeSandboxTimeoutReturnsWhenJobTerminationFails` 覆盖该失败模式；同时把 `TestWindowsNativeSandboxTimeoutKillsTree` 的阻塞命令从 `ping`（受限令牌下拿不到 IP 驱动句柄、立即失败）换成无特权的 `cmd` 循环，并断言进程树在超时后确实停止工作。
+
 - **运行时装配资源清理与 MCP 上下文时效性** — ① `AppRuntime.build()` 失败时用 `ExitStack` 逆序关闭已启动的 MCP manager 与已创建的 MemoryManager（此前只关闭 module host，MCP 线程/子进程与记忆流水线会泄漏）；② MCP 上下文从构建期快照改为 prompt 构建时实时解析（新增 `ReActAgent.set_mcp_context_provider`），修复启用/重载 MCP server 后新会话仍注入旧 resource/prompt 上下文的问题；③ 构建期 `print("[SessionRestore] ...")` 改为 `logger.info`，库代码不再写 stdout；④ 会话工作区解析不再 `except Exception: pass`，异常向上传播，避免项目记忆静默绑定到构建期工作区。新增 `tests/unit/test_app_runtime_build_contracts.py`（7 用例）；全量单测 4706 通过（3 个 hook 用例因本机 cmd.exe AutoRun 指向不存在的 `D:\clink\clink.bat` 而失败，与本次改动无关），安全套件 226 通过 / 3 跳过
 
 ### Changed
@@ -19,6 +21,8 @@ All notable changes to AgentNexus will be documented in this file.
 - **文档事实性刷新（清理后对齐）** — README（zh/en）徽标/标语测试文件数 269→329（全量递归计数）、安全沙箱行补工作区路径沙箱 + 越界一键放行；README.zh 工具参数表计数 18→14；Tool-Governance（zh/en）/Tools-Detailed/Architecture（zh/en）提供者表统一补齐 Reaction/PlanMode 两行并修正计数（10→9）；archify-runtime JSON 内置工具 ×13→×15（对齐实际注册数）
 
 ### Removed
+
+- **知识库、Wiki 与向量检索栈整体移除** — 删除 `go/internal/rag` 与 `go/internal/wiki`、`kb_search` 与 `memory_search` 工具、KB/Wiki 的 24 条 HTTP 路由、`nexus kb` / `nexus wiki` 命令、TUI `/kb` `/wiki` `/memory search` `/search`、检索基准（BEIR/RGB/MultiHop）与 RAG 评测数据集及 judge 提示词、桌面端知识库与 Wiki 页面。长期记忆不再做向量检索，`memory.db` 的 `memory_embeddings` 表、`chroma_id` 与 `embedding_synced` 列在启动时清理（schema 版本 4），默认 `~/.agentnexus/rag_catalog.db` 与 `chroma/` 一并删除；记忆正文保留。配置项改为显式 `data_dir`，不再读取 `chroma_persist_dir`；`rag_*`、`wiki_*`、`embedding_model`、`reranker_model` 等键全部移除。`go mod tidy` 后 `sugarme/tokenizer`、`tggo/goSentencePiece` 及其传递依赖消失。新增 `go/guard` 守卫测试与 `scripts/verify-removal.sh`（CI 门禁），决策记录见 `docs/adr/2026-12-09-remove-rag-wiki-vector-stack.md`。
 
 - **Python backend removed** — Go is now the only backend, CLI, server and TUI implementation. The Python package, 405-file test tree, parity capture generators, PyInstaller spec, `pyproject.toml`, `requirements.txt` and standalone Python scripts were removed. Parity fixtures remain frozen for Go regression tests, and release smoke tests now use Node. The `formal/` verification suite and historical `log/` records remain.
 

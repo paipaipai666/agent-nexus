@@ -22,6 +22,7 @@ const (
 	windowsDisableMaxPrivilege = 0x00000001
 	windowsJobNetRateControl   = 0x00000001
 	windowsJobNetMaxBandwidth  = 0x00000002
+	sandboxTerminateGrace      = 2 * time.Second
 )
 
 type jobObjectNetRateControlInformation struct {
@@ -37,6 +38,10 @@ var (
 )
 
 func runNative(command, workDir string, timeout int) (string, error) {
+	return runNativeWithTerminator(command, workDir, timeout, windows.TerminateJobObject)
+}
+
+func runNativeWithTerminator(command, workDir string, timeout int, terminate func(windows.Handle, uint32) error) (string, error) {
 	workDir, err := filepath.Abs(workDir)
 	if err != nil {
 		return "", shellUnavailable{message: "resolve sandbox workspace: " + err.Error()}
@@ -102,7 +107,7 @@ func runNative(command, workDir string, timeout int) (string, error) {
 		return "", shellUnavailable{message: "assign sandbox job: " + err.Error()}
 	}
 	if err := resumeWindowsProcess(processHandle); err != nil {
-		_ = windows.TerminateJobObject(job, 1)
+		_ = terminate(job, 1)
 		_, _ = cmd.Process.Wait()
 		return "", shellUnavailable{message: err.Error()}
 	}
@@ -123,8 +128,11 @@ func runNative(command, workDir string, timeout int) (string, error) {
 		}
 		return formatShellOutput(stdout.String(), stderr.String(), code), nil
 	case <-timer.C:
-		_ = windows.TerminateJobObject(job, 1)
-		<-done
+		_ = terminate(job, 1)
+		select {
+		case <-done:
+		case <-time.After(sandboxTerminateGrace):
+		}
 		return fmt.Sprintf("错误: 命令超时 (>%d秒): %s", timeout, truncateRunes(command, 200)), nil
 	}
 }

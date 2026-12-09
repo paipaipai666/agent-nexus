@@ -183,7 +183,7 @@ func TestManagerEstimateAndSnapshotPort(t *testing.T) {
 func TestManagerAppendOffloadBoundaryPort(t *testing.T) {
 	root := t.TempDir()
 	settings := config.Default()
-	settings.ChromaPersistDir = filepath.Join(root, "chroma")
+	settings.DataDir = root
 	settings.OffloadEnabled = true
 	settings.LargeResultThreshold = 1024
 	manager := NewManager(&settings, "sess", "", NewShortTerm(50, 0, ""), nil, nil)

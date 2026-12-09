@@ -32,18 +32,6 @@ func TestDefaultSettingsValues(t *testing.T) {
 		{"llm_base_url", cfg.LLMBaseURL, ""},
 		{"llm_timeout", cfg.LLMTimeout, 60},
 		{"max_agent_steps", cfg.MaxAgentSteps, 50},
-		{"enable_query_rewrite", cfg.EnableQueryRewrite, true},
-		{"enable_multi_query", cfg.EnableMultiQuery, true},
-		{"enable_hyde", cfg.EnableHyDE, false},
-		{"hyde_question_only", cfg.HyDEQuestionOnly, true},
-		{"enable_context_expansion", cfg.EnableContextExpansion, true},
-		{"rag_multi_query_count", cfg.RAGMultiQueryCount, 3},
-		{"rag_context_window", cfg.RAGContextWindow, 1},
-		{"rag_context_max_chunks", cfg.RAGContextMaxChunks, 6},
-		{"embedding_model", cfg.EmbeddingModel, "BAAI/bge-small-zh-v1.5"},
-		{"reranker_model", cfg.RerankerModel, "BAAI/bge-reranker-v2-m3"},
-		{"rag_default_namespace", cfg.RAGDefaultNamespace, "default"},
-		{"rag_collection_prefix", cfg.RAGCollectionPrefix, "kb_"},
 		{"default_skill", cfg.DefaultSkill, ""},
 		{"skill_auto_route", cfg.SkillAutoRoute, true},
 		{"skill_auto_route_llm_fallback", cfg.SkillAutoRouteLLMFallback, true},
@@ -71,11 +59,11 @@ func TestLoadReturnsDefaults(t *testing.T) {
 	if cfg.LLMModelID != "" || cfg.LLMBaseURL != "" || cfg.LLMTimeout != 60 {
 		t.Fatalf("unexpected llm defaults: %q %q %d", cfg.LLMModelID, cfg.LLMBaseURL, cfg.LLMTimeout)
 	}
-	if !strings.HasPrefix(cfg.RAGCatalogDBPath, home) {
-		t.Fatalf("rag catalog path %q not under %q", cfg.RAGCatalogDBPath, home)
+	if cfg.DataDir != home {
+		t.Fatalf("data dir %q, want %q", cfg.DataDir, home)
 	}
-	if cfg.RAGDefaultNamespace != "default" || cfg.RAGCollectionPrefix != "kb_" {
-		t.Fatalf("unexpected rag namespace defaults: %q %q", cfg.RAGDefaultNamespace, cfg.RAGCollectionPrefix)
+	if !strings.HasPrefix(cfg.MemoryDBPath, home) || !strings.HasPrefix(cfg.TracesDir, home) {
+		t.Fatalf("data paths not under %q: %q %q", home, cfg.MemoryDBPath, cfg.TracesDir)
 	}
 }
 
@@ -150,10 +138,8 @@ func TestDefaultPathsUseHome(t *testing.T) {
 	}
 	paths := DefaultPaths(dir)
 	want := map[string]string{
-		"memory_db_path":      filepath.Join(home, "memory.db"),
-		"traces_dir":          filepath.Join(home, "traces"),
-		"chroma_persist_dir":  filepath.Join(home, "chroma"),
-		"rag_catalog_db_path": filepath.Join(home, "rag_catalog.db"),
+		"memory_db_path": filepath.Join(home, "memory.db"),
+		"traces_dir":     filepath.Join(home, "traces"),
 	}
 	for key, expected := range want {
 		if paths[key] != expected {

@@ -4,7 +4,7 @@
 
 ## 概述
 
-`go/internal/prompts` 管理 Agent 的系统提示词、行为片段、Persona 编译、运行环境块、项目指令与评估模板。记忆和 RAG 的专用提示词由各自包通过 `go:embed` 管理。
+`go/internal/prompts` 管理 Agent 的系统提示词、行为片段、Persona 编译、运行环境块、项目指令与评估模板。记忆的专用提示词由 `memory` 包通过 `go:embed` 管理。
 
 ## 模块结构
 
@@ -25,8 +25,7 @@ go/internal/prompts/
 
 另外：
 
-- `go/internal/memory/assets/` 存放 `memory_extract.txt`、`memory_gate.txt`、`memory_segment_summarize.txt`；
-- `go/internal/rag/assets/` 存放 `rag_query_rewrite.txt`、`rag_multi_query.txt`、`rag_hyde.txt`。
+- `go/internal/memory/assets/` 存放 `memory_extract.txt`、`memory_gate.txt`、`memory_segment_summarize.txt`。
 
 ## 核心函数
 
@@ -138,18 +137,15 @@ sections := prompts.BuildSections(prompts.Sections{
 messages := prompts.AssembleMessages(rules, toolsDesc, sections, question, "", includeToolsDesc)
 ```
 
-## 与记忆/RAG 提示词的关系
+## 与记忆提示词的关系
 
-记忆与 RAG 包直接嵌入自己的模板并在包内使用，不经过 `prompts` 包：
+`memory` 包直接嵌入自己的模板并在包内使用，不经过 `prompts` 包：
 
 | 包 | 模板 | 使用位置 |
 | --- | --- | --- |
 | `memory` | `memory_extract.txt` | 长期记忆提取 |
 | `memory` | `memory_gate.txt` | 记忆写入门控 |
 | `memory` | `memory_segment_summarize.txt` | 分段压缩 |
-| `rag` | `rag_query_rewrite.txt` | 查询改写 |
-| `rag` | `rag_multi_query.txt` | 多查询扩展 |
-| `rag` | `rag_hyde.txt` | HyDE 假设文档 |
 
 ## 模块依赖关系
 
@@ -163,6 +159,5 @@ prompts
     │                        # EnvironmentBlock, ProjectInstructions,
     │                        # BuildSections, AssembleMessages, JSONFormatSection
     ├── eval/                # 评估逻辑；eval_*.txt 模板由 prompts 统一嵌入
-    ├── memory/              # 自带 assets
-    └── rag/                 # 自带 assets
+    └── memory/              # 自带 assets
 ```

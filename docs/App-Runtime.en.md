@@ -4,7 +4,7 @@
 
 ## Overview
 
-`app.Runtime` is the **unified assembly layer** of AgentNexus. It turns configuration, SQLite storage, RAG, Wiki, skills, hooks, MCP, evaluation, and session lifecycle into one application instance. The CLI, TUI, server, and desktop backend all read dependencies from this Runtime.
+`app.Runtime` is the **unified assembly layer** of AgentNexus. It turns configuration, SQLite storage, skills, hooks, MCP, evaluation, and session lifecycle into one application instance. The CLI, TUI, server, and desktop backend all read dependencies from this Runtime.
 
 **File**: `go/internal/app/runtime.go`
 
@@ -20,15 +20,12 @@
 type Runtime struct {
     Config        *config.Config
     MemoryStore   *store.MemoryStore
-    Catalog       *store.CatalogStore
     AuthToken     string
     StartTime     time.Time
     Sessions      map[string]*Session
     mu            sync.RWMutex
     Audit         []tools.AuditEntry
     Shutdown      func()
-    RAG           *rag.Service
-    Wiki          *wiki.Service
     Skills        *skills.Service
     Hooks         *hooks.Manager
     MCP           *mcp.Manager
@@ -63,9 +60,6 @@ type Session struct {
 | Step | Operation | Description |
 |------|-----------|-------------|
 | 1 | Open memory store | `store.OpenMemory(cfg.MemoryDBPath)` |
-| 2 | Open RAG catalog | `store.OpenCatalog(cfg.RAGCatalogDBPath)`; closes the memory store on failure |
-| 3 | Build RAG | `rag.NewCatalog` → `rag.NewEmbedder` → `rag.NewService`; inject `agent.NewLLMClient`, reranker, and query-enhancement switches |
-| 4 | Build Wiki | `wiki.NewStore` + `wiki.NewService`, sharing the RAG catalog and embedder |
 | 5 | Build skills | `skills.FromConfig(home, cfg.ExtensionsDirs, cwd, cfg.SkillsDefaultNamespace)` + `skills.NewService` |
 | 6 | Build hooks | `hooks.NewManager(cfg, home, cwd)` |
 | 7 | Build MCP | `mcp.NewManager(cfg)`; entrypoints call `runtime.MCP.Start()` |
@@ -88,7 +82,7 @@ type Session struct {
 | 5 | Session todo | `tools.NewTodoList(memoryStore.DB, sessionID)` |
 | 6 | LLM client | `agent.NewLLMClient(cfg)`: resolve the active model and detect/cache capabilities |
 | 7 | Memory | `memory.NewShortTerm` + `memory.NewLongTerm` + `memory.NewManager` |
-| 8 | Tool registry | `tools.NewRegistry` with a HITL approver; `tools.NewToolkit` gets Todo/Memory/RAG |
+| 8 | Tool registry | `tools.NewRegistry` with a HITL approver; `tools.NewToolkit` gets Todo/Memory |
 | 9 | Register tools | `RegisterCoreTools` → `RegisterWebTools` → `MCP.RegisterTools` → `registerSubagentTool` |
 | 10 | Create Agent | `agent.New(cfg, client, registry, workspace)`, wiring Todo, Memory, Hooks, confirm/plan callbacks, and context recorder |
 | 11 | Inject context | Live MCP context provider, skill context, plan-mode callback, usage stats |
@@ -123,12 +117,10 @@ The Go version uses packages directly. The six conceptual modules map to package
 |------|-------------|---------------|
 | agent | `internal/agent`, `internal/agents` | `Session.Agent` |
 | short_term / long_term | `internal/memory` | `Session.Memory` |
-| RAG / knowledge | `internal/rag`, `internal/store` | `RAG`, `Catalog` |
-| wiki | `internal/wiki` | `Wiki` |
 | evaluation | `internal/eval` | `Eval` |
 | observability | `internal/trace`, `internal/observability` | Agent `Tracer`, `Audit`, Hooks |
 
-`config.ModulesConfig` still carries selection fields for `agent`, `short_term`, `long_term`, `wiki`, `evaluation`, and `observability` for configuration compatibility and `wiki_enabled` mapping; the current Go Runtime constructs each service directly and does not skip construction based on these fields.
+`config.ModulesConfig` still carries selection fields for `agent`, `short_term`, `long_term`, `evaluation`, and `observability` for configuration compatibility; the current Go Runtime constructs each service directly and does not skip construction based on these fields.
 
 ## Sessions and Memory
 
@@ -136,7 +128,7 @@ The Go version uses packages directly. The six conceptual modules map to package
 
 **Short-term memory**: created by `memory.NewShortTerm(50, 0, "")` and maintained by `memory.Manager` through `InitSession` / `MaybeCompact`. Version management stores messages and checkpoints separately.
 
-**Long-term memory**: `memory.NewLongTerm` binds `memory.db` and the RAG embedder; `Runtime.LongTermMemory()` lazily loads a shared instance.
+**Long-term memory**: `memory.NewLongTerm` binds `memory.db`; `Runtime.LongTermMemory()` lazily loads a shared instance.
 
 ## Usage
 
@@ -162,12 +154,11 @@ session, err := runtime.CreateSession("", "", workspace)
 
 | Module | Relationship |
 |--------|--------------|
-| `config` | `Config` provides model, path, MCP, skill, RAG, Wiki, Persona and other settings |
-| `store` | `MemoryStore` and `Catalog` are the SQLite base for sessions, versions, vectors and Wiki tables |
+| `config` | `Config` provides model, path, MCP, skill, Persona and other settings |
+| `store` | `MemoryStore` is the SQLite base for sessions, versions and memory tables |
 | `agent` / `agents` | The per-session `agent.Agent` drives the FSM run loop |
 | `tools` | One `Registry` and `Toolkit` per session, delegating to session todos and memory tools |
-| `memory` | Per-session `memory.Manager`; long-term memory shares the RAG embedder |
-| `rag` / `wiki` | Runtime-level services used by the knowledge base, Wiki and `kb_search` |
+| `memory` | Per-session `memory.Manager`; long-term memory is shared through `Runtime.LongTermMemory()` |
 | `skills` | Runtime-level registry/service providing skill context and auto-routing |
 | `hooks` | Runtime-level command hook manager invoked by the Agent on key events |
 | `mcp` | Runtime-level MCP manager registering external tools into each session |

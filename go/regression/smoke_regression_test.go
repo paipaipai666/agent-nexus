@@ -1,10 +1,10 @@
 package regression
 
 import (
-	"agentnexus/internal/prompts"
-	"agentnexus/internal/rag"
 	"fmt"
 	"testing"
+
+	"agentnexus/internal/prompts"
 
 	"agentnexus/internal/agent"
 	"agentnexus/internal/agents"
@@ -146,21 +146,15 @@ func TestCLIEntry(t *testing.T) {
 }
 
 func TestEvalPromptTemplates(t *testing.T) {
-	for _, name := range []string{"eval_faithfulness", "eval_correctness", "eval_citation", "eval_generate"} {
+	for _, name := range []string{"eval_correctness", "eval_generate", "eval_quality_batch"} {
 		if text := prompts.LoadEvalPrompt(name); len(text) == 0 {
 			t.Fatalf("missing eval prompt %s", name)
 		}
 	}
-	if names := prompts.EvalPromptNames(); len(names) < 8 {
+	if names := prompts.EvalPromptNames(); len(names) != 3 {
 		t.Fatalf("eval prompts = %v", names)
 	}
 	if prompts.LoadEvalPrompt("missing") != "" {
 		t.Fatal("missing prompt should be empty")
-	}
-}
-
-func TestCleanTextRegression(t *testing.T) {
-	if cleaned := rag.CleanText("hello\r\n\r\n\r\nworld"); cleaned != "hello\n\nworld" {
-		t.Fatalf("cleaned = %q", cleaned)
 	}
 }

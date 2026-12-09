@@ -55,8 +55,7 @@ Go 没有提供者接口，注册直接按函数分组：
 ```text
 tools.RegisterCoreTools
   ├── file_read, file_list, file_write, grep_search, shell_exec
-  ├── kb_search                （RAG 可用时）
-  ├── history_search, memory_search, memory_save,
+  ├── history_search, memory_save,
   │   memory_project_status    （Memory 可用时）
   └── todo_add, todo_update, todo_list（Todo 可用时）
 
@@ -81,9 +80,7 @@ mcp.Manager.RegisterTools
 | `file_write` | `path`, `content`, `mode?`, `expected_version?` | 20/min | 10s | MEDIUM，交互式需确认 |
 | `grep_search` | `pattern`, `path?`, `glob?`, `max_results?`, `literal?` | 20/min | 30s | LOW |
 | `shell_exec` | `command`, `cwd?`, `timeout?` | 不限 | 60s | HIGH，交互式需确认 |
-| `kb_search` | `query`, `namespace?`, `top_k?`, `view?`, 8 种过滤 | 20/min | 30s | LOW |
 | `history_search` | `query`, `max_results?` | 15/min | 30s | LOW |
-| `memory_search` | `query` | 10/min | 30s | LOW |
 | `memory_save` | `content`, `category?`, `importance?`, `scope?`, `kind?`, `tags?` | 10/min | 30s | LOW |
 | `memory_project_status` | 无参数 | 10/min | 30s | LOW |
 | `todo_add` | `description` | 不限 | 30s | LOW |
@@ -100,7 +97,7 @@ mcp.Manager.RegisterTools
 | `subagent_ask` | `content`, `timeout?` | 不限 | 125s | LOW |
 | `exit_plan_mode` | `plan` | 不限 | 120s | LOW |
 
-`kb_search` 仅在 RAG 服务可用时注册；记忆工具在会话记忆可用时注册；`todo_*` 在会话 Todo 列表可用时注册；子代理与计划工具按会话注册。MCP 工具数量取决于已连接的服务器。
+记忆工具在会话记忆可用时注册；`todo_*` 在会话 Todo 列表可用时注册；子代理与计划工具按会话注册。MCP 工具数量取决于已连接的服务器。
 
 > 见 [MCP 集成](MCP-Integration.md) 了解外部工具接入。
 

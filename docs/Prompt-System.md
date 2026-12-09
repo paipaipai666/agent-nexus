@@ -8,7 +8,6 @@
 |------|------|------|
 | `go/internal/prompts` | `assets/` | `react.txt`、`react_think.txt`、`stance.txt`、`autonomy.txt`、`accountability.txt`、`eval_*.txt` |
 | `go/internal/memory` | `assets/` | `memory_extract.txt`、`memory_gate.txt`、`memory_segment_summarize.txt` |
-| `go/internal/rag` | `assets/` | `rag_query_rewrite.txt`、`rag_multi_query.txt`、`rag_hyde.txt` |
 
 变量注入使用 `fmt.Sprintf` 或 `strings.ReplaceAll`（如 `{query}`、`{rewritten_query}`、`{count}`），没有模板引擎。
 
@@ -18,8 +17,7 @@
 |------|------|------|
 | **Agent** | `react.txt`, `react_think.txt` | ReAct 系统提示词（普通 / 思考模式） |
 | **记忆** | `memory_extract.txt`, `memory_gate.txt`, `memory_segment_summarize.txt` | 记忆提取、写入门控、分段压缩 |
-| **RAG 增强** | `rag_query_rewrite.txt`, `rag_multi_query.txt`, `rag_hyde.txt` | 检索前查询改写、多查询、HyDE |
-| **评估** | `eval_answer_relevancy.txt`, `eval_citation.txt`, `eval_correctness.txt`, `eval_faithfulness.txt`, `eval_generate.txt`, `eval_precision.txt`, `eval_quality_batch.txt`, `eval_recall.txt`, `eval_refusal.txt`, `eval_relevancy.txt` | RAG 与质量评估指标 |
+| **评估** | `eval_correctness.txt`, `eval_generate.txt`, `eval_quality_batch.txt` | 回答质量评估指标 |
 | **行为原则** | `assets/stance.txt`, `assets/autonomy.txt`, `assets/accountability.txt` | 平台级行为准则，无条件加载 |
 
 当前仓库没有内置 `security.txt` 模板；安全约束由系统提示词中的规则与运行期工具治理共同提供。

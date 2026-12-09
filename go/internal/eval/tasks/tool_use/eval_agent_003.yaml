@@ -20,9 +20,9 @@ graders:
 - type: llm_rubric
   name: answer_quality
   assertions:
-  - '回答应包含: 在知识库中搜索并返回与 Python 异常处理相关的文档片段。'
+  - '回答应包含: 搜索并返回与 Python 异常处理相关的文档片段。'
   weight: 0.5
 - type: transcript
   max_turns: 10
   weight: 0.2
-reference_solution: 在知识库中搜索并返回与 Python 异常处理相关的文档片段。
+reference_solution: 搜索并返回与 Python 异常处理相关的文档片段。

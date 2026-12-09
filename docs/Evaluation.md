@@ -2,7 +2,7 @@
 
 # 📊 评估体系
 
-评估分为三条轨道：基于 JSONL trace 的 Agent 质量、基于内置数据集的 RAG 检索、以及 YAML 任务/套件评测。
+评估分为两条轨道：基于 JSONL trace 的 Agent 质量，以及 YAML 任务/套件评测。
 
 ## Agent 层
 
@@ -20,35 +20,7 @@
 
 `eval agent` 与 `eval ci` 读取 `traces_dir` 下的 JSONL trace；`eval ci` 在不达标时 `exit 1`。`eval trajectory --trace-id <id>` 可只看单条 trace。
 
-## RAG 层
 
-`eval rag` 使用内置 `go/internal/eval/rag_eval.json`（60 条样本，含负样本）在临时 namespace 中摄取知识库并检索：
-
-```bash
-nexus eval rag --top-k 3
-```
-
-| 指标 | 含义 |
-|------|------|
-| `hit_rate` | top-k 中至少命中一个参考上下文的题目比例 |
-| `mrr` | 第一个命中的排名倒数均值 |
-| `avg_latency_ms` | 单题平均检索延迟 |
-
-当前 Go 评估不调用 judge LLM，不计算 faithfulness / answer relevancy / correctness；这些字段不再由 `eval rag` 产出。
-
-## 公开基准（Benchmark Track）
-
-```bash
-eval benchmark list
-eval benchmark run beir-lite
-eval benchmark run multihop
-eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
-```
-
-- `list` 返回 `beir-lite`（NFCorpus / SciFact / ArguAna）与 `multihop`（MultiHop-RAG）。
-- `run` 接受 `beir-lite` / `multihop`，加载真实 BEIR（NFCorpus / SciFact / ArguAna）或 MultiHop-RAG 语料；缓存缺失时自动下载，报告写入 `traces/evals/benchmark-*.json`。`ndcg@10`、`hit_rate`、`mrr`、`map`、`precision@10`、`recall@100` 均为实际检索指标，`elapsed_s` 为本次索引与检索耗时。
-- `--mode dense|hybrid|sparse` 选择稠密、RRF 混合或纯 BM25；`--dataset NAME` 只运行一个数据集。`sparse` 不需要加载 embedding 模型，适合快速核对真实语料和 BM25 指标。
-- `gate` 读取最新 benchmark 报告，按 `--metric`（默认 `ndcg@10`）和 `--min` 判定，失败 `exit 1`。
 
 ## 任务与套件
 
@@ -101,24 +73,14 @@ eval stats
 | 命令 | 说明 |
 |------|------|
 | `eval memory` | 打印 `LongTerm.StatsDetailed()`：总数、分类计数、从未访问率、被替代数、待确认数 |
-| `eval memory-bench --limit 20` | 自检索基准：取最近 N 条记忆，用其内容检索，统计原记忆是否回到 top-3 |
 
-`eval memory` 不运行 LLM 探针，也没有 `--judge` 参数。`eval memory-bench` 输出 `memories`、`self_hits`、`hit_rate`。
+`eval memory` 不运行 LLM 探针，也没有 `--judge` 参数。
 
-## 校准
-
-```bash
-eval calibrate --output calibrate_samples.json
-eval calibrate --output calibrate_samples.json --score-file human_scores.json
-```
-
-第一条命令导出 RAG 评估样本及空的 judge/human 分数字段；第二条读取带 `human_precision` / `human_recall` 的 JSON，计算 judge 与人工评分的平均绝对误差。当前校准不计算 Spearman/Pearson。
 
 ## 数据集
 
 | 路径 | 内容 |
 |------|------|
-| `go/internal/eval/rag_eval.json` | 内置 60 题 RAG 评估集 |
 | `go/internal/eval/tasks/` | YAML 任务与套件 |
 | `tests/evals/humaneval.jsonl` | HumanEval 题目 |
 | `tests/evals/swebench.jsonl` | SWE-bench issue |

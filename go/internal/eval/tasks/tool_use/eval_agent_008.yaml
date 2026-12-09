@@ -20,9 +20,9 @@ graders:
 - type: llm_rubric
   name: answer_quality
   assertions:
-  - '回答应包含: 搜索知识库和网络，总结 FastAPI 依赖注入的核心概念和用法。'
+  - '回答应包含: 搜索网络资料，总结 FastAPI 依赖注入的核心概念和用法。'
   weight: 0.5
 - type: transcript
   max_turns: 10
   weight: 0.2
-reference_solution: 搜索知识库和网络，总结 FastAPI 依赖注入的核心概念和用法。
+reference_solution: 搜索网络资料，总结 FastAPI 依赖注入的核心概念和用法。

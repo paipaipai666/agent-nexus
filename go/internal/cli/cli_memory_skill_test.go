@@ -23,11 +23,11 @@ func saveMemory(t *testing.T, content, category string, importance float64) {
 		t.Fatalf("open memory: %v", err)
 	}
 	defer memoryStore.Close()
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays)
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}
-	if _, err := longTerm.Save("test-session", content, category, importance, nil, nil); err != nil {
+	if _, err := longTerm.Save("test-session", content, category, importance, nil); err != nil {
 		t.Fatalf("save memory: %v", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestMemoryClear(t *testing.T) {
 		t.Fatalf("open memory: %v", err)
 	}
 	defer memoryStore.Close()
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays)
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}

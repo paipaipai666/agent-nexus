@@ -80,8 +80,6 @@ TLA+ cases, all executed in this repository (24 cases):
 | `CapabilityProtocol` | `CapabilityProtocol.cfg` | discovery single-flight, status/owner agreement, evidence domain | pass |
 | `CapabilityProtocol` | `CapabilityEvidence.cfg` | confirmed evidence is monotone | violated, expected policy probe |
 | `WorkflowRuntime` | `WorkflowRuntime.cfg` | one running step, completed means all steps terminal, step terminality absorbing, eventual completion | pass |
-| `ModelAssets` | `ModelAssets.cfg` | state domain, lock implies active, settled implies unlocked, single-flight | pass |
-| `WikiConfidence` | `WikiConfidence.cfg` | route totality, untrusted fallback, min propagation, review terminality, eventual review | pass |
 | `DesktopSupervision` | `DesktopSupervision.cfg` | single-flight recovery, healthy has no flight, restart stops first | pass |
 | `Approvals` | `Approvals.cfg` | rejection keeps plan mode, approval disables, plan decision requires request, pending memory terminality | pass |
 | `SubagentLifecycle` | `SubagentLifecycle.cfg` | status domain, terminal absorbing, finished timestamp, cancel eventually terminal | pass |
@@ -97,7 +95,6 @@ Lean modules under `formal/lean/Formal`:
 | `Memory` | half-open failure reopens, success closes, evidence availability, strategy rank non-increasing, compaction stages |
 | `Transport` | sequence append length, cursor drop length, submission terminality, run-id stability |
 | `Governance` | only the exec gate executes, only HITL allow executes, rejection keeps plan mode, approval disables, pending memory absorbing |
-| `Knowledge` | confidence ordering, min propagation, untrusted fallback, degradation lowers rank |
 
 Deterministic tests:
 
@@ -130,7 +127,6 @@ bounds, not for unbounded parameters.
 | `McpLifecycle` | attempts 3, delay 1 to 4, time 8 |
 | `CapabilityProtocol` | backoff 2, time 4 |
 | `WorkflowRuntime` | 3 steps |
-| `WikiConfidence` | 2 pages |
 | `StreamResume` | 3 events, 2 runs |
 
 ## Layout

@@ -175,7 +175,7 @@ func TestCompactionProjectionPort(t *testing.T) {
 
 func TestReflectMemoryNotEnoughNotesPort(t *testing.T) {
 	memoryStore := openUsageStore(t)
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, 100, 30, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, 100, 30)
 	if err != nil {
 		t.Fatalf("new long term: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestReflectMemoryNotEnoughNotesPort(t *testing.T) {
 
 func TestReflectMemoryProposalPort(t *testing.T) {
 	memoryStore := openUsageStore(t)
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, 100, 30, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, 100, 30)
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}

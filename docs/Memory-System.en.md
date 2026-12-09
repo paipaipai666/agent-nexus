@@ -25,8 +25,7 @@ User interaction → MemoryManager (throughout Agent lifecycle)
     │     │     └── Level 2: LLM gate (boundary cases, can be disabled)
     │     ├── LLM extraction → fact / preference / note
     │     ├── PII masking (internal/pii regexes: email, phone, API key, card number)
-    │     ├── Semantic dedup (cosine ≥ 0.90 against an existing memory → skip)
-    │     └── Save to LTM (SQLite + vector BLOB)
+    │     └── Save to LTM (SQLite, exact content+category dedup)
     │
     └── run_reflection() — periodic consolidation
           ├── Fetch recent note memories (≥ 5 required)
@@ -34,7 +33,7 @@ User interaction → MemoryManager (throughout Agent lifecycle)
           └── Only after manual approve do they enter LTM or project memory
 ```
 
-Long-term memory uses SQLite. `LongTerm` reads and writes the `long_term_memories` table in `memory.db`; vectors are stored as little-endian `[]float32` BLOBs in `memory_embeddings`, and cosine similarity is computed in-process.
+Long-term memory uses SQLite. `LongTerm` reads and writes the `long_term_memories` table in `memory.db` and deduplicates on exact content plus category.
 
 ## Turn completion and background extraction
 
@@ -57,7 +56,7 @@ The agent confirms completion after the final answer passes stop checks and the 
 
 **LTM Drain**: Before segment summarization, non-tool messages with importance ≥ 0.7 and at least 20 characters are saved to LTM (truncated to 2000 chars) so critical information survives compaction.
 
-**Recoverable tools**: `file_read`, `file_list`, `file_write`, `grep_search`, `shell_exec`, `web_search`, `web_fetch`, `kb_search`, `history_search`, `memory_search`. After compaction, recently read files can be restored under `post_compact_max_files` / `post_compact_token_per_file`.
+**Recoverable tools**: `file_read`, `file_list`, `file_write`, `grep_search`, `shell_exec`, `web_search`, `web_fetch`, `history_search`. After compaction, recently read files can be restored under `post_compact_max_files` / `post_compact_token_per_file`.
 
 ## Read-Time Projection (projection.go)
 
@@ -71,28 +70,15 @@ Non-destructive read-time compression that selects a strategy based on token usa
 
 **Importance Protection**: Messages with importance ≥ 0.7 are exempt from truncation.
 
-## LTM Scoring & Eviction
-
-**Search scoring**:
-```
-score = cosine_similarity × 0.55 + effective_importance × 0.25 + time_decay × 0.20
-
-effective_importance = min(1.0, base_importance + 0.1 × min(2.0, log(1 + access_count)))
-time_decay = 2^(-age_hours / half_life)
-  - fact/preference: no decay, permanent
-  - note: half_life = 48 hours
-```
-
-When no embedding model is available, `SearchText` falls back to character-bigram lexical retrieval; the scoring formula is unchanged.
+## LTM Writes & Eviction
 
 **Write behavior**:
 - Same content+category already exists: importance boosted by 0.05 (capped at 1.0), refreshes `last_accessed_at` (does NOT modify `created_at`)
 - `MarkSuperseded()` is idempotent: `WHERE superseded_by IS NULL`, already-superseded memories are not overwritten
-- Every search hit is touched: `last_accessed_at = now`, `access_count += 1`
 
 **Eviction strategy** (exceeds `max_memories`):
 1. `compactLowScoreLocked()` — merge low-score entries by category (importance 0.3-0.6; when >5 entries, older ones become one `[合并记忆]` row)
-2. Delete by `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC` (also delete `memory_embeddings`)
+2. Delete by `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC`
 3. Clean TTL-expired entries (note default 90 days; fact/preference never expire)
 
 **Importance categories** (3-category system):

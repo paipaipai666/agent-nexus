@@ -34,7 +34,6 @@ venv/
 blog.html
 /blog/
 test.txt
-chroma_data/
 .DS_Store
 Thumbs.db
 **/.trae/

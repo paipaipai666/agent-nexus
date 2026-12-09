@@ -23,7 +23,7 @@ func openMemoryCLI() (*memory.LongTerm, *store.MemoryStore, func(), error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays)
 	if err != nil {
 		memoryStore.Close()
 		return nil, nil, nil, err

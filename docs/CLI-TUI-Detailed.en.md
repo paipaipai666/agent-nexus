@@ -23,17 +23,15 @@ nexus
 ├── health
 ├── alerts [-d N] [-s SEVERITY]
 ├── completion bash|zsh|fish|powershell
-├── kb        add | list | search | reconcile | prepare
-├── wiki      init | ingest | query | lint | stats | backfill | full-check | calibrate | review
 ├── memory    list | clear | project | pending | approve | reject | stats | reflect
 ├── logs      list | view
 ├── skill     list | get | validate | use | reset | status | init
 ├── hooks     list | journal | trust approve|revoke
 ├── mcp       status | tools | resources | prompts | retry | reload | enable | disable
-└── eval      tasks | validate | run | suites | suite-run | compare | reports | stats | rag |
+└── eval      tasks | validate | run | suites | suite-run | compare | reports | stats |
               agent | ci | trajectory | transcript | tool-selection | coherence | memory |
-              component | code-bench | humaneval | swe-bench | fine-grained | memory-bench |
-              hallucination | calibrate | fg | task | suite | baseline | benchmark
+              component | code-bench | humaneval | swe-bench | fine-grained |
+              hallucination | fg | task | suite | baseline
 ```
 
 `eval` keeps both flat entry points (`eval baseline save`, `eval suite-run`) and nested ones (`eval suite baseline save`). Both use the same `EvalService`.
@@ -120,9 +118,7 @@ Tools that require HITL emit `confirm_request`. The TUI renders a summary dialog
 | `/compact [instructions]` | Compact session memory |
 | `/new` / `/sessions` / `/resume ID` | Create, list and restore sessions |
 | `/skills` / `/skill ID` | List or select a skill |
-| `/memory [list\|search\|short\|delete\|clear\|reflect]` | Memory operations |
-| `/kb [list\|search\|ingest]` | Knowledge base operations |
-| `/wiki [list\|stats\|query\|lint\|reviews\|text]` | Wiki operations |
+| `/memory [list\|short\|delete\|clear\|reflect]` | Memory operations |
 | `/stats [days]` / `/logs` / `/trace ID` | Runtime statistics and traces |
 | `/health` / `/alerts [days]` / `/audit` | Health checks, alerts and audit |
 | `/settings` / `/model` / `/providers` / `/persona` | Configuration summary and model info |

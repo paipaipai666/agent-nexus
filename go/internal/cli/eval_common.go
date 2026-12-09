@@ -37,5 +37,3 @@ func EndpointMode(baseURL string) string {
 		return "remote"
 	}
 }
-
-func DetectEmbeddingDevice() string { return "cpu" }

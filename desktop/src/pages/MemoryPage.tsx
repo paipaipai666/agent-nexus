@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Brain, Search, Trash2, Loader2, Zap, Sparkles } from 'lucide-react'
+import { Brain, Trash2, Loader2, Zap, Sparkles } from 'lucide-react'
 import { api } from '../services/api'
 import { useApiQuery } from '../hooks/useApiQuery'
 
@@ -38,9 +38,6 @@ export default function MemoryPage() {
   const [tab, setTab] = useState<'long' | 'short'>('long')
   const [longMemories, setLongMemories] = useState<any[]>([])
   const [shortMessages, setShortMessages] = useState<any[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<any[] | null>(null)
-  const [isSearching, setIsSearching] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [isClearing, setIsClearing] = useState(false)
   const [isReflecting, setIsReflecting] = useState(false)
@@ -60,21 +57,15 @@ export default function MemoryPage() {
     if (data.short) setShortMessages(data.short)
   }, [data])
 
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) return
-    setIsSearching(true)
-    try { const { results } = await api.searchMemory(searchQuery); setSearchResults(results) }
-    catch (e) { console.error(e) } finally { setIsSearching(false) }
-  }
   const handleDelete = async (memoryId: string) => {
     setDeletingId(memoryId)
-    try { await api.deleteMemory(memoryId); setLongMemories(prev => prev.filter(m => (m.id || m.memory_id) !== memoryId)); if (searchResults) setSearchResults(prev => prev?.filter(m => (m.id || m.memory_id) !== memoryId) ?? null) }
+    try { await api.deleteMemory(memoryId); setLongMemories(prev => prev.filter(m => (m.id || m.memory_id) !== memoryId)) }
     catch (e) { console.error(e) } finally { setDeletingId(null) }
   }
   const handleClearAll = async () => {
     if (!confirm('Clear all long-term memories? This cannot be undone.')) return
     setIsClearing(true)
-    try { await api.clearMemories(); setLongMemories([]); setSearchResults(null) }
+    try { await api.clearMemories(); setLongMemories([]) }
     catch (e) { console.error(e) } finally { setIsClearing(false) }
   }
   const handleReflect = async () => {
@@ -93,7 +84,7 @@ export default function MemoryPage() {
     } finally { setIsReflecting(false) }
   }
 
-  const displayMemories = searchResults ?? longMemories
+  const displayMemories = longMemories
 
   const catCounts = longMemories.reduce((acc: Record<string, number>, m: any) => {
     const cat = m.category || 'unknown'
@@ -125,7 +116,7 @@ export default function MemoryPage() {
         {}
         <div className="flex gap-1 p-1 rounded-lg w-fit" style={{ background: 'var(--surface-2)' }}>
           {(['long', 'short'] as const).map(t => (
-            <button key={t} onClick={() => { setTab(t); if (t === 'long') setSearchResults(null) }} className="px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150" style={{ background: tab === t ? 'var(--accent)' : 'transparent', color: tab === t ? 'white' : 'var(--fg-muted)' }}>
+            <button key={t} onClick={() => setTab(t)} className="px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-150" style={{ background: tab === t ? 'var(--accent)' : 'transparent', color: tab === t ? 'white' : 'var(--fg-muted)' }}>
               {t === 'long' ? `Long-term (${longMemories.length})` : `Short-term (${shortMessages.length})`}
             </button>
           ))}
@@ -154,21 +145,12 @@ export default function MemoryPage() {
         )}
 
         {}
-        {tab === 'long' && (
-          <div className="flex gap-2">
-            <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSearch()} placeholder="Search memories..." className="input-field flex-1" />
-            <button onClick={handleSearch} disabled={isSearching} className="btn-primary flex items-center gap-1.5 text-sm"><Search size={14} /> Search</button>
-            {searchResults && <button onClick={() => { setSearchResults(null); setSearchQuery('') }} className="btn-ghost text-sm">Clear</button>}
-          </div>
-        )}
-
-        {}
         <div className="space-y-1.5">
           {tab === 'long' ? (
             displayMemories.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <div className="w-12 h-12 rounded-lg flex items-center justify-center" style={{ background: 'var(--surface-2)' }}><Brain size={24} style={{ color: 'var(--fg-faint)' }} /></div>
-                <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>{searchResults ? 'No results found.' : 'No long-term memories.'}</p>
+                <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>No long-term memories.</p>
               </div>
             ) : displayMemories.map((m, i) => {
               const memId = m.id || m.memory_id || ''
@@ -184,7 +166,6 @@ export default function MemoryPage() {
                       </span>
                     )}
                     <div className="ml-auto flex items-center gap-2">
-                      {m.score != null && <span className="text-xs font-mono" style={{ color: 'var(--fg-faint)' }}>{Number(m.score).toFixed(3)}</span>}
                       {memId && <button onClick={() => handleDelete(memId)} disabled={deletingId === memId} className="p-1 rounded transition-all opacity-0 group-hover:opacity-100" style={{ color: 'var(--fg-faint)' }} onMouseEnter={e => { e.currentTarget.style.color = 'var(--red)'; e.currentTarget.style.background = 'var(--red-muted)' }} onMouseLeave={e => { e.currentTarget.style.color = 'var(--fg-faint)'; e.currentTarget.style.background = 'transparent' }}>{deletingId === memId ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}</button>}
                     </div>
                   </div>

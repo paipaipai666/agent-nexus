@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -54,8 +52,6 @@ func newEvalCommand() *cobra.Command {
 	command.AddCommand(newEvalCompareCommand())
 	command.AddCommand(newEvalReportsCommand())
 	command.AddCommand(newEvalStatsCommand())
-	command.AddCommand(newEvalRAGCommand())
-	command.AddCommand(newEvalBenchmarkCommand())
 	command.AddCommand(newEvalAgentCommand())
 	command.AddCommand(newEvalCICommand())
 	command.AddCommand(newEvalTrajectoryCommand())
@@ -68,9 +64,7 @@ func newEvalCommand() *cobra.Command {
 	command.AddCommand(newEvalHumanEvalCommand())
 	command.AddCommand(newEvalSWEBenchCommand())
 	command.AddCommand(newEvalFineGrainedCommand())
-	command.AddCommand(newEvalMemoryBenchCommand())
 	command.AddCommand(newEvalHallucinationCommand())
-	command.AddCommand(newEvalCalibrateCommand())
 	command.AddCommand(newEvalFGCommand())
 	return command
 }
@@ -335,33 +329,6 @@ func newEvalStatsCommand() *cobra.Command {
 	}
 }
 
-func newEvalRAGCommand() *cobra.Command {
-	var topK int
-	command := &cobra.Command{
-		Use:   "rag",
-		Short: "运行 RAG 检索评估。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			runtime, err := app.NewRuntime(cfg)
-			if err != nil {
-				return err
-			}
-			defer runtime.Close()
-			result, err := runtime.RunRAGEval(context.Background(), topK)
-			if err != nil {
-				return err
-			}
-			printJSON(result)
-			return nil
-		},
-	}
-	command.Flags().IntVar(&topK, "top-k", 3, "检索结果数量")
-	return command
-}
-
 func newEvalTaskGroup() *cobra.Command {
 	group := &cobra.Command{Use: "task", Short: "评估任务"}
 	var category, difficulty, evalType string
@@ -571,145 +538,6 @@ func newEvalSuiteGroup() *cobra.Command {
 	baseline.AddCommand(baselineList, baselineSave, baselineCompare)
 	group.AddCommand(list, show, run, baseline)
 	return group
-}
-
-func newEvalBenchmarkCommand() *cobra.Command {
-	group := &cobra.Command{Use: "benchmark", Short: "检索基准测试"}
-	list := &cobra.Command{
-		Use:   "list",
-		Short: "列出基准测试套件。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			for _, suite := range eval.ListBenchmarkSuites() {
-				fmt.Printf("%v: %v\n", suite["name"], suite["description"])
-			}
-			return nil
-		},
-	}
-	var benchmarkMode, benchmarkDataset string
-	run := &cobra.Command{
-		Use:   "run SUITE",
-		Short: "运行检索基准测试。",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			runtime, err := app.NewRuntime(cfg)
-			if err != nil {
-				return err
-			}
-			defer runtime.Close()
-			var only []string
-			if benchmarkDataset != "" {
-				only = []string{benchmarkDataset}
-			}
-			result, err := runtime.RunRetrievalBenchmarkFiltered(context.Background(), args[0], benchmarkMode, 10, only)
-			if err != nil {
-				return err
-			}
-			printJSON(result)
-			return nil
-		},
-	}
-	run.Flags().StringVar(&benchmarkMode, "mode", "dense", "检索模式: dense / hybrid / sparse")
-	run.Flags().StringVar(&benchmarkDataset, "dataset", "", "只运行指定数据集，如 NFCorpus / SciFact / ArguAna")
-	var gateSuite, gateMetric, gateReport string
-	var gateMin float64
-	gate := &cobra.Command{
-		Use:   "gate",
-		Short: "CI 回归门禁：报告指标低于下限则 exit 1。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			path := gateReport
-			if path == "" {
-				path = latestBenchmarkReport(cfg.TracesDir, gateSuite)
-			}
-			if path == "" {
-				fmt.Printf("No benchmark report found for suite '%s'\n", gateSuite)
-				os.Exit(2)
-			}
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			var payload struct {
-				Results []struct {
-					Dataset string             `json:"dataset"`
-					Metrics map[string]float64 `json:"metrics"`
-				} `json:"results"`
-			}
-			if err := json.Unmarshal(raw, &payload); err != nil {
-				return err
-			}
-			failures := 0
-			for _, result := range payload.Results {
-				value, exists := result.Metrics[gateMetric]
-				dataset := result.Dataset
-				if dataset == "" {
-					dataset = "?"
-				}
-				if !exists {
-					failures++
-					fmt.Printf("  %s: %s missing\n", dataset, gateMetric)
-					continue
-				}
-				status := "green"
-				if value < gateMin {
-					status = "red"
-					failures++
-				}
-				fmt.Printf("  %s: %s=%.4f (min %.4f) [%s]\n", dataset, gateMetric, value, gateMin, status)
-			}
-			if failures > 0 {
-				fmt.Printf("GATE FAILED: %d dataset(s) below %s >= %.4f\n", failures, gateMetric, gateMin)
-				os.Exit(1)
-			}
-			fmt.Printf("GATE PASSED: %s\n", filepath.Base(path))
-			return nil
-		},
-	}
-	gate.Flags().StringVarP(&gateSuite, "suite", "s", "multihop", "基准套件名")
-	gate.Flags().StringVarP(&gateMetric, "metric", "m", "ndcg@10", "门禁指标名")
-	gate.Flags().Float64Var(&gateMin, "min", 0, "指标下限(含)")
-	gate.Flags().StringVarP(&gateReport, "report", "r", "", "显式报告路径")
-	_ = gate.MarkFlagRequired("min")
-	group.AddCommand(list, run, gate)
-	return group
-}
-
-func latestBenchmarkReport(tracesDir, suite string) string {
-	directory := filepath.Join(tracesDir, "evals")
-	entries, err := os.ReadDir(directory)
-	if err != nil {
-		return ""
-	}
-	latest := ""
-	latestName := ""
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "benchmark-") || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		path := filepath.Join(directory, entry.Name())
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		var header struct {
-			Suite string `json:"suite"`
-		}
-		if json.Unmarshal(raw, &header) != nil || header.Suite != suite {
-			continue
-		}
-		if latest == "" || entry.Name() > latestName {
-			latest = path
-			latestName = entry.Name()
-		}
-	}
-	return latest
 }
 
 func newEvalAgentCommand() *cobra.Command {
@@ -1113,9 +941,9 @@ func newEvalComponentCommand() *cobra.Command {
 			report := eval.EvaluateAgentTraces(cfg.TracesDir, days, "")
 			components := map[string][]string{
 				"Coder":      {"file_write", "shell_exec", "file_read"},
-				"Researcher": {"web_search", "web_fetch", "kb_search", "grep_search"},
+				"Researcher": {"web_search", "web_fetch", "grep_search"},
 				"Executor":   {"shell_exec"},
-				"Analyst":    {"memory_search", "todo_list", "todo_add", "todo_update"},
+				"Analyst":    {"todo_list", "todo_add", "todo_update"},
 			}
 			for component, tools := range components {
 				calls, errors := 0, 0
@@ -1197,53 +1025,6 @@ func newEvalFineGrainedCommand() *cobra.Command {
 	command.Flags().StringVarP(&suiteName, "suite", "s", "coding", "套件名称")
 	command.Flags().IntVarP(&trials, "trials", "n", 1, "每个任务的 Trial 次数")
 	command.Flags().IntVarP(&concurrency, "concurrency", "j", 2, "并发数")
-	return command
-}
-
-func newEvalMemoryBenchCommand() *cobra.Command {
-	var limit int
-	command := &cobra.Command{
-		Use:   "memory-bench",
-		Short: "运行长期记忆自检索基准。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			runtime, err := app.NewRuntime(cfg)
-			if err != nil {
-				return err
-			}
-			defer runtime.Close()
-			longTerm, err := runtime.LongTermMemory()
-			if err != nil {
-				return err
-			}
-			memories, err := longTerm.ListRecent(limit)
-			if err != nil {
-				return err
-			}
-			if len(memories) == 0 {
-				fmt.Println("No memories to benchmark")
-				return nil
-			}
-			hits := 0
-			for _, memory := range memories {
-				content, _ := memory["content"].(string)
-				results, _ := longTerm.SearchText(content, "", 3, 0.2)
-				id := memory["id"]
-				for _, result := range results {
-					if result["id"] == id {
-						hits++
-						break
-					}
-				}
-			}
-			fmt.Printf("memories=%d self_hits=%d hit_rate=%.3f\n", len(memories), hits, float64(hits)/float64(len(memories)))
-			return nil
-		},
-	}
-	command.Flags().IntVarP(&limit, "limit", "n", 20, "基准记忆数")
 	return command
 }
 
@@ -1359,92 +1140,6 @@ func traceJudgementInput(spans []trace.Span) (string, string, string) {
 }
 
 var evalJSONPattern = regexp.MustCompile(`(?s)\{.*\}`)
-
-func newEvalCalibrateCommand() *cobra.Command {
-	var output, scoreFile string
-	var topK int
-	command := &cobra.Command{
-		Use:   "calibrate",
-		Short: "导出 RAG judge 校准样本，并计算与人工评分的一致性。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			runtime, err := app.NewRuntime(cfg)
-			if err != nil {
-				return err
-			}
-			defer runtime.Close()
-			result, err := runtime.RunRAGEval(context.Background(), topK)
-			if err != nil {
-				return err
-			}
-			rawSamples, _ := result["samples"].([]map[string]any)
-			samples := make([]map[string]any, 0, len(rawSamples))
-			for index, sample := range rawSamples {
-				entry := map[string]any{
-					"sample_idx":         index,
-					"question":           sample["question"],
-					"ground_truth":       sample["ground_truth"],
-					"is_negative":        sample["negative"] == true,
-					"retrieved":          sample["retrieved"],
-					"judge_precision":    0.0,
-					"judge_recall":       0.0,
-					"judge_faithfulness": 0.0,
-					"judge_relevancy":    0.0,
-					"human_precision":    nil,
-					"human_recall":       nil,
-				}
-				samples = append(samples, entry)
-			}
-			raw, _ := json.MarshalIndent(samples, "", "  ")
-			if err := os.WriteFile(output, raw, 0o644); err != nil {
-				return err
-			}
-			fmt.Printf("Exported %d calibration samples to %s\n", len(samples), output)
-			if scoreFile == "" {
-				return nil
-			}
-			scoreRaw, err := os.ReadFile(scoreFile)
-			if err != nil {
-				return err
-			}
-			var scored []map[string]any
-			if err := json.Unmarshal(scoreRaw, &scored); err != nil {
-				return err
-			}
-			precisionDiff, recallDiff, count := 0.0, 0.0, 0
-			for _, entry := range scored {
-				humanPrecision, okP := entry["human_precision"].(float64)
-				humanRecall, okR := entry["human_recall"].(float64)
-				judgePrecision, _ := entry["judge_precision"].(float64)
-				judgeRecall, _ := entry["judge_recall"].(float64)
-				if okP {
-					precisionDiff += math.Abs(judgePrecision - humanPrecision)
-				}
-				if okR {
-					recallDiff += math.Abs(judgeRecall - humanRecall)
-				}
-				if okP || okR {
-					count++
-				}
-			}
-			if count == 0 {
-				fmt.Println("No human scores found")
-				return nil
-			}
-			fmt.Printf("Samples with human scores: %d\n", count)
-			fmt.Printf("Mean |judge-human| precision: %.4f\n", precisionDiff/float64(count))
-			fmt.Printf("Mean |judge-human| recall: %.4f\n", recallDiff/float64(count))
-			return nil
-		},
-	}
-	command.Flags().StringVarP(&output, "output", "o", "./calibrate_samples.json", "输出文件路径")
-	command.Flags().StringVarP(&scoreFile, "score-file", "s", "", "人工评分 JSON 文件路径")
-	command.Flags().IntVar(&topK, "top-k", 3, "检索结果数量")
-	return command
-}
 
 func newEvalFGCommand() *cobra.Command {
 	var scope, jsonOut string

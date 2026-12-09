@@ -44,32 +44,6 @@ func (s *Server) handleMemoryLong(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"memories": memories, "count": len(memories)})
 }
 
-func (s *Server) handleMemorySearch(w http.ResponseWriter, r *http.Request) {
-	longTerm, err := s.Runtime.LongTermMemory()
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "module_unavailable", err.Error())
-		return
-	}
-	var request struct {
-		Query string `json:"query"`
-		Limit int    `json:"limit"`
-	}
-	if err := decodeBody(r, &request); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
-		return
-	}
-	limit := request.Limit
-	if limit <= 0 {
-		limit = 5
-	}
-	results, err := longTerm.SearchText(request.Query, "", limit, 0.25)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": results, "query": request.Query})
-}
-
 func (s *Server) handleMemoryClear(w http.ResponseWriter, r *http.Request) {
 	if longTerm, err := s.Runtime.LongTermMemory(); err == nil {
 		_ = longTerm.ClearAll()

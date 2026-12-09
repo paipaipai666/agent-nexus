@@ -27,10 +27,9 @@
 | 用户钩子 | `${HOME}/hooks.yaml` | — |
 | 项目钩子 | `<workspace>/.agentnexus` 目录中的 `hooks.yaml` | — |
 | 钩子信任记录 | `${HOME}/hook_trust.json` | — |
-| 向量存储 | `${HOME}/rag_catalog.db` 的 `go_vectors` 表 | — |
+| 数据根目录 | `${HOME}` | `AGENTNEXUS_HOME` |
 | 记忆数据库 | `${HOME}/memory.db` | `AGENTNEXUS_MEMORY_DB_PATH` |
 | 追踪目录 | `${HOME}/traces/` | `AGENTNEXUS_TRACES_DIR` |
-| 知识库目录数据库 | `${HOME}/rag_catalog.db` | `AGENTNEXUS_RAG_CATALOG_DB_PATH` |
 | 钩子 journal | `${TRACES_DIR}/hooks.jsonl` | — |
 | 模型能力缓存 | `${HOME}/capability-cache/` | — |
 
@@ -101,42 +100,7 @@
 | `post_compact_token_per_file` | `5000` | 范围 500–50000 |
 | `post_compact_token_budget` | `50000` | 范围 1000–200000 |
 
-## RAG 与嵌入
 
-| 字段 | 默认值 | 说明 |
-|------|--------|------|
-| `enable_contextual_retrieval` | `false` | 预留；当前 Go 摄取路径未消费 |
-| `enable_query_rewrite` | `true` | 查询改写 |
-| `enable_multi_query` | `true` | 多变体检索 |
-| `enable_hyde` | `false` | HyDE |
-| `hyde_question_only` | `true` | HyDE 仅生成问题 |
-| `enable_context_expansion` | `true` | 预留；当前 Go 检索路径未消费 |
-| `rag_multi_query_count` | `3` | 范围 1–5 |
-| `rag_context_window` | `1` | 预留；范围 0–3 |
-| `rag_context_max_chunks` | `6` | 预留；范围 1–12 |
-| `embedding_model` | `BAAI/bge-small-zh-v1.5` | 本地嵌入模型 |
-| `reranker_model` | `BAAI/bge-reranker-v2-m3` | 本地重排模型 |
-| `chroma_persist_dir` | `${HOME}/chroma` | 兼容键；仅用于推导卸载/历史文件的父目录 |
-| `rag_catalog_db_path` | `${HOME}/rag_catalog.db` | 知识库目录数据库 |
-| `rag_default_namespace` | `default` | |
-| `rag_collection_prefix` | `kb_` | |
-
-## Wiki
-
-| 字段 | 默认值 | 说明 |
-|------|--------|------|
-| `wiki_enabled` | `false` | 与 `modules.wiki.enabled` 同步 |
-| `wiki_namespace` | `wiki` | |
-| `wiki_review_sla_p1_days` | `7` | 范围 1–90 |
-| `wiki_review_sla_p2_days` | `14` | 范围 1–90 |
-| `wiki_review_sla_p3_days` | `30` | 范围 1–180 |
-| `wiki_propagation_max_depth` | `3` | 范围 1–10 |
-| `wiki_calibration_retrigger_pct` | `0.5` | 范围 0.1–2.0 |
-| `wiki_jaccard_direct_quote` | `0.6` | 范围 0–1 |
-| `wiki_jaccard_paraphrase` | `0.4` | 范围 0–1 |
-| `wiki_cosine_paraphrase` | `0.7` | 范围 0–1 |
-| `wiki_cosine_source` | `0.35` | 范围 0–1 |
-| `wiki_drift_threshold` | `0.5` | 范围 0–1 |
 
 ## Shell 与文件
 
@@ -244,12 +208,11 @@ modules:
   agent:         { enabled: true }
   short_term:    { enabled: true }
   long_term:     { enabled: true }
-  wiki:          { enabled: false }
   evaluation:    { enabled: true }
   observability: { enabled: true }
 ```
 
-每项支持 `enabled` 和 `factory`。Go 运行时按固定组件装配，`factory` 仅被解析，没有工厂加载器。`modules.wiki.enabled` 与 `wiki_enabled` 双向同步：未显式写 `modules.wiki` 时取 `wiki_enabled`，否则以 `modules.wiki` 为准。详见 [运行时模块](Runtime-Modules.md)。
+每项支持 `enabled` 和 `factory`。Go 运行时按固定组件装配，`factory` 仅被解析，没有工厂加载器。详见 [运行时模块](Runtime-Modules.md)。
 
 ## Persona
 

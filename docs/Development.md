@@ -78,7 +78,6 @@ tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → s
 
 ## 已知问题
 
-- **真实模型验证**：reranker 真实权重和 BEIR/RGB/MultiHop 数据仍需网络环境验证
 - **Windows 沙箱**：Low Integrity 不保证读取隔离；需要严格隔离时使用 Docker
 - **macOS 沙箱**：`sandbox-exec` 已 deprecated；读取隔离不保证
 - **TUI parity**：Bubble Tea 功能等价，但没有逐像素快照

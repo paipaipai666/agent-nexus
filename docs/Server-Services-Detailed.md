@@ -27,8 +27,8 @@
 `nexus serve` 的启动流程（`go/internal/cli/serve.go`）：
 
 1. `config.Load()` 读取配置；
-2. `app.NewRuntime(cfg)` 打开 SQLite、RAG、Wiki、Skills、Hooks、MCP、Eval；
-3. 标记中断的 KB 摄取任务，启动 MCP 管理器；
+2. `app.NewRuntime(cfg)` 打开 SQLite、Skills、Hooks、MCP、Eval；
+3. 启动 MCP 管理器；
 4. `server.New(runtime, host, port, token)` 构建 handler；
 5. 向 stdout 打印一行就绪 JSON：`{"status":"ready","port":<port>,"auth_token":<token|null>}`；
 6. `http.Server.ListenAndServe()`。
@@ -66,14 +66,12 @@
 | 恢复与提交回执 | `GET /api/session/{sid}/recovery`、`GET /api/sessions/{sid}/run-snapshot`、`GET /api/session/{sid}/submissions/{clientMessageID}`、`POST /api/session/{sid}/submissions/{clientMessageID}/cancel` | 运行恢复信息、幂等提交回执与取消 |
 | 会话状态 | `GET /api/session/{sid}/events`、`GET /api/session/{sid}/context/{runID}/{stepID}`、`GET /api/session/{sid}/context-steps/{runID}`、`GET /api/session/{sid}/checkpoints`、`GET /api/session/{sid}/todos`、`POST /api/session/{sid}/plan-mode`、`POST /api/session/{sid}/thinking-effort` | 时间线事件、上下文快照、检查点、todo、计划模式、推理强度 |
 | 子代理 | `GET /api/session/{sid}/subagents`、`GET / POST /api/session/{sid}/subagents/{subagentID}/messages`、`POST /api/session/{sid}/subagents/{subagentID}/cancel` | 子代理状态、协作消息、取消 |
-| 记忆 | `GET /api/memory/long`、`POST /api/memory/search`、`DELETE /api/memory/clear`、`DELETE /api/memory/{memoryID}`、`GET /api/memory/short`、`POST /api/memory/short/clear`、`GET /api/memory/short/history`、`GET /api/memory/pending`、`GET /api/memory/stats`、`POST /api/memory/pending/{pendingID}/approve`、`POST /api/memory/pending/{pendingID}/reject`、`POST /api/memory/reflect` | 长/短期记忆、待审记忆、反思 |
+| 记忆 | `GET /api/memory/long`、`DELETE /api/memory/clear`、`DELETE /api/memory/{memoryID}`、`GET /api/memory/short`、`POST /api/memory/short/clear`、`GET /api/memory/short/history`、`GET /api/memory/pending`、`GET /api/memory/stats`、`POST /api/memory/pending/{pendingID}/approve`、`POST /api/memory/pending/{pendingID}/reject`、`POST /api/memory/reflect` | 长/短期记忆、待审记忆、反思 |
 | 可观测性 | `GET /api/stats`、`GET /api/logs`、`GET /api/logs/{traceID}`、`GET /api/audit`、`GET /api/alerts`、`GET /api/alerts/rules` | 统计、Trace、审计、告警 |
 | 配置与版本 | `GET / PUT /api/config`、`GET / PUT /api/config/llm/providers`、`POST /api/config/llm/active`、`GET /api/config/llm/capabilities`、`POST /api/config/llm/capabilities/refresh`、`PUT /api/config/persona`、`GET /api/config/extensions`、`POST /api/config/llm/discover`、`GET /api/version/status`、`GET /api/version/log`、`POST /api/version/{undo,redo,reset,jump,compact}` | 配置读写、Provider 管理、版本历史 |
-| 知识库 | `GET /api/kb/models`、`POST /api/kb/models/{kind}/prepare`、`GET / POST /api/kb/documents`、`POST /api/kb/search`、`GET /api/kb/documents/runs`、`GET /api/kb/documents/runs/{runID}`、`DELETE /api/kb/documents/{docID}`、`GET /api/kb/documents/deletions`、`POST /api/kb/documents/deletions/{logID}/retry`、`POST /api/kb/documents/deletions/{logID}/rollback` | 嵌入/重排模型、文档摄取与删除、检索 |
-| Wiki | `GET /api/wiki/stats`、`GET /api/wiki/pages`、`GET / DELETE /api/wiki/pages/{pageID}`、`POST /api/wiki/query`、`POST /api/wiki/ingest`、`POST /api/wiki/ingest/file`、`POST /api/wiki/lint`、`GET /api/wiki/review`、`POST /api/wiki/review/{resolve,process}`、`POST /api/wiki/backfill`、`GET /api/wiki/calibration` | 混合 Wiki + RAG：查询、摄取、lint、审核、回填、校准 |
 | Skills | `GET /api/skills`、`GET /api/skills/status`、`POST /api/skills/reset`、`POST /api/skills/use`、`POST /api/skills/validate`、`POST /api/skills/bulk-toggle`、`POST /api/skills/recommend`、`POST /api/skills/refresh`、`GET /api/skills/recommend`、`GET /api/skills/context`、`GET /api/skills/{skillID}`、`POST /api/skills/{skillID}/{use,validate,enable,disable}` | 技能发现、路由、启停、推荐 |
 | MCP | `GET /api/mcp/status`、`GET /api/mcp/tools`、`GET /api/mcp/resources`、`GET /api/mcp/prompts`、`GET /api/mcp/failures`、`POST /api/mcp/retry`、`POST /api/mcp/reload`、`POST /api/mcp/{serverName}/{enable,disable}`、`GET /api/mcp/{serverName}/resources/read`、`POST /api/mcp/{serverName}/prompts/{promptName}` | MCP 状态、工具/资源/提示、失败重试、启停 |
-| Eval | `GET /api/eval/datasets`、`POST /api/eval/run`、`GET /api/eval/reports`、`POST /api/eval/compare`、`GET /api/eval/tasks`、`GET /api/eval/tasks/validate`、`GET /api/eval/tasks/{taskID}`、`POST /api/eval/tasks/{taskID}/run`、`GET /api/eval/suites`、`GET /api/eval/suites/{suiteName}`、`GET / POST /api/eval/suites/{suiteName}/baseline`、`POST /api/eval/suites/{suiteName}/{run,compare}`、`GET /api/eval/stats`、`GET /api/eval/benchmark/suites`、`POST /api/eval/benchmark/run`、`GET /api/eval/benchmark/reports` | 数据集、任务、套件、基线、基准报告 |
+| Eval | `GET /api/eval/datasets`、`GET /api/eval/reports`、`POST /api/eval/compare`、`GET /api/eval/tasks`、`GET /api/eval/tasks/validate`、`GET /api/eval/tasks/{taskID}`、`POST /api/eval/tasks/{taskID}/run`、`GET /api/eval/suites`、`GET /api/eval/suites/{suiteName}`、`GET / POST /api/eval/suites/{suiteName}/baseline`、`POST /api/eval/suites/{suiteName}/{run,compare}`、`GET /api/eval/stats` | 数据集、任务、套件、基线、报告 |
 | Hooks | `GET /api/hooks`、`POST /api/hooks/trust` | 钩子发现、journal、信任指纹批准/吊销 |
 | WebSocket | `GET /api/ws/agent/{sid}` | 实时事件、发消息、取消、HITL 确认 |
 
@@ -110,11 +108,8 @@
 | --- | --- | --- |
 | `Config` | `*config.Config` | 配置快照 |
 | `MemoryStore` | `*store.MemoryStore` | SQLite：会话、事件、快照、记忆 |
-| `Catalog` | `*store.CatalogStore` | RAG/Wiki 目录库 |
 | `Sessions` | `map[string]*Session` | 活跃会话 |
 | `Audit` | `[]tools.AuditEntry` | 内存审计环形缓冲（上限 10000 条） |
-| `RAG` | `*rag.Service` | 知识库检索 |
-| `Wiki` | `*wiki.Service` | Wiki 页面与审核 |
 | `Skills` | `*skills.Service` | 技能注册与当前路由 |
 | `Hooks` | `*hooks.Manager` | 钩子发现、信任、journal |
 | `MCP` | `*mcp.Manager` | MCP 服务器生命周期 |
@@ -143,8 +138,7 @@
 | `go/internal/skills` | 技能发现与路由 |
 | `go/internal/hooks` | 钩子配置、信任、执行与 journal |
 | `go/internal/mcp` | MCP 连接、工具导入、状态 |
-| `go/internal/rag` / `go/internal/wiki` | 知识库与 Wiki |
-| `go/internal/eval` | 评估任务、套件、基准、Trace 评估 |
+| `go/internal/eval` | 评估任务、套件、Trace 评估 |
 | `go/internal/tools` | 工具注册、治理、文件/Shell/检索工具 |
 | `go/internal/observability` | 统计、审计、告警、漂移检测 |
 | `go/internal/trace` | JSONL Trace 读写 |
@@ -156,10 +150,8 @@
 nexus serve (cli/serve.go)
     └── server (net/http)
           ├── app.Runtime
-          │     ├── store.MemoryStore / CatalogStore (SQLite)
+          │     ├── store.MemoryStore (SQLite)
           │     ├── agent.Agent ──► llm / tools / memory / hooks / trace
-          │     ├── rag.Service ──► store + embedder
-          │     ├── wiki.Service ──► store + rag
           │     ├── skills.Service
           │     ├── hooks.Manager
           │     ├── mcp.Manager
@@ -174,7 +166,7 @@ nexus serve (cli/serve.go)
 | `go/internal/cli/serve.go` | `nexus serve` 命令、参数、token 生成、就绪输出 |
 | `go/internal/server/server.go` | 路由注册、CORS、系统/会话/聊天 handler |
 | `go/internal/server/routes_misc.go` | 配置、统计、日志、审计、告警、版本 handler |
-| `go/internal/server/kb_routes.go` / `wiki_routes.go` / `skill_routes.go` | 对应领域路由 |
+| `go/internal/server/skill_routes.go` | 技能路由 |
 | `go/internal/server/mcp_routes.go` / `eval_routes.go` / `hook_routes.go` / `subagent_routes.go` | 对应领域路由 |
 | `go/internal/server/ws.go` | WebSocket 升级与消息循环 |
 | `go/internal/server/auth.go` | token 生成与存取 |

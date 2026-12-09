@@ -55,12 +55,6 @@ func FromMap(data map[string]any, dir string) (*Config, error) {
 	if err := decode(data, &cfg); err != nil {
 		return nil, err
 	}
-	modules, _ := data["modules"].(map[string]any)
-	_, wikiExplicit := modules["wiki"]
-	if !wikiExplicit {
-		cfg.Modules.Wiki.Enabled = cfg.WikiEnabled
-	}
-	cfg.WikiEnabled = cfg.Modules.Wiki.Enabled
 	return &cfg, nil
 }
 
@@ -68,18 +62,15 @@ func (c *Config) Finalize(dir string) error {
 	if err := c.normalize(); err != nil {
 		return err
 	}
-	paths := DefaultPaths(dir)
-	if c.ChromaPersistDir == "" {
-		c.ChromaPersistDir = paths["chroma_persist_dir"]
+	if c.DataDir == "" {
+		c.DataDir = dir
 	}
+	paths := DefaultPaths(c.DataDir)
 	if c.MemoryDBPath == "" {
 		c.MemoryDBPath = paths["memory_db_path"]
 	}
 	if c.TracesDir == "" {
 		c.TracesDir = paths["traces_dir"]
-	}
-	if c.RAGCatalogDBPath == "" {
-		c.RAGCatalogDBPath = paths["rag_catalog_db_path"]
 	}
 	return c.Validate()
 }

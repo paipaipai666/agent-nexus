@@ -15,10 +15,6 @@
           "enabled": true,
           "factory": ""
         },
-        "wiki": {
-          "enabled": false,
-          "factory": ""
-        },
         "evaluation": {
           "enabled": true,
           "factory": ""
@@ -55,22 +51,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -116,18 +97,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -153,7 +122,8 @@
         "",
         "",
         60
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "defaults",
     "yaml": null,
@@ -173,10 +143,6 @@
         },
         "long_term": {
           "enabled": true,
-          "factory": ""
-        },
-        "wiki": {
-          "enabled": false,
           "factory": ""
         },
         "evaluation": {
@@ -228,22 +194,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -291,18 +242,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -345,7 +284,8 @@
         "https://api.example.com",
         "sk-secret-value",
         42
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "flat_overrides",
     "yaml": {
@@ -395,10 +335,6 @@
         },
         "long_term": {
           "enabled": true,
-          "factory": ""
-        },
-        "wiki": {
-          "enabled": false,
           "factory": ""
         },
         "evaluation": {
@@ -477,22 +413,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -538,18 +459,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -581,7 +490,8 @@
         "https://alpha.example.com",
         "alpha-key",
         30
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "providers",
     "yaml": {
@@ -633,10 +543,6 @@
           "enabled": true,
           "factory": ""
         },
-        "wiki": {
-          "enabled": true,
-          "factory": ""
-        },
         "evaluation": {
           "enabled": true,
           "factory": ""
@@ -673,22 +579,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -734,18 +625,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": true,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -771,7 +650,8 @@
         "",
         "",
         60
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "modules_partial",
     "yaml": {
@@ -780,8 +660,7 @@
           "enabled": false,
           "factory": "custom.Agent"
         }
-      },
-      "wiki_enabled": true
+      }
     },
     "env": {}
   },
@@ -799,172 +678,6 @@
         },
         "long_term": {
           "enabled": true,
-          "factory": ""
-        },
-        "wiki": {
-          "enabled": true,
-          "factory": ""
-        },
-        "evaluation": {
-          "enabled": true,
-          "factory": ""
-        },
-        "observability": {
-          "enabled": true,
-          "factory": ""
-        }
-      },
-      "llm_model_id": "",
-      "llm_base_url": "",
-      "llm_timeout": 60,
-      "model_tool_calling": null,
-      "model_json_mode": null,
-      "model_thinking": null,
-      "model_thinking_effort": "medium",
-      "judge_model_id": "",
-      "judge_api_key": "",
-      "judge_base_url": "",
-      "llm_providers": [],
-      "active_provider": "",
-      "active_model": "",
-      "judge_model": "",
-      "tavily_api_key": "",
-      "max_agent_steps": 50,
-      "subagent_max_concurrent": 3,
-      "subagent_timeout_sec": 1800,
-      "subagent_collaboration_enabled": true,
-      "append_system_prompt": "",
-      "hooks": [],
-      "hook_trust": "strict",
-      "hooks_enabled": true,
-      "hitl_hooks_may_approve": false,
-      "hook_schema_check": true,
-      "hooks_journal": true,
-      "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
-      "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
-      "memory_db_path": "<HOME>\\memory.db",
-      "traces_dir": "<HOME>\\traces",
-      "max_memories": 1000,
-      "memory_ttl_days": 90,
-      "memory_llm_gate": false,
-      "trace_retention_days": 30,
-      "mcp_enabled": false,
-      "mcp_startup_timeout": 15,
-      "mcp_servers": [],
-      "autocompact_buffer_tokens": 8000,
-      "memory_index_segment_size": 20,
-      "memory_index_max_tokens": 4000,
-      "large_result_threshold": 10240,
-      "offload_enabled": true,
-      "snip_enabled": true,
-      "time_microcompact_interval": 300,
-      "post_compact_max_files": 5,
-      "post_compact_token_per_file": 5000,
-      "post_compact_token_budget": 50000,
-      "transcript_enabled": true,
-      "shell_enabled": true,
-      "shell_confirm": true,
-      "shell_timeout": 30,
-      "shell_execution_backend": "auto",
-      "shell_execution_memory_mb": 256,
-      "shell_execution_docker_image": "python:3.11-slim",
-      "file_read_max_mb": 10.0,
-      "allowed_paths": [],
-      "shell_blacklist": [],
-      "extensions_enabled": true,
-      "extensions_dirs": [],
-      "plugins_auto_discover": true,
-      "skills_default_namespace": "default",
-      "default_skill": "",
-      "skill_auto_route": true,
-      "skill_auto_route_llm_fallback": true,
-      "skill_auto_route_min_score": 2.0,
-      "skill_auto_route_margin": 0.75,
-      "skill_context_token_ratio": 0.02,
-      "skill_context_max_tokens": 4000,
-      "runtime_profile": "default",
-      "budget_simple_max_tokens": 5000,
-      "budget_complex_max_tokens": 50000,
-      "budget_high_value_max_tokens": 200000,
-      "budget_exceed_strategy": "compress",
-      "wiki_enabled": true,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
-      "persona": {
-        "agent_name": "",
-        "identity": "",
-        "tone": "",
-        "projects": []
-      },
-      "_resolved": null,
-      "_active_profile": [
-        "",
-        "",
-        "",
-        60
-      ],
-      "_judge_profile": [
-        "",
-        "",
-        "",
-        60
-      ]
-    },
-    "name": "wiki_top_level",
-    "yaml": {
-      "wiki_enabled": true
-    },
-    "env": {}
-  },
-  {
-    "settings": {
-      "llm_api_key": "",
-      "modules": {
-        "agent": {
-          "enabled": true,
-          "factory": ""
-        },
-        "short_term": {
-          "enabled": true,
-          "factory": ""
-        },
-        "long_term": {
-          "enabled": true,
-          "factory": ""
-        },
-        "wiki": {
-          "enabled": false,
           "factory": ""
         },
         "evaluation": {
@@ -1022,22 +735,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -1154,18 +852,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -1191,7 +877,8 @@
         "",
         "",
         60
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "mcp_hooks",
     "yaml": {
@@ -1241,10 +928,6 @@
           "enabled": true,
           "factory": ""
         },
-        "wiki": {
-          "enabled": false,
-          "factory": ""
-        },
         "evaluation": {
           "enabled": true,
           "factory": ""
@@ -1281,22 +964,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -1342,18 +1010,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -1379,7 +1035,8 @@
         "",
         "",
         17
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "env_overrides",
     "yaml": null,
@@ -1404,10 +1061,6 @@
         },
         "long_term": {
           "enabled": true,
-          "factory": ""
-        },
-        "wiki": {
-          "enabled": false,
           "factory": ""
         },
         "evaluation": {
@@ -1446,22 +1099,7 @@
       "hook_schema_check": true,
       "hooks_journal": true,
       "plugins_allow_code": false,
-      "enable_contextual_retrieval": false,
       "enable_user_reaction": true,
-      "enable_query_rewrite": true,
-      "enable_multi_query": true,
-      "enable_hyde": false,
-      "hyde_question_only": true,
-      "enable_context_expansion": true,
-      "rag_multi_query_count": 3,
-      "rag_context_window": 1,
-      "rag_context_max_chunks": 6,
-      "embedding_model": "BAAI/bge-small-zh-v1.5",
-      "reranker_model": "BAAI/bge-reranker-v2-m3",
-      "chroma_persist_dir": "<HOME>\\chroma",
-      "rag_catalog_db_path": "<HOME>\\rag_catalog.db",
-      "rag_default_namespace": "default",
-      "rag_collection_prefix": "kb_",
       "memory_db_path": "<HOME>\\memory.db",
       "traces_dir": "<HOME>\\traces",
       "max_memories": 1000,
@@ -1507,18 +1145,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "wiki_enabled": false,
-      "wiki_namespace": "wiki",
-      "wiki_review_sla_p1_days": 7,
-      "wiki_review_sla_p2_days": 14,
-      "wiki_review_sla_p3_days": 30,
-      "wiki_propagation_max_depth": 3,
-      "wiki_calibration_retrigger_pct": 0.5,
-      "wiki_jaccard_direct_quote": 0.6,
-      "wiki_jaccard_paraphrase": 0.4,
-      "wiki_cosine_paraphrase": 0.7,
-      "wiki_cosine_source": 0.35,
-      "wiki_drift_threshold": 0.5,
       "capabilities": {
         "mcp_servers": {},
         "plugins": {},
@@ -1544,7 +1170,8 @@
         "",
         "",
         60
-      ]
+      ],
+      "data_dir": "<HOME>"
     },
     "name": "env_precedence",
     "yaml": {

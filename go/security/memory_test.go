@@ -18,7 +18,7 @@ func openSecurityLongTerm(t *testing.T) *memory.LongTerm {
 		t.Fatalf("open memory store: %v", err)
 	}
 	t.Cleanup(func() { _ = memoryStore.Close() })
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, 1000, 90, nil)
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, 1000, 90)
 	if err != nil {
 		t.Fatalf("new long term: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestManagerOffloadsOversizedToolResults(t *testing.T) {
 	settings := config.Default()
 	settings.LargeResultThreshold = 100
 	base := t.TempDir()
-	settings.ChromaPersistDir = filepath.Join(base, "chroma")
+	settings.DataDir = base
 	shortTerm := memory.NewShortTerm(10, 0, "")
 	manager := memory.NewManager(&settings, "session1", "", shortTerm, nil, nil)
 
@@ -160,21 +160,21 @@ func TestPendingMemoriesAreQuarantinedUntilApproved(t *testing.T) {
 	if rows[0]["content"] != payload || rows[0]["status"] != "pending" {
 		t.Fatalf("pending row: %+v", rows[0])
 	}
-	results, err := longTerm.SearchText(payload, "", 5, 0.5)
+	recent, err := longTerm.ListRecent(10)
 	if err != nil {
-		t.Fatalf("search before approval: %v", err)
+		t.Fatalf("list before approval: %v", err)
 	}
-	if len(results) != 0 {
-		t.Fatalf("quarantined memory became searchable: %+v", results)
+	if len(recent) != 0 {
+		t.Fatalf("quarantined memory entered long-term store: %+v", recent)
 	}
 
 	result, err := longTerm.ApprovePending(pendingID)
 	if err != nil || result["status"] != "approved" {
 		t.Fatalf("approve: %v %v", result, err)
 	}
-	results, err = longTerm.SearchText(payload, "", 5, 0.5)
-	if err != nil || len(results) != 1 || results[0]["content"] != payload {
-		t.Fatalf("approved memory not searchable: %v %v", results, err)
+	recent, err = longTerm.ListRecent(10)
+	if err != nil || len(recent) != 1 || recent[0]["content"] != payload {
+		t.Fatalf("approved memory not stored: %v %v", recent, err)
 	}
 }
 
@@ -192,9 +192,9 @@ func TestRejectedPendingMemoryNeverEntersLongTerm(t *testing.T) {
 	if err != nil || result["status"] != "error" {
 		t.Fatalf("rejected pending was approvable: %v %v", result, err)
 	}
-	results, err := longTerm.SearchText(payload, "", 5, 0.5)
-	if err != nil || len(results) != 0 {
-		t.Fatalf("rejected memory entered long-term store: %v %v", results, err)
+	recent, err := longTerm.ListRecent(10)
+	if err != nil || len(recent) != 0 {
+		t.Fatalf("rejected memory entered long-term store: %v %v", recent, err)
 	}
 }
 
