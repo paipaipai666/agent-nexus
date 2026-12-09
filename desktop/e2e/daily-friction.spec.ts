@@ -200,6 +200,8 @@ test('阅读历史时保持滚动位置，用户可回到最新输出', async ({
   await expect(page.getByText('正在等待发送回执…')).toBeVisible()
   await emit(page, { type: 'run_started', run_id: 'scroll-run', seq: 0 })
   await expect(page.getByRole('button', { name: '停止任务' })).toBeVisible()
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/chat\//)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
   await emit(page, { type: 'token', run_id: 'scroll-run', seq: 1, content: Array.from({ length: 100 }, (_, i) => `内容 ${i}\n\n`).join('') })
   const scroll = page.getByTestId('chat-scroll')
   await expect(page.getByText('内容 99', { exact: true })).toBeInViewport()

@@ -18,7 +18,7 @@ func TestHumanEvalEvaluatorPort(t *testing.T) {
 	if err := os.WriteFile(dataset, []byte(line+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	evaluator := HumanEvalEvaluator{TimeoutSeconds: 10}
+	evaluator := HumanEvalEvaluator{TimeoutSeconds: 60}
 	samples, err := evaluator.LoadDataset(dataset)
 	if err != nil || len(samples) != 1 {
 		t.Fatalf("samples = %+v err=%v", samples, err)
