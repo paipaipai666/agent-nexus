@@ -21,7 +21,7 @@ export function usePrefersReducedMotion(): boolean {
 
 export function toolOrbState(name: string | undefined | null): OrbState {
   const n = name ?? ''
-  if (/search|grep|kb_search|web_fetch|history_search|snapshot/.test(n)) {
+  if (/search|grep|web_fetch|history_search|snapshot/.test(n)) {
     return 'searching'
   }
   if (/python_execute|shell_exec/.test(n)) {
