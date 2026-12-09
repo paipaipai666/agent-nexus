@@ -55,8 +55,14 @@ async function start(page: Page) {
 }
 
 async function openPage(page: Page, name: string) {
-  await page.keyboard.press('Control+k')
-  await page.getByRole('textbox', { name: '搜索会话、页面或操作' }).fill(name)
+  const search = page.getByRole('textbox', { name: '搜索会话、页面或操作' })
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.keyboard.press('Control+k')
+    const opened = await search.waitFor({ state: 'visible', timeout: 2000 }).then(() => true).catch(() => false)
+    if (opened) break
+  }
+  await expect(search).toBeVisible()
+  await search.fill(name)
   await page.getByRole('button', { name: `打开${name}`, exact: true }).click()
 }
 
