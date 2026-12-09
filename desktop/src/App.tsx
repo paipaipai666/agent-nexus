@@ -7,7 +7,6 @@ import SessionProvider from './components/session/SessionProvider'
 import LoadingScreen from './components/LoadingScreen'
 import type { BackendStatus } from './services/backend'
 import ChatPage from './pages/ChatPage'
-import KnowledgePage from './pages/KnowledgePage'
 import SkillsPage from './pages/SkillsPage'
 import MCPPage from './pages/MCPPage'
 import MemoryPage from './pages/MemoryPage'
@@ -20,7 +19,6 @@ import AuditPage from './pages/AuditPage'
 import EvalPage from './pages/EvalPage'
 import TimelinePage from './pages/TimelinePage'
 import SubagentPage from './pages/SubagentPage'
-import WikiPage from './pages/WikiPage'
 
 const DEFAULT_BACKEND_PORT = 18765
 
@@ -60,8 +58,6 @@ export default function App() {
             <Route path="/chat/:sessionId/subagent/:subagentId/timeline" element={<TimelinePage />} />
             <Route path="/chat/:sessionId" element={<ChatPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/knowledge" element={<KnowledgePage />} />
-            <Route path="/settings/wiki" element={<WikiPage />} />
             <Route path="/settings/skills" element={<SkillsPage />} />
             <Route path="/settings/mcp" element={<MCPPage />} />
             <Route path="/settings/memory" element={<MemoryPage />} />

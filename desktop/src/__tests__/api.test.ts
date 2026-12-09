@@ -60,40 +60,7 @@ describe('api service', () => {
     })
   })
 
-  describe('listDocuments', () => {
-    it('sends GET to /api/kb/documents', async () => {
-      mockFetch.mockReturnValue(mockJsonResponse({ documents: [], total_chunks: 0 }))
 
-      await api.listDocuments()
-
-      const [url] = mockFetch.mock.calls[0]
-      expect(url).toContain('/api/kb/documents')
-    })
-  })
-
-  describe('searchKnowledge', () => {
-    it('sends POST with query and top_k', async () => {
-      mockFetch.mockReturnValue(mockJsonResponse({ results: [] }))
-
-      await api.searchKnowledge('test query', 3)
-
-      const [url, options] = mockFetch.mock.calls[0]
-      expect(url).toContain('/api/kb/search')
-      const body = JSON.parse(options.body)
-      expect(body.query).toBe('test query')
-      expect(body.top_k).toBe(3)
-    })
-
-    it('defaults top_k to 5', async () => {
-      mockFetch.mockReturnValue(mockJsonResponse({ results: [] }))
-
-      await api.searchKnowledge('query')
-
-      const [, options] = mockFetch.mock.calls[0]
-      const body = JSON.parse(options.body)
-      expect(body.top_k).toBe(5)
-    })
-  })
 
   describe('listSkills', () => {
     it('sends GET to /api/skills', async () => {

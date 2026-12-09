@@ -1,5 +1,5 @@
 import {
-  MessageSquare, Settings, BookOpen, Library, Sparkles, Plug, Brain,
+  MessageSquare, Settings, Sparkles, Plug, Brain,
   Package, BarChart3, Activity, Bell, ScrollText, FlaskConical,
   type LucideIcon,
 } from 'lucide-react'
@@ -26,8 +26,6 @@ export const PRIMARY_NAV: NavItem[] = [
 
 export const SETTINGS_NAV: NavItem[] = [
   { id: 'general', label: '常规设置', aliases: ['general'], path: '/settings', icon: Settings },
-  { id: 'knowledge', label: '知识库', aliases: ['knowledge', '文档'], path: '/settings/knowledge', icon: BookOpen },
-  { id: 'wiki', label: 'Wiki', aliases: ['知识页面'], path: '/settings/wiki', icon: Library },
   { id: 'skills', label: '技能', aliases: ['skills', 'skill'], path: '/settings/skills', icon: Sparkles },
   { id: 'mcp', label: 'MCP', path: '/settings/mcp', icon: Plug },
   { id: 'memory', label: '记忆', aliases: ['memory'], path: '/settings/memory', icon: Brain },
