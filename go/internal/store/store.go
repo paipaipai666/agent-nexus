@@ -14,12 +14,8 @@ type MemoryStore struct {
 	DB *sql.DB
 }
 
-type CatalogStore struct {
-	DB *sql.DB
-}
-
 func OpenMemory(path string) (*MemoryStore, error) {
-	db, err := open(path, false)
+	db, err := open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -29,45 +25,6 @@ func OpenMemory(path string) (*MemoryStore, error) {
 		return nil, err
 	}
 	return store, nil
-}
-
-func OpenCatalog(path string) (*CatalogStore, error) {
-	db, err := open(path, true)
-	if err != nil {
-		return nil, err
-	}
-	store := &CatalogStore{DB: db}
-	if err := store.init(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	return store, nil
-}
-
-func open(path string, foreignKeys bool) (*sql.DB, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if foreignKeys {
-		if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	return db, nil
 }
 
 func (s *MemoryStore) init() error {
@@ -89,6 +46,26 @@ func (s *MemoryStore) init() error {
 	return s.migrateVersioned()
 }
 
+func open(path string) (*sql.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if _, err := db.Exec("PRAGMA busy_timeout=5000"); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
 func (s *MemoryStore) migrateLongTerm() error {
 	version, err := maxSchemaVersion(s.DB)
 	if err != nil {
@@ -98,14 +75,6 @@ func (s *MemoryStore) migrateLongTerm() error {
 		columns, err := tableColumns(s.DB, "long_term_memories")
 		if err != nil {
 			return err
-		}
-		if !columns["chroma_id"] {
-			if err := execScript(s.DB, "ALTER TABLE long_term_memories ADD COLUMN chroma_id TEXT"); err != nil {
-				return err
-			}
-			if err := execScript(s.DB, "CREATE INDEX IF NOT EXISTS idx_ltm_chroma_id ON long_term_memories(chroma_id)"); err != nil {
-				return err
-			}
 		}
 		if !columns["metadata_json"] {
 			if err := execScript(s.DB, "ALTER TABLE long_term_memories ADD COLUMN metadata_json TEXT DEFAULT '{}'"); err != nil {
@@ -140,20 +109,6 @@ func (s *MemoryStore) migrateLongTerm() error {
 			return err
 		}
 	}
-	if version < 3 {
-		columns, err := tableColumns(s.DB, "long_term_memories")
-		if err != nil {
-			return err
-		}
-		if !columns["embedding_synced"] {
-			if err := execScript(s.DB, "ALTER TABLE long_term_memories ADD COLUMN embedding_synced INTEGER DEFAULT 1"); err != nil {
-				return err
-			}
-		}
-		if err := setSchemaVersion(s.DB, 3); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -169,94 +124,6 @@ func (s *MemoryStore) migrateVersioned() error {
 		_, _ = s.DB.Exec(statement)
 	}
 	return nil
-}
-
-func (s *CatalogStore) init() error {
-	if err := execScript(s.DB, catalogSchema); err != nil {
-		return err
-	}
-	if err := s.migrateCatalog(); err != nil {
-		return err
-	}
-	return execScript(s.DB, wikiSchema)
-}
-
-func (s *CatalogStore) migrateCatalog() error {
-	version, err := maxSchemaVersion(s.DB)
-	if err != nil {
-		return err
-	}
-	if version < 1 {
-		if err := s.migrateCatalogV1(); err != nil {
-			return err
-		}
-		if err := setSchemaVersion(s.DB, 1); err != nil {
-			return err
-		}
-	}
-	if version < 2 {
-		if err := s.migrateCatalogV2(); err != nil {
-			return err
-		}
-		if err := setSchemaVersion(s.DB, 2); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *CatalogStore) migrateCatalogV1() error {
-	sourceColumns, err := tableColumns(s.DB, "source_documents")
-	if err != nil {
-		return err
-	}
-	for column, statement := range map[string]string{
-		"raw_text":      "ALTER TABLE source_documents ADD COLUMN raw_text TEXT NOT NULL DEFAULT ''",
-		"indexed_text":  "ALTER TABLE source_documents ADD COLUMN indexed_text TEXT NOT NULL DEFAULT ''",
-		"sparse_text":   "ALTER TABLE source_documents ADD COLUMN sparse_text TEXT NOT NULL DEFAULT ''",
-		"sections_json": "ALTER TABLE source_documents ADD COLUMN sections_json TEXT NOT NULL DEFAULT '[]'",
-	} {
-		if !sourceColumns[column] {
-			if err := execScript(s.DB, statement); err != nil {
-				return err
-			}
-		}
-	}
-	chunkColumns, err := tableColumns(s.DB, "document_chunks")
-	if err != nil {
-		return err
-	}
-	for column, statement := range map[string]string{
-		"raw_text":      "ALTER TABLE document_chunks ADD COLUMN raw_text TEXT NOT NULL DEFAULT ''",
-		"indexed_text":  "ALTER TABLE document_chunks ADD COLUMN indexed_text TEXT NOT NULL DEFAULT ''",
-		"sparse_text":   "ALTER TABLE document_chunks ADD COLUMN sparse_text TEXT NOT NULL DEFAULT ''",
-		"section_index": "ALTER TABLE document_chunks ADD COLUMN section_index INTEGER",
-		"page_number":   "ALTER TABLE document_chunks ADD COLUMN page_number INTEGER",
-	} {
-		if !chunkColumns[column] {
-			if err := execScript(s.DB, statement); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func (s *CatalogStore) migrateCatalogV2() error {
-	if err := execScript(s.DB, `
-CREATE TABLE IF NOT EXISTS kb_deletion_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    namespace TEXT NOT NULL,
-    document_id TEXT NOT NULL,
-    chunk_ids_json TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'failed',
-    error_message TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-)`); err != nil {
-		return err
-	}
-	return execScript(s.DB, "CREATE INDEX IF NOT EXISTS idx_kb_deletion_log_status ON kb_deletion_log(status)")
 }
 
 func execScript(db *sql.DB, script string) error {
@@ -346,9 +213,5 @@ func setSchemaVersion(db *sql.DB, version int) error {
 }
 
 func (s *MemoryStore) Close() error {
-	return s.DB.Close()
-}
-
-func (s *CatalogStore) Close() error {
 	return s.DB.Close()
 }

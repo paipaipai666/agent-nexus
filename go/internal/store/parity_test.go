@@ -162,19 +162,9 @@ func TestStorageSchemaParity(t *testing.T) {
 		t.Fatalf("open memory: %v", err)
 	}
 	defer memory.Close()
-	catalog, err := OpenCatalog(dir + "/rag_catalog.db")
-	if err != nil {
-		t.Fatalf("open catalog: %v", err)
-	}
-	defer catalog.Close()
-
 	memoryActual := normalizeSchema(t, dumpSchema(t, memory.DB))
-	catalogActual := normalizeSchema(t, dumpSchema(t, catalog.DB))
 	if !reflect.DeepEqual(memoryActual, expected["memory"]) {
 		diffSchema(t, "memory", memoryActual, expected["memory"])
-	}
-	if !reflect.DeepEqual(catalogActual, expected["catalog"]) {
-		diffSchema(t, "catalog", catalogActual, expected["catalog"])
 	}
 }
 
