@@ -231,7 +231,7 @@ func RegisterWebTools(registry *Registry, toolkit *Toolkit) error {
 				Description: "搜索互联网并返回结构化结果。参数: query(搜索词,必填), max_results(默认5), " +
 					"search_depth(basic|advanced), time_range(day|week|month|year), topic(general|news), " +
 					"include_domains, exclude_domains。" +
-					"[不适用] 搜索本地代码(用grep_search), 搜索知识库(用kb_search)。",
+					"[不适用] 搜索本地代码(用grep_search)。",
 				ParamSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{

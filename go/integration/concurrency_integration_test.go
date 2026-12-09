@@ -41,55 +41,6 @@ func (b *integrationBlockingLLM) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	fmt.Fprint(w, "data: [DONE]\n\n")
 }
 
-func TestIntegrationConcurrentUploads(t *testing.T) {
-	httpServer := integrationServer(t)
-	const uploads = 3
-	content := []byte(strings.Repeat("concurrent upload payload line\n", 9000))
-
-	type result struct {
-		status int
-		body   map[string]any
-		err    error
-	}
-	results := make([]result, uploads)
-	var wait sync.WaitGroup
-	for index := range uploads {
-		wait.Add(1)
-		go func(index int) {
-			defer wait.Done()
-			status, body, err := integrationUploadFile(httpServer.URL,
-				fmt.Sprintf("concurrent_%d.txt", index), content)
-			results[index] = result{status: status, body: body, err: err}
-		}(index)
-	}
-	wait.Wait()
-
-	runIDs := map[string]bool{}
-	for index, item := range results {
-		if item.err != nil || item.status != http.StatusOK {
-			t.Fatalf("upload %d: status = %d err = %v body = %v", index, item.status, item.err, item.body)
-		}
-		if integrationString(item.body["status"]) != "processing" {
-			t.Fatalf("upload %d status = %v", index, item.body)
-		}
-		runID := integrationString(item.body["run_id"])
-		if runID == "" || runIDs[runID] {
-			t.Fatalf("upload %d run_id = %q (duplicates: %v)", index, runID, runIDs)
-		}
-		runIDs[runID] = true
-	}
-	for runID := range runIDs {
-		status, run, err := integrationJSONRequest(http.MethodGet,
-			httpServer.URL+"/api/kb/documents/runs/"+runID, nil)
-		if err != nil || status != http.StatusOK {
-			t.Fatalf("run %s: status = %d err = %v", runID, status, err)
-		}
-		if integrationString(run["status"]) != "completed" {
-			t.Fatalf("run %s = %v", runID, run)
-		}
-	}
-}
-
 func TestIntegrationBlockingRunCancelAndHealth(t *testing.T) {
 	blocking := newIntegrationBlockingLLM()
 	llmServer := httptest.NewServer(blocking)

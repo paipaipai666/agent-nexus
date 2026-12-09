@@ -764,26 +764,6 @@ func (s *Service) Stats() map[string]any {
 	}
 }
 
-type RAGSample struct {
-	Question          string   `json:"question"`
-	GroundTruth       string   `json:"ground_truth"`
-	ReferenceContexts []string `json:"reference_contexts"`
-}
-
-type RAGDataset struct {
-	KnowledgeBase []string    `json:"knowledge_base"`
-	Samples       []RAGSample `json:"samples"`
-}
-
-//go:embed rag_eval.json
-var ragEvalJSON []byte
-
-func LoadRAGDataset() (RAGDataset, error) {
-	var dataset RAGDataset
-	err := json.Unmarshal(ragEvalJSON, &dataset)
-	return dataset, err
-}
-
 func (s *Service) ListBaselines() []map[string]any {
 	entries, err := os.ReadDir(filepath.Join(s.reportsDir(), "baselines"))
 	if err != nil {
@@ -808,13 +788,6 @@ func (s *Service) ListBaselines() []map[string]any {
 		}
 	}
 	return out
-}
-
-func ListBenchmarkSuites() []map[string]any {
-	return []map[string]any{
-		{"name": "beir-lite", "description": "Small BEIR retrieval benchmark (NFCorpus / SciFact / ArguAna).", "datasets": []string{"NFCorpus", "SciFact", "ArguAna"}},
-		{"name": "multihop", "description": "MultiHop-RAG retrieval benchmark.", "datasets": []string{"MultiHopRAG"}},
-	}
 }
 
 var fencedCodePattern = regexp.MustCompile("(?s)```(?:python|py)?\\s*\\n(.*?)```")

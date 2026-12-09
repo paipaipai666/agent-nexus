@@ -11,7 +11,6 @@ import (
 
 	"agentnexus/internal/config"
 	"agentnexus/internal/observability"
-	"agentnexus/internal/rag"
 	"agentnexus/internal/trace"
 )
 
@@ -112,10 +111,6 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		return fmt.Sprintf("compacted, tokens saved: %d", saved), true
 	case "/memory":
 		return m.memoryCommand(args), true
-	case "/kb":
-		return m.kbCommand(args), true
-	case "/wiki":
-		return m.wikiCommand(args), true
 	case "/stats":
 		days := 7
 		if len(args) > 0 {
@@ -284,94 +279,6 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 	}
 }
 
-func (m *bubbleModel) kbCommand(args []string) string {
-	action := "list"
-	if len(args) > 0 {
-		action = args[0]
-	}
-	namespace := m.runtime.Config.RAGDefaultNamespace
-	switch action {
-	case "search":
-		results, err := m.runtime.RAG.Search(namespace, strings.Join(args[1:], " "), 5, ragFilters(), "section")
-		if err != nil {
-			return err.Error()
-		}
-		lines := []string{}
-		for _, result := range results {
-			lines = append(lines, fmt.Sprintf("%s %.2f", result.Citation, result.Score))
-		}
-		if len(lines) == 0 {
-			return "no relevant knowledge"
-		}
-		return strings.Join(lines, "\n")
-	case "ingest":
-		if len(args) < 2 {
-			return "usage: /kb ingest PATH"
-		}
-		document, chunks, err := m.runtime.RAG.IngestFile(namespace, args[1])
-		if err != nil {
-			return err.Error()
-		}
-		chunkIDs := make([]string, 0, len(chunks))
-		for _, chunk := range chunks {
-			chunkIDs = append(chunkIDs, chunk.ChunkID)
-		}
-		m.runtime.Wiki.OnRAGIngest(chunkIDs)
-		return fmt.Sprintf("ingested %s (%d chunks)", document.SourceURI, len(chunks))
-	default:
-		kb, err := m.runtime.RAG.Catalog.GetKnowledgeBase(namespace)
-		if err != nil || kb == nil {
-			return "knowledge base is empty"
-		}
-		count, _ := m.runtime.RAG.Catalog.ChunkCount(kb.KBID)
-		return fmt.Sprintf("knowledge base %s: %d chunks", namespace, count)
-	}
-}
-
-func (m *bubbleModel) wikiCommand(args []string) string {
-	action := "list"
-	if len(args) > 0 {
-		action = args[0]
-	}
-	namespace := m.runtime.Config.RAGDefaultNamespace
-	switch action {
-	case "stats":
-		stats, _ := m.runtime.Wiki.Stats(namespace)
-		return fmt.Sprintf("%v", stats)
-	case "query":
-		result, err := m.runtime.Wiki.Query(strings.Join(args[1:], " "), namespace, false)
-		if err != nil {
-			return err.Error()
-		}
-		return result.Answer
-	case "lint":
-		results, err := m.runtime.Wiki.Lint(namespace, false)
-		if err != nil {
-			return err.Error()
-		}
-		return fmt.Sprintf("%v", results)
-	case "reviews":
-		items, _ := m.runtime.Wiki.Store.ListReviewItems("pending", 20)
-		return fmt.Sprintf("%v", items)
-	case "text":
-		page, err := m.runtime.Wiki.Ingest(strings.Join(args[1:], " "), "tui://text", namespace, "concept")
-		if err != nil {
-			return err.Error()
-		}
-		return "wiki page " + page.PageID
-	default:
-		pages, _ := m.runtime.Wiki.Store.ListPages(namespace, 20)
-		lines := []string{}
-		for _, page := range pages {
-			lines = append(lines, page.PageID+" ["+page.Confidence+"] "+page.Title)
-		}
-		if len(lines) == 0 {
-			return "no wiki pages"
-		}
-		return strings.Join(lines, "\n")
-	}
-}
-
 func (m *bubbleModel) evalCommand(args []string) string {
 	action := "tasks"
 	if len(args) > 0 {
@@ -418,8 +325,6 @@ func (m *bubbleModel) pluginCommand() string {
 }
 
 func configHome() (string, error) { return config.HomeDir() }
-
-func ragFilters() rag.MetadataFilters { return rag.MetadataFilters{} }
 
 func (m *bubbleModel) sessionContext() context.Context { return context.Background() }
 

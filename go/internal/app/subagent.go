@@ -173,7 +173,7 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 		}
 	}
 	presets := map[string][]string{
-		"explorer": {"grep_search", "web_search", "web_fetch", "kb_search", "file_read", "file_list"},
+		"explorer": {"grep_search", "web_search", "web_fetch", "file_read", "file_list"},
 		"executor": {"shell_exec", "file_read", "file_list", "file_write", "grep_search"},
 	}
 	if len(allowed) == 0 {

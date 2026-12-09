@@ -18,7 +18,6 @@ import (
 
 	"agentnexus/internal/config"
 	"agentnexus/internal/memory"
-	"agentnexus/internal/rag"
 )
 
 const (
@@ -39,7 +38,6 @@ type Toolkit struct {
 	NonInteractive bool
 	Todo           *TodoList
 	Memory         *memory.Manager
-	RAG            *rag.Service
 	ExtraPaths     []string
 }
 

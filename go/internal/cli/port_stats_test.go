@@ -1,17 +1,17 @@
 package cli
 
 import (
-	"agentnexus/internal/eval"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"agentnexus/internal/eval"
 )
 
 // Ports tests/unit/test_cli_stats.py cache-hit cases plus the Go eval stats /
-// benchmark commands. The correlation, formatting, and gate helpers from
-// test_cli_eval_stats.py, test_cli_eval_common.py and test_benchmark_gate.py
+// eval commands. The correlation and formatting helpers from
+// test_cli_eval_stats.py and test_cli_eval_common.py
 // have no Go counterpart yet, so they skip with the exact gap.
 
 func TestStatsCacheHitSectionPort(t *testing.T) {
@@ -80,107 +80,6 @@ func TestEvalStatsCommandPort(t *testing.T) {
 	}
 }
 
-func writeBenchmarkFixtures(t *testing.T) string {
-	t.Helper()
-	root := t.TempDir()
-	for _, name := range []string{"nfcorpus", "scifact", "arguana"} {
-		directory := filepath.Join(root, "beir", name)
-		if err := os.MkdirAll(filepath.Join(directory, "qrels"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		corpus := `{"_id":"d1","title":"Alpha","text":"alpha document"}
-{"_id":"d2","title":"Beta","text":"beta document"}
-`
-		queries := `{"_id":"q1","text":"alpha"}
-`
-		qrels := "query-id\tcorpus-id\tscore\nq1\td1\t1\n"
-		for path, content := range map[string]string{
-			filepath.Join(directory, "corpus.jsonl"):      corpus,
-			filepath.Join(directory, "queries.jsonl"):     queries,
-			filepath.Join(directory, "qrels", "test.tsv"): qrels,
-			filepath.Join(directory, ".complete"):         "",
-		} {
-			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	return root
-}
-
-func TestEvalBenchmarkRunReportPort(t *testing.T) {
-	home := setHome(t)
-	t.Setenv("AGENTNEXUS_BENCHMARK_CACHE", writeBenchmarkFixtures(t))
-	out, err := runCLI(t, "eval", "benchmark", "run", "beir-lite")
-	if err != nil {
-		t.Fatalf("eval benchmark run: %v", err)
-	}
-	var payload struct {
-		Suite   string `json:"suite"`
-		Kind    string `json:"kind"`
-		Mode    string `json:"mode"`
-		Results []struct {
-			Dataset  string         `json:"dataset"`
-			Mode     string         `json:"mode"`
-			NQueries int            `json:"n_queries"`
-			Metrics  map[string]any `json:"metrics"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal([]byte(out), &payload); err != nil {
-		t.Fatalf("benchmark output is not JSON: %v\n%s", err, out)
-	}
-	if payload.Suite != "beir-lite" || payload.Kind != "retrieval-benchmark" || payload.Mode != "dense" {
-		t.Fatalf("unexpected payload header: %+v", payload)
-	}
-	if len(payload.Results) != 3 {
-		t.Fatalf("results = %+v, want three BEIR datasets", payload.Results)
-	}
-	for _, result := range payload.Results {
-		if result.Dataset == "" || result.Mode != "dense" || result.NQueries == 0 {
-			t.Fatalf("unexpected result row: %+v", result)
-		}
-		for _, metric := range []string{"hit_rate", "mrr", "ndcg@10"} {
-			if _, ok := result.Metrics[metric]; !ok {
-				t.Fatalf("metrics missing %q: %+v", metric, result.Metrics)
-			}
-		}
-	}
-
-	matches, err := filepath.Glob(filepath.Join(home, "traces", "evals", "benchmark-*.json"))
-	if err != nil || len(matches) != 1 {
-		t.Fatalf("benchmark report files = %v (err %v), want one", matches, err)
-	}
-	raw, err := os.ReadFile(matches[0])
-	if err != nil {
-		t.Fatalf("read report: %v", err)
-	}
-	var stored struct {
-		Suite   string `json:"suite"`
-		Kind    string `json:"kind"`
-		Results []struct {
-			Metrics map[string]any `json:"metrics"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		t.Fatalf("report is not JSON: %v", err)
-	}
-	if stored.Suite != "beir-lite" || stored.Kind != "retrieval-benchmark" || len(stored.Results) != 3 {
-		t.Fatalf("unexpected stored report: %s", raw)
-	}
-	if stored.Results[0].Metrics["mrr"] != payload.Results[0].Metrics["mrr"] {
-		t.Fatalf("stored mrr %v != printed mrr %v", stored.Results[0].Metrics["mrr"], payload.Results[0].Metrics["mrr"])
-	}
-}
-
-func TestEvalBenchmarkRunUnknownSuitePort(t *testing.T) {
-	setHome(t)
-	if _, err := runCLI(t, "eval", "benchmark", "run", "does-not-exist"); err == nil {
-		t.Fatal("unknown suite should fail")
-	} else if !strings.Contains(err.Error(), "unknown benchmark suite") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
 func TestEvalStatsCorrelationPort(t *testing.T) {
 	first := []float64{1, 2, 3, 4, 5}
 	second := []float64{2, 4, 6, 8, 10}
@@ -230,33 +129,5 @@ func TestEvalCommonHelpersPort(t *testing.T) {
 	}
 	if mode := EndpointMode("not a url"); mode != "unknown" {
 		t.Fatalf("invalid mode = %q", mode)
-	}
-	if device := DetectEmbeddingDevice(); device == "" {
-		t.Fatal("empty embedding device")
-	}
-}
-
-func TestLatestBenchmarkReportFiltersSuite(t *testing.T) {
-	directory := t.TempDir()
-	evals := filepath.Join(directory, "evals")
-	if err := os.MkdirAll(evals, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(name, suite string) {
-		payload := map[string]any{"suite": suite, "results": []any{}}
-		raw, _ := json.Marshal(payload)
-		if err := os.WriteFile(filepath.Join(evals, name), raw, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("benchmark-20260101-000000.json", "beir-lite")
-	write("benchmark-20260102-000000.json", "multihop")
-	write("benchmark-20260103-000000.json", "beir-lite")
-	path := latestBenchmarkReport(directory, "beir-lite")
-	if filepath.Base(path) != "benchmark-20260103-000000.json" {
-		t.Fatalf("latest = %s", path)
-	}
-	if missing := latestBenchmarkReport(directory, "unknown"); missing != "" {
-		t.Fatalf("unknown suite = %s", missing)
 	}
 }

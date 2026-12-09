@@ -43,9 +43,6 @@ func TestPortRuntimeBuildAssemblesCoreServices(t *testing.T) {
 	}
 	for name, present := range map[string]bool{
 		"memory store": runtime.MemoryStore != nil,
-		"catalog":      runtime.Catalog != nil,
-		"rag":          runtime.RAG != nil,
-		"wiki":         runtime.Wiki != nil,
 		"skills":       runtime.Skills != nil,
 		"mcp":          runtime.MCP != nil,
 		"eval":         runtime.Eval != nil,
@@ -97,16 +94,12 @@ func TestPortRuntimeConfigContracts(t *testing.T) {
 	}
 }
 
-func TestPortRuntimeBuildFailureClosesStartedResources(t *testing.T) {
+func TestPortRuntimeBuildFailsOnUnusableMemoryPath(t *testing.T) {
 	cfg := portRuntimeConfig(t, map[string]any{})
-	cfg.MemoryDBPath = filepath.Join(filepath.Dir(cfg.MemoryDBPath), "failure.db")
-	cfg.RAGCatalogDBPath = t.TempDir()
+	cfg.MemoryDBPath = t.TempDir()
 
 	if _, err := NewRuntime(cfg); err == nil {
-		t.Fatal("runtime built with an unusable catalog path")
-	}
-	if err := os.Remove(cfg.MemoryDBPath); err != nil {
-		t.Fatalf("memory database was left open after build failure: %v", err)
+		t.Fatal("runtime built with an unusable memory database path")
 	}
 }
 

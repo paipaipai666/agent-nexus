@@ -69,8 +69,6 @@ var commandCatalog = []commandEntry{
 	{"/skills", "list discovered skills"},
 	{"/skill", "select a skill by id"},
 	{"/memory", "list | short | delete | clear | reflect"},
-	{"/kb", "list | search | ingest"},
-	{"/wiki", "list | stats | query | lint | reviews | text"},
 	{"/stats", "trace statistics"},
 	{"/logs", "recent trace spans"},
 	{"/trace", "show one trace by id"},

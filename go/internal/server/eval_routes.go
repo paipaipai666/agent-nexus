@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,16 +37,6 @@ func (s *Server) handleEvalDatasets(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"datasets": datasets})
-}
-
-func (s *Server) handleEvalRun(w http.ResponseWriter, r *http.Request) {
-	topK := intQuery(r, "top_k", 3)
-	result, err := s.Runtime.RunRAGEval(r.Context(), topK)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "results": result})
 }
 
 func (s *Server) handleEvalReports(w http.ResponseWriter, r *http.Request) {
@@ -179,64 +168,4 @@ func (s *Server) handleEvalCompareBaseline(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleEvalStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Runtime.Eval.Stats())
-}
-
-func (s *Server) handleEvalBenchmarkSuites(w http.ResponseWriter, r *http.Request) {
-	suites := []map[string]any{
-		{
-			"name":        "beir-lite",
-			"description": "Small BEIR retrieval benchmark (NFCorpus / SciFact / ArguAna). Official protocol: document-level indexing, dense retrieval, NDCG@10 primary. No LLM calls.",
-			"datasets":    []string{"NFCorpus", "SciFact", "ArguAna"},
-			"notes":       []string{"dense mode is leaderboard-comparable; hybrid mode is this project's own stack", "default embedding model is zh-focused; pass an English model for meaningful BEIR scores"},
-		},
-		{
-			"name":        "multihop",
-			"description": "MultiHop-RAG: 2556 multi-hop queries over a 609-article evidence-connected news corpus. Retrieval-only, no LLM calls.",
-			"datasets":    []string{"MultiHopRAG"},
-			"notes":       []string{"evidence qrels keyed by article url; null_query rows are skipped"},
-		},
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"suites": suites})
-}
-
-func (s *Server) handleEvalBenchmarkRun(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		Suite string `json:"suite"`
-		Mode  string `json:"mode"`
-		TopK  int    `json:"top_k"`
-	}
-	_ = decodeBody(r, &request)
-	if request.Suite == "" {
-		request.Suite = "multihop"
-	}
-	if request.TopK <= 0 {
-		request.TopK = 10
-	}
-	result, err := s.Runtime.RunRetrievalBenchmark(r.Context(), request.Suite, request.Mode, request.TopK)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-func (s *Server) handleEvalBenchmarkReports(w http.ResponseWriter, r *http.Request) {
-	reports := []map[string]any{}
-	directory := filepath.Join(s.Runtime.Config.TracesDir, "evals")
-	entries, _ := os.ReadDir(directory)
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "benchmark-") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(directory, entry.Name()))
-		if err != nil {
-			continue
-		}
-		var document map[string]any
-		if json.Unmarshal(raw, &document) == nil {
-			document["file"] = entry.Name()
-			reports = append(reports, document)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": reports})
 }

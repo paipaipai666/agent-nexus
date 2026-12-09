@@ -9,7 +9,7 @@ import (
 )
 
 // Ports tests/unit/test_memory_extraction.py, test_memory_admission.py,
-// test_memory_search.py and test_memory_save.py against the Go primitives.
+// test_memory_save.py against the Go primitives.
 
 func TestIterMemoryItemsOrderingAndCategoryPort(t *testing.T) {
 	data := map[string]any{

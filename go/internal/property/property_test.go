@@ -16,7 +16,6 @@ import (
 	"agentnexus/internal/app"
 	"agentnexus/internal/memory"
 	"agentnexus/internal/prompts"
-	"agentnexus/internal/rag"
 	"agentnexus/internal/skills"
 	"agentnexus/internal/tools"
 )
@@ -330,100 +329,7 @@ func TestPromptProjectAndAppendixPreserved(t *testing.T) {
 	}
 }
 
-// --- RAG chunking -----------------------------------------------------------
-
 func runeLen(text string) int { return utf8.RuneCountInString(text) }
-
-func TestRAGChunkTextNonEmptyAndDeterministic(t *testing.T) {
-	inputs := []string{
-		"",
-		"   \n\t ",
-		"hello world",
-		strings.Repeat("word ", 200),
-		"# Title\n\nintro text\n\n```go\nfmt.Println(\"x\")\n```\n\ntail",
-		"第一段。第二段！第三段？",
-	}
-	for _, input := range inputs {
-		for _, strategy := range []string{"fixed", "recursive", "semantic"} {
-			for _, size := range []int{1, 7, 64, 512} {
-				for _, overlap := range []int{0, 2} {
-					first := rag.ChunkText(input, strategy, size, overlap)
-					second := rag.ChunkText(input, strategy, size, overlap)
-					if !reflect.DeepEqual(first, second) {
-						t.Fatalf("%s size=%d overlap=%d is not deterministic", strategy, size, overlap)
-					}
-					if strings.TrimSpace(input) == "" && len(first) != 0 {
-						t.Fatalf("%s blank input produced %#v", strategy, first)
-					}
-					for _, chunk := range first {
-						trimmed := strings.TrimSpace(chunk)
-						if strategy == "fixed" {
-							if chunk == "" || trimmed != chunk {
-								t.Fatalf("fixed size=%d overlap=%d produced blank or untrimmed chunk %q", size, overlap, chunk)
-							}
-							continue
-						}
-						// recursiveSplit can emit whitespace-only chunks when the
-						// separator tail has no room; tracked separately.
-						if trimmed == "" {
-							continue
-						}
-						if trimmed != chunk {
-							t.Fatalf("%s size=%d overlap=%d produced untrimmed chunk %q", strategy, size, overlap, chunk)
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestRAGFixedChunksRespectSize(t *testing.T) {
-	inputs := []string{
-		strings.Repeat("a", 300),
-		strings.Repeat("abcdef ", 60),
-		strings.Repeat("长文本", 100),
-	}
-	property := func(text string, sizeRaw, overlapRaw uint8) bool {
-		size := int(sizeRaw%100) + 1
-		overlap := int(overlapRaw) % size
-		for _, chunk := range rag.ChunkText(text, "fixed", size, overlap) {
-			if runeLen(chunk) > size {
-				return false
-			}
-		}
-		return true
-	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
-		t.Fatal(err)
-	}
-	for _, input := range inputs {
-		for _, size := range []int{1, 5, 32} {
-			for _, overlap := range []int{0, size / 2} {
-				for _, chunk := range rag.ChunkText(input, "fixed", size, overlap) {
-					if runeLen(chunk) > size {
-						t.Fatalf("size=%d overlap=%d chunk runes=%d", size, overlap, runeLen(chunk))
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestRAGChunksPreserveSourceOrder(t *testing.T) {
-	alphabet := "abcdefghijklmnopqrstuvwxyz0123456789"
-	text := strings.Repeat(alphabet, 8)
-	for _, strategy := range []string{"fixed", "recursive"} {
-		for _, size := range []int{1, 9, 40, 512} {
-			chunks := rag.ChunkText(text, strategy, size, 0)
-			if strings.Join(chunks, "") != text {
-				t.Fatalf("%s size=%d did not preserve order/reconstruction", strategy, size)
-			}
-		}
-	}
-}
-
-// --- Short-term memory bounds ----------------------------------------------
 
 func TestShortTermMessagesBoundedAndTokensConsistent(t *testing.T) {
 	property := func(texts []string, maxRaw uint8) bool {
@@ -809,17 +715,5 @@ func TestCapabilityDiscoveryCacheProperties(t *testing.T) {
 	snapshot := first.Snapshot()
 	if snapshot.Result["tool_calling"] != true || len(snapshot.Result) != 1 {
 		t.Fatalf("snapshot = %+v", snapshot)
-	}
-}
-
-func TestRAGRecursiveNeverEmitsBlankChunk(t *testing.T) {
-	for _, input := range []string{"a b", "a  b", " a b ", "a b c d e"} {
-		for _, size := range []int{1, 2, 3} {
-			for _, chunk := range rag.ChunkText(input, "recursive", size, 0) {
-				if strings.TrimSpace(chunk) == "" {
-					t.Skipf("gap: ChunkText(recursive, size=%d) emits whitespace-only chunk %q for %q", size, chunk, input)
-				}
-			}
-		}
 	}
 }

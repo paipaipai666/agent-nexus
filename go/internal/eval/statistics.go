@@ -3,6 +3,7 @@ package eval
 import (
 	"math"
 	"sort"
+	"strconv"
 )
 
 func PassAtK(n, c, k int) float64 {
@@ -54,13 +55,13 @@ func ComputePassMetrics(trials, successes int) map[string]any {
 	result := map[string]any{"success_rate": successRate}
 	for _, k := range []int{1, 3, 5, 10} {
 		if k <= trials {
-			result["pass_at_"+itoa(k)] = PassAtK(trials, successes, k)
+			result["pass_at_"+strconv.Itoa(k)] = PassAtK(trials, successes, k)
 		} else {
-			result["pass_at_"+itoa(k)] = nil
+			result["pass_at_"+strconv.Itoa(k)] = nil
 		}
 	}
 	for _, k := range []int{1, 3, 5, 10} {
-		result["pass_hat_"+itoa(k)] = PassHatK(successRate, k)
+		result["pass_hat_"+strconv.Itoa(k)] = PassHatK(successRate, k)
 	}
 	return result
 }
