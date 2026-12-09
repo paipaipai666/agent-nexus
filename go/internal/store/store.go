@@ -109,6 +109,14 @@ func (s *MemoryStore) migrateLongTerm() error {
 			return err
 		}
 	}
+	if version < 4 {
+		if err := s.dropLegacyRetrievalSchema(); err != nil {
+			return err
+		}
+		if err := setSchemaVersion(s.DB, 4); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

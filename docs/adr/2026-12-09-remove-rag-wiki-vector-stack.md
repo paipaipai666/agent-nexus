@@ -25,7 +25,8 @@
 2. **旧数据尽量删除**：删除 `rag_catalog.db` 与 `chroma/` 目录，`memory.db` 中删除
    `memory_embeddings` 表、`idx_ltm_chroma_id` 索引与 `chroma_id` 列；记忆正文保留。
 3. **配置改为显式 `data_dir`**，不兼容读取旧的 `chroma_persist_dir`。工具结果卸载与
-   history 归档改挂 `data_dir`，默认值与原 `filepath.Dir(chroma_persist_dir)` 一致。
+   history 归档改挂 `data_dir`，默认值与原 `filepath.Dir(chroma_persist_dir)` 一致；
+   `memory_db_path` 与 `traces_dir` 的默认值也由 `data_dir` 派生。
 4. **RAG 评测一并删除**：检索基准、RAG 评测数据集、相关命令与路由，以及 RAG judge 提示词。
 5. **历史记录保留**：`CHANGELOG.md`、`log/`、`.audit/`、`.codegraph/`、`.benchmarks/` 与
    `docs/` 下的历史提案、计划、验证记录不改写；仓库门禁对这些路径放行。
@@ -36,14 +37,17 @@
 
 | 对象 | 动作 |
 | --- | --- |
-| `~/.agentnexus/rag_catalog.db` | 删除整个文件（含 knowledge_bases、source_documents、document_chunks、go_vectors、ingestion_runs、kb_deletion_log、wiki_*） |
+| `~/.agentnexus/rag_catalog.db`（含 `-wal`、`-shm`） | 删除文件 |
 | `~/.agentnexus/chroma/` | 删除目录（若存在） |
 | `memory.db` → `memory_embeddings` | `DROP TABLE` |
 | `memory.db` → `idx_ltm_chroma_id` | `DROP INDEX` |
 | `memory.db` → `long_term_memories.chroma_id` | `ALTER TABLE ... DROP COLUMN` |
+| `memory.db` → `long_term_memories.embedding_synced` | `ALTER TABLE ... DROP COLUMN` |
 | `memory.db` → `long_term_memories` 正文 | 保留 |
 
-数据删除在启动时一次性幂等执行。**代码可回滚，数据不可回滚**，因此数据清理单独成 commit。
+清理在 `NewRuntime` 启动时执行，幂等；`memory.db` 侧由 schema 版本 4 的迁移完成。
+清理失败（例如文件被其他进程占用）不阻塞启动，下次启动重试。**代码可回滚，数据不可回滚**，
+因此数据清理单独成 commit。清理只针对默认位置；自定义过 `rag_catalog_db_path` 的旧文件不会被触碰。
 
 ## 影响
 

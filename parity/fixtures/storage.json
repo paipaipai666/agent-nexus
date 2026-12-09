@@ -2,7 +2,8 @@
   "memory": {
     "schema_versions": [
       1,
-      2
+      2,
+      4
     ],
     "tables": {
       "collaboration_messages": {

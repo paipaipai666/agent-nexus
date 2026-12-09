@@ -77,6 +77,7 @@ func NewRuntime(cfg *config.Config) (*Runtime, error) {
 		return nil, err
 	}
 	home, _ := config.HomeDir()
+	_ = store.RemoveLegacyRetrievalFiles(home)
 	workspace, _ := os.Getwd()
 	skillRegistry := skills.FromConfig(home, cfg.ExtensionsDirs, workspace, cfg.SkillsDefaultNamespace)
 	skillService := skills.NewService(skillRegistry, cfg.DefaultSkill)
