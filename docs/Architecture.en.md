@@ -51,7 +51,6 @@ go/
 ├── internal/agent           ── ReAct loop, LLM client, tool execution
 ├── internal/react          ── FSM, transition table, decisions, capability tracking
 ├── internal/app             ── runtime dependency assembly and session lifecycle
-├── internal/capabilities    ── capability probe cache and runtime state
 ├── internal/cli             ── Cobra CLI and Bubble Tea TUI
 ├── internal/config          ── config loading, env overrides and validation
 ├── internal/domain          ── shared message and tool-call types

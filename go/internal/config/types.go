@@ -177,6 +177,5 @@ type Config struct {
 	BudgetHighValueMaxTokens int    `yaml:"budget_high_value_max_tokens" json:"budget_high_value_max_tokens"`
 	BudgetExceedStrategy     string `yaml:"budget_exceed_strategy" json:"budget_exceed_strategy"`
 
-	Capabilities map[string]any `yaml:"capabilities" json:"capabilities"`
-	Persona      PersonaConfig  `yaml:"persona" json:"persona"`
+	Persona PersonaConfig `yaml:"persona" json:"persona"`
 }

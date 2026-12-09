@@ -1,11 +1,6 @@
 package agent
 
 import (
-	"agentnexus/internal/capabilities"
-	"context"
-	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"agentnexus/internal/config"
@@ -153,97 +148,5 @@ func TestPortLLMClientRequiresBothProviderHalves(t *testing.T) {
 	}
 	if client("sk-test", "").IsConfigured() {
 		t.Fatal("client without base url reported configured")
-	}
-}
-
-func TestPortCapabilityEvidenceDiscovery(t *testing.T) {
-	home := t.TempDir()
-	discovery := capabilities.NewDiscoveryAt(home, "model", "https://example.test/v1/", "key", map[string]any{})
-	if snapshot := discovery.Snapshot(); snapshot.Status != "unknown" {
-		t.Fatalf("initial snapshot = %+v", snapshot)
-	}
-	if err := discovery.Record("tool_calling", true); err != nil {
-		t.Fatalf("record: %v", err)
-	}
-	if err := discovery.Record("json_mode", false); err != nil {
-		t.Fatalf("record json: %v", err)
-	}
-	if snapshot := discovery.Snapshot(); snapshot.Status != "ready" ||
-		!snapshot.Result["tool_calling"] || snapshot.Result["json_mode"] {
-		t.Fatalf("snapshot = %+v", snapshot)
-	}
-	reloaded := capabilities.NewDiscoveryAt(home, "model", "https://example.test/v1", "key", map[string]any{})
-	loaded := reloaded.Snapshot()
-	if !loaded.Result["tool_calling"] {
-		t.Fatalf("cache not reloaded: %+v", loaded)
-	}
-	calls := 0
-	loaded = reloaded.Ensure(t.Context(), func(context.Context) capabilities.Evidence {
-		calls++
-		return capabilities.Evidence{Values: map[string]bool{"tool_calling": false}}
-	}, false)
-	if calls != 0 || !loaded.Result["tool_calling"] {
-		t.Fatalf("cached ensure probed: calls=%d snapshot=%+v", calls, loaded)
-	}
-	reloaded.Ensure(t.Context(), func(context.Context) capabilities.Evidence {
-		calls++
-		return capabilities.Evidence{Values: map[string]bool{"json_mode": true}}
-	}, true)
-	if calls != 1 {
-		t.Fatalf("force calls = %d", calls)
-	}
-	if snapshot := reloaded.Snapshot(); !snapshot.Result["json_mode"] || !snapshot.Result["tool_calling"] {
-		t.Fatalf("merged snapshot = %+v", snapshot)
-	}
-	failure := capabilities.NewDiscoveryAt(home, "other", "https://example.test/v1", "key", nil)
-	failed := failure.Ensure(t.Context(), func(context.Context) capabilities.Evidence {
-		return capabilities.Evidence{TransientFailure: true}
-	}, false)
-	if failed.Status != "failed" || failed.RetryAfter == 0 {
-		t.Fatalf("failure snapshot = %+v", failed)
-	}
-	if rejected := capabilities.UnsupportedCapability(errors.New("HTTP 400: unsupported parameter parallel_tool_calls")); rejected != "parallel_tool_calls" {
-		t.Fatalf("unsupported = %q", rejected)
-	}
-}
-
-func TestPortCapabilityRuntimeEnableDisable(t *testing.T) {
-	home := t.TempDir()
-	configPath := filepath.Join(home, "config.yaml")
-	if err := os.WriteFile(configPath, []byte("capabilities:\n  states: {}\n"), 0o644); err != nil {
-		t.Fatalf("config: %v", err)
-	}
-	runtime := capabilities.NewRuntime(home, map[string]any{})
-	reloads, unloads := 0, 0
-	runtime.Hooks = capabilities.RuntimeHooks{
-		ReloadTools:  func() error { reloads++; return nil },
-		UnloadTools:  func() error { unloads++; return nil },
-		ReloadSkills: func() error { reloads++; return nil },
-	}
-	results := runtime.Enable("tools", "")
-	if results["tools"] != "reloaded" || reloads != 1 {
-		t.Fatalf("enable results=%v reloads=%d", results, reloads)
-	}
-	if state := runtime.Snapshot()["states"].(map[string]capabilities.State)["tools"]; state.Generation != 1 || state.LoadedGeneration != 1 {
-		t.Fatalf("state = %+v", state)
-	}
-	results = runtime.Disable("tools", "")
-	if results["tools"] != "unloaded" || unloads != 1 {
-		t.Fatalf("disable results=%v unloads=%d", results, unloads)
-	}
-	if state := runtime.Snapshot()["states"].(map[string]capabilities.State)["tools"]; state.Enabled || state.LoadedGeneration != -1 {
-		t.Fatalf("disabled state = %+v", state)
-	}
-	runtime.Disable("skills", "review/code_review")
-	if runtime.Snapshot()["skills"].(map[string]bool)["review/code_review"] {
-		t.Fatal("named skill not disabled")
-	}
-	raw, err := config.LoadYAML(configPath)
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	capabilitiesSection, _ := raw["capabilities"].(map[string]any)
-	if capabilitiesSection["states"] == nil || capabilitiesSection["skills"] == nil {
-		t.Fatalf("config not persisted: %v", capabilitiesSection)
 	}
 }

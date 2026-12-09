@@ -73,6 +73,7 @@ No explanatory comments in code. Comments rot; the code and its tests are the do
   - CSS: `/*! ... */` license banners
   - YAML / shell: shebang, `# yaml-language-server: ...`, `# shellcheck ...`
 - Docstrings are documentation, not comments — keep writing them for public modules, classes, and functions.
+- Tests that read files outside the `go/` module (`go/guard/removed_stack_test.go`, `go/internal/config/parity_test.go`) do not invalidate the Go test cache; run them through `bash scripts/verify-removal.sh` or with `-count=1`.
 - The Go comment gate is `go/guard/comments_test.go`: any `//` line that is not a doc comment on a declaration or a machine directive fails `go test ./...`. Package-level import direction is gated by `go/guard/import_direction_test.go`.
 - Code that seems to need a comment needs clearer code or a stronger test instead.
 

@@ -13,6 +13,8 @@ interface AuditEntry {
   error: string | null
   timestamp: number
   risk_level?: string
+  status?: string
+  gate?: string
   schema_validation?: string
 }
 
@@ -135,6 +137,9 @@ export default function AuditPage() {
                     )}
                     {entry.hitl_triggered && (
                       <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--amber-muted)', color: 'var(--amber)' }}>HITL</span>
+                    )}
+                    {entry.gate && (
+                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--fg-muted)' }}>{entry.gate}</span>
                     )}
                     {entry.schema_validation === 'failed' && (
                       <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--red-muted)', color: 'var(--red)' }}>schema fail</span>

@@ -75,13 +75,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",
@@ -198,15 +191,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {
-          "file_read": true
-        },
-        "states": {}
-      },
       "persona": {
         "agent_name": "Nexus",
         "identity": "assistant",
@@ -393,13 +377,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",
@@ -537,13 +514,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",
@@ -742,13 +712,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",
@@ -878,13 +841,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",
@@ -991,13 +947,6 @@
       "budget_complex_max_tokens": 50000,
       "budget_high_value_max_tokens": 200000,
       "budget_exceed_strategy": "compress",
-      "capabilities": {
-        "mcp_servers": {},
-        "plugins": {},
-        "skills": {},
-        "tools": {},
-        "states": {}
-      },
       "persona": {
         "agent_name": "",
         "identity": "",

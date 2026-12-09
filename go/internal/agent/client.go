@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"agentnexus/internal/capabilities"
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/llm"
@@ -63,18 +62,10 @@ func NewLLMClient(cfg *config.Config) *LLMClient {
 		APIKey:     apiKey,
 		BaseURL:    baseURL,
 		Timeout:    timeout,
-		Caps:       ResolveCapabilities(cfg, model, baseURL, apiKey),
+		Caps:       DetectCapabilities(cfg, model, baseURL),
 		Tracker:    react.NewSessionCapabilityTracker(),
 		MaxRetries: maxRetries,
 	}
-}
-
-func ResolveCapabilities(cfg *config.Config, model, baseURL, apiKey string) react.ModelCapabilities {
-	caps := DetectCapabilities(cfg, model, baseURL)
-	if snapshot := capabilities.NewDiscovery(model, baseURL, apiKey, nil).Snapshot(); snapshot.Result != nil {
-		caps = applyEvidence(caps, snapshot.Result)
-	}
-	return caps
 }
 
 func DetectCapabilities(cfg *config.Config, model, baseURL string) react.ModelCapabilities {
@@ -132,30 +123,6 @@ func DetectCapabilities(cfg *config.Config, model, baseURL string) react.ModelCa
 		if override.SupportsToolCalling != nil || override.SupportsJSONMode != nil {
 			caps.FromDefaultFallback = false
 		}
-	}
-	return caps
-}
-
-func applyEvidence(caps react.ModelCapabilities, values map[string]bool) react.ModelCapabilities {
-	if supported, exists := values["tool_calling"]; exists {
-		caps.SupportsToolCalling = supported
-		delete(caps.UnknownFeatures, "tool_calling")
-		caps.FromDefaultFallback = false
-	}
-	if supported, exists := values["json_mode"]; exists {
-		caps.SupportsJSONMode = supported
-		delete(caps.UnknownFeatures, "json_mode")
-		caps.FromDefaultFallback = false
-	}
-	if supported, exists := values["json_schema"]; exists {
-		caps.SupportsJSONSchema = supported
-	}
-	if supported, exists := values["thinking"]; exists {
-		caps.SupportsThinking = supported
-	}
-	if supported, exists := values["parallel_tool_calls"]; exists {
-		caps.SupportsParallelToolCalls = supported
-		delete(caps.UnknownFeatures, "parallel_tool_calls")
 	}
 	return caps
 }

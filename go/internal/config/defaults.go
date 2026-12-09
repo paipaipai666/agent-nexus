@@ -49,7 +49,6 @@ func Default() Config {
 		BudgetComplexMaxTokens:       50000,
 		BudgetHighValueMaxTokens:     200000,
 		BudgetExceedStrategy:         "compress",
-		Capabilities:                 map[string]any{},
 		Hooks:                        []HookConfig{},
 		LLMProviders:                 []LLMProvider{},
 		MCPServers:                   []MCPServerConfig{},

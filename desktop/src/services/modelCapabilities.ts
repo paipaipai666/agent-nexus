@@ -12,10 +12,7 @@ interface CapabilityFlags {
   session_disabled: string[]
 }
 
-export type ModelCapabilities = CapabilityFlags & (
-  | { source: 'probe' | 'config'; discovery_status: 'ready' }
-  | { source: 'unknown'; discovery_status: 'unknown' | 'probing' | 'failed' }
-)
+export type ModelCapabilities = CapabilityFlags & { source: 'config' | 'unknown' }
 
 export function parseModelCapabilities(value: unknown): ModelCapabilities {
   if (typeof value !== 'object' || value === null) throw new Error('无效的模型能力数据')
@@ -45,10 +42,6 @@ export function parseModelCapabilities(value: unknown): ModelCapabilities {
     session_disabled: disabled,
   }
   const source = stringField('source')
-  const status = stringField('discovery_status')
-  if ((source === 'probe' || source === 'config') && status === 'ready') return { ...flags, source, discovery_status: status }
-  if (source === 'unknown' && (status === 'unknown' || status === 'probing' || status === 'failed')) {
-    return { ...flags, source, discovery_status: status }
-  }
-  throw new Error('无效的能力检测状态')
+  if (source === 'config' || source === 'unknown') return { ...flags, source }
+  throw new Error('无效的能力来源')
 }

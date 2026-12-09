@@ -119,7 +119,6 @@ var whitelistedPaths = map[string]bool{
 	"docs/failure-recovery-verification.md":               true,
 	"docs/startup-performance.md":                         true,
 	"docs/subagent-collaboration-plan.md":                 true,
-	"docs/Capability-Protocol-Plan.md":                    true,
 }
 
 var whitelistedPrefixes = []string{

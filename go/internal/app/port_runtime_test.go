@@ -79,18 +79,12 @@ func TestPortRuntimeConfigContracts(t *testing.T) {
 	cfg := portRuntimeConfig(t, map[string]any{
 		"model_thinking_effort": "high",
 		"model_tool_calling":    false,
-		"capabilities":          map[string]any{},
 	})
 	if cfg.ModelThinkingEffort != "high" {
 		t.Fatalf("thinking effort = %q", cfg.ModelThinkingEffort)
 	}
 	if cfg.ModelToolCalling == nil || *cfg.ModelToolCalling {
 		t.Fatalf("model_tool_calling = %v", cfg.ModelToolCalling)
-	}
-	for _, key := range []string{"mcp_servers", "plugins", "skills", "tools", "states"} {
-		if _, ok := cfg.Capabilities[key].(map[string]any); !ok {
-			t.Fatalf("capabilities[%q] = %#v, want normalized map", key, cfg.Capabilities[key])
-		}
 	}
 }
 

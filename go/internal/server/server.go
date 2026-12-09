@@ -98,7 +98,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/config/llm/providers", s.handleUpdateProviders)
 	mux.HandleFunc("POST /api/config/llm/active", s.handleActiveProvider)
 	mux.HandleFunc("GET /api/config/llm/capabilities", s.handleCapabilities)
-	mux.HandleFunc("POST /api/config/llm/capabilities/refresh", s.handleCapabilities)
 	mux.HandleFunc("PUT /api/config/persona", s.handlePersona)
 	mux.HandleFunc("GET /api/config/extensions", s.handleExtensions)
 	mux.HandleFunc("POST /api/config/llm/discover", s.handleDiscoverModels)

@@ -1,31 +1,26 @@
 package server
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"agentnexus/internal/agent"
 	"agentnexus/internal/app"
-	"agentnexus/internal/capabilities"
 	"agentnexus/internal/config"
 )
 
-func TestCapabilitiesEndpointUsesSameResolutionAsClient(t *testing.T) {
+func TestCapabilitiesEndpointReflectsConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("AGENTNEXUS_HOME", home)
 	cfg, err := config.FromMap(map[string]any{
 		"llm_model_id": "cap-model", "llm_base_url": "https://cap.example/v1", "llm_api_key": "cap-key",
-		"model_tool_calling": false,
+		"model_tool_calling": false, "model_json_mode": true,
 	}, home)
 	if err != nil {
 		t.Fatalf("config: %v", err)
 	}
 	if err := cfg.Finalize(home); err != nil {
 		t.Fatalf("finalize: %v", err)
-	}
-	model, baseURL, apiKey, _ := cfg.ActiveProfile()
-	if err := capabilities.NewDiscoveryAt(home, model, baseURL, apiKey, nil).Record("tool_calling", true); err != nil {
-		t.Fatalf("record evidence: %v", err)
 	}
 	runtime, err := app.NewRuntime(cfg)
 	if err != nil {
@@ -36,14 +31,24 @@ func TestCapabilitiesEndpointUsesSameResolutionAsClient(t *testing.T) {
 	defer httpServer.Close()
 
 	payload := getJSON(t, httpServer.URL+"/api/config/llm/capabilities")
-	resolved := agent.ResolveCapabilities(cfg, model, baseURL, apiKey)
-	if payload["tool_calling"] != resolved.SupportsToolCalling {
-		t.Fatalf("tool_calling %v, resolved %v", payload["tool_calling"], resolved.SupportsToolCalling)
+	if payload["tool_calling"] != false || payload["json_mode"] != true {
+		t.Fatalf("capabilities do not reflect config: %v", payload)
 	}
-	if payload["tool_calling"] != true {
-		t.Fatalf("probe evidence not reflected in endpoint: %v", payload)
+	if payload["source"] != "config" {
+		t.Fatalf("source %v, want config", payload["source"])
 	}
-	if payload["json_mode"] != resolved.SupportsJSONMode {
-		t.Fatalf("json_mode %v, resolved %v", payload["json_mode"], resolved.SupportsJSONMode)
+	if _, exists := payload["discovery_status"]; exists {
+		t.Fatalf("discovery_status should be gone: %v", payload)
+	}
+	if _, exists := payload["session_disabled"]; !exists {
+		t.Fatalf("session_disabled missing: %v", payload)
+	}
+	response, err := http.Post(httpServer.URL+"/api/config/llm/capabilities/refresh", "application/json", nil)
+	if err != nil {
+		t.Fatalf("post refresh: %v", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("refresh endpoint status %d, want 404", response.StatusCode)
 	}
 }

@@ -350,9 +350,6 @@ export const api = {
   getModelCapabilities: () =>
     request<unknown>('/api/config/llm/capabilities').then(parseModelCapabilities),
 
-  refreshModelCapabilities: () =>
-    request<unknown>('/api/config/llm/capabilities/refresh', { method: 'POST' }).then(parseModelCapabilities),
-
   getStats: (days = 7) => request<Record<string, any>>(`/api/stats?days=${days}`),
 
   getLogs: (days = 7) => request<{ traces: any[] }>(`/api/logs?days=${days}`),

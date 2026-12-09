@@ -29,13 +29,13 @@ func TestIntegrationCapabilityReadIsLocal(t *testing.T) {
 	if integrationString(body["source"]) != "unknown" {
 		t.Fatalf("source = %v", body["source"])
 	}
-	if integrationString(body["discovery_status"]) != "unknown" {
-		t.Fatalf("discovery_status = %v", body["discovery_status"])
+	if _, exists := body["discovery_status"]; exists {
+		t.Fatalf("discovery_status should be gone: %v", body)
 	}
-	status, body, err = integrationJSONRequest(http.MethodPost,
+	status, _, err = integrationJSONRequest(http.MethodPost,
 		httpServer.URL+"/api/config/llm/capabilities/refresh", nil)
-	if err != nil || status != http.StatusOK {
-		t.Fatalf("refresh capabilities: status = %d err = %v body = %v", status, err, body)
+	if err != nil || status != http.StatusNotFound {
+		t.Fatalf("refresh capabilities: status = %d err = %v", status, err)
 	}
 	if count := integrationCaptureCount(llm); count != 0 {
 		t.Fatalf("capability read contacted the model %d times", count)

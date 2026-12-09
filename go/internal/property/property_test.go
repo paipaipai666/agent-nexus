@@ -3,7 +3,6 @@
 package property
 
 import (
-	"agentnexus/internal/capabilities"
 	"errors"
 	"math/rand"
 	"reflect"
@@ -676,28 +675,5 @@ func TestCircuitBreakerProperties(t *testing.T) {
 	breaker.Reset()
 	if !breaker.IsClosed() || !breaker.ShouldAllow() {
 		t.Fatalf("reset state = %s", breaker.State())
-	}
-}
-
-func TestCapabilityDiscoveryCacheProperties(t *testing.T) {
-	home := t.TempDir()
-	first := capabilities.NewDiscoveryAt(home, "model", "https://example.test/v1", "key-a", nil)
-	second := capabilities.NewDiscoveryAt(home, "model", "https://example.test/v1/", "key-a", nil)
-	third := capabilities.NewDiscoveryAt(home, "model", "https://example.test/v1", "key-b", nil)
-	if first.Path != second.Path {
-		t.Fatalf("equivalent configurations differ: %s vs %s", first.Path, second.Path)
-	}
-	if first.Path == third.Path {
-		t.Fatal("credentials share cache path")
-	}
-	if err := first.Record("tool_calling", true); err != nil {
-		t.Fatalf("record: %v", err)
-	}
-	if err := first.Record("tool_calling", true); err != nil {
-		t.Fatalf("idempotent record: %v", err)
-	}
-	snapshot := first.Snapshot()
-	if snapshot.Result["tool_calling"] != true || len(snapshot.Result) != 1 {
-		t.Fatalf("snapshot = %+v", snapshot)
 	}
 }

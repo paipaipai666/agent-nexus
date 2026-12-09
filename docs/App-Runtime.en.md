@@ -80,7 +80,7 @@ type Session struct {
 | 3 | Validate skill | Return an error when the requested skill does not exist |
 | 4 | Version manager | `store.NewVersionManager(memoryStore, sessionID, workspace, profile)` |
 | 5 | Session todo | `tools.NewTodoList(memoryStore.DB, sessionID)` |
-| 6 | LLM client | `agent.NewLLMClient(cfg)`: resolve the active model and detect/cache capabilities |
+| 6 | LLM client | `agent.NewLLMClient(cfg)`: resolve the active model and derive capabilities from config |
 | 7 | Memory | `memory.NewShortTerm` + `memory.NewLongTerm` + `memory.NewManager` |
 | 8 | Tool registry | `tools.NewRegistry` with a HITL approver; `tools.NewToolkit` gets Todo/Memory |
 | 9 | Register tools | `RegisterCoreTools` → `RegisterWebTools` → `MCP.RegisterTools` → `registerSubagentTool` |

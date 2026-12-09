@@ -470,9 +470,10 @@ func (s *Server) handleActiveProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
-	model, baseURL, apiKey, _ := s.Runtime.Settings().ActiveProfile()
+	settings := s.Runtime.Settings()
+	model, baseURL, _, _ := settings.ActiveProfile()
 	session := s.Runtime.FirstSession()
-	var caps agentsCaps
+	caps := agent.DetectCapabilities(settings, model, baseURL)
 	disabled := []string{}
 	if session != nil && session.Agent != nil && session.Agent.Client != nil {
 		caps = session.Agent.Client.Caps
@@ -482,17 +483,13 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 			}
 			sort.Strings(disabled)
 		}
-	} else {
-		caps = agent.ResolveCapabilities(s.Runtime.Settings(), model, baseURL, apiKey)
 	}
 	source := "config"
-	discoveryStatus := "ready"
 	if caps.FromDefaultFallback {
 		source = "unknown"
-		discoveryStatus = "unknown"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"model": model, "base_url": baseURL, "source": source, "discovery_status": discoveryStatus,
+		"model": model, "base_url": baseURL, "source": source,
 		"tool_calling": caps.SupportsToolCalling, "json_mode": caps.SupportsJSONMode,
 		"json_schema": caps.SupportsJSONSchema, "thinking": caps.SupportsThinking,
 		"vision": caps.SupportsVision, "parallel_tool_calls": caps.SupportsParallelToolCalls,

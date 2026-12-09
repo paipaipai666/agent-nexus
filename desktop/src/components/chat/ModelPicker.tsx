@@ -32,18 +32,12 @@ export default function ModelPicker({ currentModel, onSwitched }: ModelPickerPro
   const reducedMotion = usePrefersReducedMotion()
   useEffect(() => () => { requestId.current++ }, [])
 
-  const refreshCaps = async () => {
+  const loadCaps = async () => {
     const id = ++requestId.current
     setCapabilities({ kind: 'loading' })
     try {
-      let data = await api.refreshModelCapabilities()
-      while (id === requestId.current) {
-        setCapabilities({ kind: 'ready', data })
-        if (data.discovery_status !== 'probing') return
-        await new Promise(resolve => window.setTimeout(resolve, 250))
-        if (id !== requestId.current) return
-        data = await api.getModelCapabilities()
-      }
+      const data = await api.getModelCapabilities()
+      if (id === requestId.current) setCapabilities({ kind: 'ready', data })
     } catch (failure) {
       if (id === requestId.current) setCapabilities({ kind: 'error', message: failure instanceof Error ? failure.message : '查询失败' })
     }
@@ -75,7 +69,7 @@ export default function ModelPicker({ currentModel, onSwitched }: ModelPickerPro
   const handleToggle = () => {
     const next = !open
     setOpen(next)
-    if (next) { void loadProviders(); void refreshCaps() }
+    if (next) { void loadProviders(); void loadCaps() }
   }
 
   const handleSelect = async (selector: string) => {
@@ -88,7 +82,7 @@ export default function ModelPicker({ currentModel, onSwitched }: ModelPickerPro
       onSwitched(res.model_id)
       setOpen(false)
       setCapabilities({ kind: 'idle' })
-      refreshCaps()
+      void loadCaps()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -198,21 +192,18 @@ export default function ModelPicker({ currentModel, onSwitched }: ModelPickerPro
 
           {error && (
             <div role="alert" className="px-3 py-1.5 text-[12px] shrink-0" style={{ color: 'var(--red)' }}>{error}
-              <button type="button" className="ml-2 underline" onClick={() => { void loadProviders(); void refreshCaps() }}>重试</button>
+              <button type="button" className="ml-2 underline" onClick={() => { void loadProviders(); void loadCaps() }}>重试</button>
             </div>
           )}
 
           {}
           <div className="px-3 pt-2 pb-2.5 shrink-0" style={{ borderTop: '1px solid var(--border)' }}>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11.5px]" style={{ color: 'var(--fg-faint)' }}>能力检测</span>
+              <span className="text-[11.5px]" style={{ color: 'var(--fg-faint)' }}>模型能力</span>
               <span className="text-[12px]" style={{ color: 'var(--fg-faint)' }}>
-                {!caps ? capabilities.kind === 'error' ? '检测失败' : capabilities.kind === 'loading' ? '检测中…' : '尚未检测'
-                  : caps.discovery_status === 'probing' ? '检测中…'
-                  : caps.discovery_status === 'failed' ? '检测暂不可用'
-                  : caps.source === 'probe' ? '实时探测'
+                {!caps ? capabilities.kind === 'error' ? '读取失败' : capabilities.kind === 'loading' ? '读取中…' : '尚未读取'
                   : caps.source === 'config' ? '配置指定'
-                  : '尚未检测'}
+                  : '按默认值'}
               </span>
             </div>
             {caps ? (
@@ -240,13 +231,10 @@ export default function ModelPicker({ currentModel, onSwitched }: ModelPickerPro
                 <div className="mt-1.5 text-[12px]" style={{ color: 'var(--fg-faint)' }}>
                   上下文 {caps.max_context_tokens ? `${(caps.max_context_tokens / 1000).toFixed(0)}K` : '未知'} · 输出 {(caps.max_output_tokens / 1000).toFixed(0)}K
                 </div>
-                {caps.source === 'unknown' && caps.discovery_status !== 'probing' && (
-                  <button type="button" className="mt-1 underline text-xs" onClick={() => void refreshCaps()}>重试能力检测</button>
-                )}
               </>
             ) : capabilities.kind === 'error' ? (
               <div role="alert" className="text-xs" style={{ color: 'var(--red)' }}>{capabilities.message}
-                <button type="button" className="ml-2 underline" onClick={() => void refreshCaps()}>重试能力检测</button>
+                <button type="button" className="ml-2 underline" onClick={() => void loadCaps()}>重新读取</button>
               </div>
             ) : capabilities.kind === 'loading' ? (
               <div className="flex flex-wrap gap-1">

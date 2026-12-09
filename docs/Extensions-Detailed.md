@@ -40,12 +40,12 @@ extensions_dirs...
 
 Go 运行时的“能力”指模型能力，而不是可安装扩展：
 
-- `go/internal/capabilities` 负责探测与缓存模型是否支持工具调用、JSON 模式、JSON Schema、并行工具调用、思考、流式选项
+- 模型能力由 `agent.DetectCapabilities` 从配置推导（`react.ModelCapabilities`）；没有探测与缓存层
 - 探测结果按模型、Base URL、API Key 哈希写入 `${AGENTNEXUS_HOME}/capability-cache/`
 - `agent.NewLLMClient` 读取快照决定请求策略；失败时按退避时间重试
 - 配置中的 `model_tool_calling` / `model_json_mode` / `model_thinking` 可覆盖探测结果
 
-`capabilities` 包还定义了 tools / skills / MCP 的 generation 状态结构（`Runtime`、`State`），用于表示启停与重载状态；当前没有插件加载路径调用它，也没有 HTTP 路由暴露该状态。
+tools / skills / MCP 的启停状态由各自的包与配置文件管理，没有统一的 generation 状态结构。
 
 ## 扩展点
 
@@ -65,7 +65,5 @@ Go 运行时的“能力”指模型能力，而不是可安装扩展：
 | 文件 | 职责 |
 | --- | --- |
 | `go/internal/skills/skills.go` | 技能根目录与发现，消费 `extensions_dirs` |
-| `go/internal/capabilities/discovery.go` | 模型能力探测缓存 |
-| `go/internal/capabilities/runtime.go` | tools / skills / MCP 状态结构 |
 | `go/internal/server/routes_misc.go` | `GET /api/config/extensions` |
 | `go/internal/config/types.go` | `extensions_*` 与 `plugins_*` 字段 |

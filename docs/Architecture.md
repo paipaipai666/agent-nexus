@@ -48,7 +48,6 @@ go/
 ├── internal/agent           ── ReAct 执行循环、LLM 客户端、工具调用
 ├── internal/react          ── FSM、转移表、决策函数、能力追踪
 ├── internal/app             ── Runtime 依赖组装与会话生命周期
-├── internal/capabilities    ── 能力探测缓存与运行时状态
 ├── internal/cli             ── Cobra CLI 与 Bubble Tea TUI
 ├── internal/config          ── 配置加载、环境变量覆盖与校验
 ├── internal/domain          ── 消息、工具调用等共享类型

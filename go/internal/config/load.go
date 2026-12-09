@@ -234,14 +234,6 @@ func (c *Config) normalize() error {
 	c.LLMBaseURL = strings.TrimRight(c.LLMBaseURL, "/")
 	c.JudgeBaseURL = strings.TrimRight(c.JudgeBaseURL, "/")
 
-	if c.Capabilities == nil {
-		c.Capabilities = map[string]any{}
-	}
-	for _, key := range []string{"mcp_servers", "plugins", "skills", "tools", "states"} {
-		if _, exists := c.Capabilities[key]; !exists {
-			c.Capabilities[key] = map[string]any{}
-		}
-	}
 	for index := range c.Hooks {
 		if c.Hooks[index].Timeout == 0 {
 			c.Hooks[index].Timeout = 10

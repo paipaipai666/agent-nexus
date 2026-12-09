@@ -11,7 +11,6 @@ Go 版本没有单一的 `core` 包；基础设施能力分散在职责明确的
 | `internal/config` | `types.go`, `load.go`, `defaults.go`, `paths.go`, `validate.go`, `write.go` | 配置结构、YAML 加载、环境变量覆盖、校验与路径 |
 | `internal/agent` | `client.go` | `LLMClient`：模型解析、能力检测、流式调用与重试 |
 | `internal/llm` | `provider.go`, `openai.go`, `anthropic.go` | OpenAI 兼容与 Anthropic Messages 传输层 |
-| `internal/capabilities` | `discovery.go`, `runtime.go` | 能力探测缓存与 tools/skills/MCP 运行时重载 |
 | `internal/hooks` | `hooks.go` | 命令钩子的发现、信任、执行与 journal |
 | `internal/pii` | `pii.go` | PII 检测与脱敏 |
 | `internal/trace` | `trace.go` | 运行 Span 采集与 JSONL 落盘 |
@@ -122,58 +121,15 @@ func (c *LLMClient) Complete(prompt string) (string, error)
 | 截断检测 | `llm.StreamResult.Truncated()` 检查 `length` / `max_tokens` |
 | 钩子 | 钩子由 `agent.Agent` 在运行边界调用，`LLMClient` 本身不触发 |
 
-## capabilities — 模型能力与运行时重载
+## 模型能力 — 配置驱动的能力模型
 
-### 能力探测
+能力状态只有一处来源：`react.ModelCapabilities`（`go/internal/react/types.go`），由 `agent.DetectCapabilities` 依据配置与模型覆盖填充。
 
-**文件**：`go/internal/capabilities/discovery.go`
-
-```go
-type Evidence struct {
-    Values           map[string]bool
-    TransientFailure bool
-}
-type Snapshot struct {
-    Status     string
-    Result     map[string]bool
-    RetryAfter float64
-}
-
-func NewDiscovery(model, baseURL, apiKey string, configuration map[string]any) *Discovery
-func (d *Discovery) Snapshot() Snapshot
-func (d *Discovery) Ensure(ctx context.Context, loader func(context.Context) Evidence, force bool) Snapshot
-func (d *Discovery) Start(ctx context.Context, loader func(context.Context) Evidence, force bool) Snapshot
-func Probe(ctx context.Context, provider llm.Provider, model, apiKey, baseURL string, timeout int, record func(string, bool)) Evidence
-```
-
-- 证据按 `model + 规范化 baseURL + API key 哈希` 缓存到 `~/.agentnexus/capability-cache/<hash>.json`；
-- 探测特性包括 `tool_calling`、`json_mode`、`json_schema`、`parallel_tool_calls`、`thinking`、`stream_options`；
-- 瞬时失败写入 `RetryAfter`（默认 30 秒退避），不会把"网络错误"误记为"不支持"；
-- `agent.DetectCapabilities` 的优先级为：**用户配置覆盖 > 探测证据 > 包内默认值**；
-- `ModelCapabilities` 默认保守（`DefaultCapabilities`），未知特性通过 `UnknownFeatures` 保持"可尝试"。
-
-### 运行时重载
-
-**文件**：`go/internal/capabilities/runtime.go`
-
-```go
-type Runtime struct {
-    Path string
-    States map[string]State
-    SkillEnabled map[string]bool
-    MCPEnabled map[string]bool
-    Hooks RuntimeHooks
-}
-
-func NewRuntime(home string, raw map[string]any) *Runtime
-func (r *Runtime) Snapshot() map[string]any
-func (r *Runtime) Reload(kind string) map[string]string
-func (r *Runtime) RefreshIfStale() map[string]string
-func (r *Runtime) Enable(kind, name string) map[string]string
-func (r *Runtime) Disable(kind, name string) map[string]string
-```
-
-`kind` 取值 `tools` / `skills` / `mcp`；`RuntimeHooks` 提供对应的装载与卸载回调。状态持久化在 `config.yaml` 的 `capabilities` 区块。
+- 优先级：**用户显式配置（`model_tool_calling` / `model_json_mode` / `model_thinking` / `model_*` 覆盖）> 包内默认值**；
+- `FromDefaultFallback` 表示"没有任何显式配置"；HTTP 层据此把 `source` 报成 `unknown`；
+- `UnknownFeatures` 记录未被确认的特性，`ProtocolAvailable` 允许它们先试一次（未知不等于不支持）；
+- `SessionCapabilityTracker` 在会话内累计协议失败次数，达到阈值后本次会话禁用该特性并降级到下一级策略；
+- 没有主动探测、没有磁盘缓存、没有后台发现：无法确认时按保守默认值工作。
 
 ## hooks — 命令钩子
 
@@ -288,10 +244,8 @@ func (m *Manager) End(ctx *Context)
 config
     ├──→ agent.LLMClient
     │       ├──→ llm.Provider (OpenAI / Anthropic)
-    │       ├──→ capabilities.Discovery
     │       ├──→ react.ModelCapabilities
     │       └──→ trace.Manager
-    ├──→ capabilities.Runtime
     ├──→ hooks.Manager
     └──→ pii
 

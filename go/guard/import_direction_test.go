@@ -17,9 +17,8 @@ var allowedInternalImports = map[string][]string{
 	"cmd/agentnexus": {"internal/cli"},
 	"cmd/nexus":      {"internal/cli"},
 
-	"internal/agent":         {"internal/react", "internal/capabilities", "internal/config", "internal/domain", "internal/hooks", "internal/jsonx", "internal/llm", "internal/memory", "internal/prompts", "internal/tools", "internal/trace"},
+	"internal/agent":         {"internal/react", "internal/config", "internal/domain", "internal/hooks", "internal/jsonx", "internal/llm", "internal/memory", "internal/prompts", "internal/tools", "internal/trace"},
 	"internal/app":           {"internal/agent", "internal/config", "internal/domain", "internal/eval", "internal/hooks", "internal/mcp", "internal/memory", "internal/react", "internal/skills", "internal/store", "internal/tools"},
-	"internal/capabilities":  {"internal/config", "internal/domain", "internal/llm"},
 	"internal/cli":           {"internal/agent", "internal/app", "internal/config", "internal/eval", "internal/hooks", "internal/mcp", "internal/memory", "internal/observability", "internal/server", "internal/skills", "internal/store", "internal/trace"},
 	"internal/config":        {},
 	"internal/domain":        {},

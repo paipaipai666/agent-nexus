@@ -27,8 +27,8 @@ async function start(page: Page) {
         body = { status: 'ok' }
       } else body = configuration
     } else if (path.endsWith('/llm/providers')) body = { providers: [], active_model: 'test/model', judge_model: '' }
-    else if (path.endsWith('/llm/capabilities') || path.endsWith('/llm/capabilities/refresh')) body = {
-      model: 'test/model', base_url: '', source: 'config', discovery_status: 'ready', tool_calling: true,
+    else if (path.endsWith('/llm/capabilities')) body = {
+      model: 'test/model', base_url: '', source: 'config', tool_calling: true,
       json_mode: true, json_schema: false, thinking: false, vision: false, parallel_tool_calls: true,
       max_context_tokens: 10000, max_output_tokens: 2000, session_disabled: [],
     }
@@ -277,15 +277,15 @@ test('无效数字在字段附近提示，保存失败仍保留待保存内容',
   await expect(page.getByRole('button', { name: '保存更改', exact: true })).toBeEnabled()
 })
 
-test('能力检测失败显示错误并允许重试', async ({ page }) => {
+test('能力读取失败显示错误并允许重新读取', async ({ page }) => {
   let attempts = 0
-  await page.route('**/api/config/llm/capabilities/refresh', route => ++attempts === 1
-    ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: '能力服务不可用' }) }) : route.fallback())
+  await page.route('**/api/config/llm/capabilities', route => ++attempts === 1
+    ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error', message: '能力服务不可用' } }) }) : route.fallback())
   await page.getByRole('button', { name: '选择模型', exact: true }).click()
-  await expect(page.getByText('检测失败', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '重试能力检测' }).click()
+  await expect(page.getByText('读取失败', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '重新读取' }).click()
   await expect(page.getByText('配置指定', { exact: true })).toBeVisible()
-  await expect(page.getByText('检测失败', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('读取失败', { exact: true })).toHaveCount(0)
   await expect(page.getByText('上下文 10K · 输出 2K')).toBeVisible()
 })
 
