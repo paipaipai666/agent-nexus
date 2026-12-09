@@ -26,7 +26,7 @@ func (s *Server) handleDiscoverModels(w http.ResponseWriter, r *http.Request) {
 	}
 	apiKey := request.APIKey
 	if apiKey == "" && request.Provider != "" {
-		for _, provider := range s.Runtime.Config.LLMProviders {
+		for _, provider := range s.Runtime.Settings().LLMProviders {
 			if provider.Name == request.Provider {
 				apiKey = provider.APIKey
 				break

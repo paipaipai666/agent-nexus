@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"sync"
 )
 
@@ -59,7 +58,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	if resume := intQuery(r, "resumeEventsFrom", 0); resume > 0 {
 		runID := r.URL.Query().Get("resumeRunId")
-		events, _ := s.Runtime.MemoryStore.ListEvents(sessionID, int64(resume), 2000)
+		events, _ := s.Runtime.MemoryDB().ListEvents(sessionID, int64(resume), 2000)
 		for _, event := range events {
 			if runID != "" && event.RunID != runID {
 				continue
@@ -179,5 +178,3 @@ func decodeWSMessage(data []byte) (map[string]any, error) {
 	err := json.Unmarshal(data, &message)
 	return message, err
 }
-
-var _ = strconv.Itoa

@@ -1,4 +1,4 @@
-package agents
+package react
 
 var TransferTable = []Transition{
 	{State: StateInit, Event: EventStart, Next: StateAwaitModel, Handler: "_on_init", HasEvent: true},

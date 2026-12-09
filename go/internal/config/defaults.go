@@ -1,17 +1,7 @@
 package config
 
 func Default() Config {
-	selection := func(enabled bool) ModuleSelection {
-		return ModuleSelection{Enabled: enabled}
-	}
 	return Config{
-		Modules: ModulesConfig{
-			Agent:         selection(true),
-			ShortTerm:     selection(true),
-			LongTerm:      selection(true),
-			Evaluation:    selection(true),
-			Observability: selection(true),
-		},
 		LLMTimeout:                   60,
 		ModelThinkingEffort:          "medium",
 		MaxAgentSteps:                50,

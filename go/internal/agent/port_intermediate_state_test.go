@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/llm"
+	"agentnexus/internal/react"
 )
 
 func TestPortIntermediateStateAccumulatesStepsAndToolOutputs(t *testing.T) {
@@ -93,19 +93,19 @@ func TestPortIntermediateStateEmitsToolPayloads(t *testing.T) {
 		{Text: "Read it", FinishReason: "stop"},
 	}}
 	instance, _, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": true})
-	events := []agents.Event{}
-	instance.OnEvent = func(event *agents.Event, _, _ *agents.State) {
+	events := []react.Event{}
+	instance.OnEvent = func(event *react.Event, _, _ *react.State) {
 		events = append(events, *event)
 	}
 	if _, err := instance.Run(context.Background(), "read note.txt"); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	var started, done *agents.Event
+	var started, done *react.Event
 	for index := range events {
 		switch events[index].Type {
-		case agents.EventToolStart:
+		case react.EventToolStart:
 			started = &events[index]
-		case agents.EventToolDone:
+		case react.EventToolDone:
 			done = &events[index]
 		}
 	}

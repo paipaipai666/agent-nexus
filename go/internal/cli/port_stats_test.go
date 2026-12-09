@@ -13,7 +13,6 @@ import (
 // eval commands. The correlation and formatting helpers from
 // test_cli_eval_stats.py and test_cli_eval_common.py
 // have no Go counterpart yet, so they skip with the exact gap.
-
 func TestStatsCacheHitSectionPort(t *testing.T) {
 	home := setHome(t)
 	now := nowSeconds()

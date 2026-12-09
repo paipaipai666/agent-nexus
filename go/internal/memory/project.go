@@ -12,6 +12,8 @@ import (
 
 const projectDirName = ".agentnexus"
 
+const maxIndexLines = 200
+
 const indexTemplate = "# 项目记忆索引\n\n<!-- 一行一条：[kind] YYYY-MM-DD 内容。会话开始只加载本文件；详情见 memo.md / decisions.md / lessons.md。 -->\n"
 const memoTemplate = "# 项目备忘录\n\n<!-- 不可猜的命令、约定、landmines。只写从代码里看不出来的东西。 -->\n"
 const decisionsTemplate = "# 决策记录\n\n<!-- 决策 + 理由 + 被否方案。append-only，几乎不删。 -->\n"
@@ -156,7 +158,7 @@ func (p *ProjectMemory) appendIndex(kind, date, content string) error {
 	}
 	split := strings.Split(strings.TrimRight(lines, "\n"), "\n")
 	split = append(split, entry)
-	if len(split) > 200 {
+	if len(split) > maxIndexLines {
 		headerEnd := 0
 		for index, line := range split {
 			if strings.HasPrefix(line, "- [") {
@@ -164,7 +166,7 @@ func (p *ProjectMemory) appendIndex(kind, date, content string) error {
 				break
 			}
 		}
-		keep := 200 - headerEnd
+		keep := maxIndexLines - headerEnd
 		split = append(split[:headerEnd], split[len(split)-keep:]...)
 	}
 	return os.WriteFile(indexPath, []byte(strings.Join(split, "\n")+"\n"), 0o644)

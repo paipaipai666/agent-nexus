@@ -133,7 +133,7 @@
 | 包 | 职责 |
 | --- | --- |
 | `go/internal/agent` | ReAct 循环、LLM 调用、工具执行、Trace span |
-| `go/internal/agents` | 状态机、事件类型、运行上下文 |
+| `go/internal/react` | 状态机、事件类型、运行上下文 |
 | `go/internal/memory` | 短期/长期记忆、压缩、冲突判断 |
 | `go/internal/skills` | 技能发现与路由 |
 | `go/internal/hooks` | 钩子配置、信任、执行与 journal |

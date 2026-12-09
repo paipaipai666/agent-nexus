@@ -115,7 +115,7 @@ The Go version uses packages directly. The six conceptual modules map to package
 
 | Conceptual module | Go packages | Runtime field |
 |------|-------------|---------------|
-| agent | `internal/agent`, `internal/agents` | `Session.Agent` |
+| agent | `internal/agent`, `internal/react` | `Session.Agent` |
 | short_term / long_term | `internal/memory` | `Session.Memory` |
 | evaluation | `internal/eval` | `Eval` |
 | observability | `internal/trace`, `internal/observability` | Agent `Tracer`, `Audit`, Hooks |

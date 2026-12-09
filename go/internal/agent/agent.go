@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/hooks"
@@ -15,6 +14,7 @@ import (
 	"agentnexus/internal/llm"
 	"agentnexus/internal/memory"
 	"agentnexus/internal/prompts"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 	"agentnexus/internal/trace"
 )
@@ -28,7 +28,7 @@ type Agent struct {
 	TokenBudget         int
 	AgentID             string
 	Output              func(string)
-	OnEvent             func(*agents.Event, *agents.State, *agents.State)
+	OnEvent             func(*react.Event, *react.State, *react.State)
 	ConversationContext string
 	SkillContext        string
 	MCPContext          string
@@ -69,7 +69,7 @@ func (a *Agent) TraceID() string {
 	return ""
 }
 
-func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, error) {
+func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, error) {
 	a.TotalUsage = domain.Usage{}
 	a.StepCount = 0
 	a.degradeCount = 0
@@ -85,11 +85,11 @@ func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, 
 		}
 		_ = a.Hooks.Run("agent_start", map[string]any{"question": question, "session_id": a.TraceID()})
 	}
-	execCtx := agents.NewContext()
+	execCtx := react.NewContext()
 	execCtx.Run.Question = question
 	execCtx.Run.MaxSteps = a.MaxSteps
 	execCtx.Run.MaxJSONRetries = 2
-	execCtx.Run.Strategy = agents.SelectStrategy(a.Client.Tracker, a.Client.Caps)
+	execCtx.Run.Strategy = react.SelectStrategy(a.Client.Tracker, a.Client.Caps)
 	execCtx.Run.ThinkingEnabled = a.Client.Caps.SupportsThinking
 	execCtx.Run.CancelChecker = func() bool {
 		select {
@@ -101,11 +101,11 @@ func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, 
 	}
 	execCtx.OnEmit = a.OnEvent
 
-	machine, err := agents.NewStateMachine(agents.TransferTable)
+	machine, err := react.NewStateMachine(react.TransferTable)
 	if err != nil {
 		return nil, err
 	}
-	answer, steps, err := machine.RunLoop(agents.Event{Type: agents.EventStart}, execCtx, a.handlers(execCtx))
+	answer, steps, err := machine.RunLoop(react.Event{Type: react.EventStart}, execCtx, a.handlers(execCtx))
 	if err != nil {
 		return nil, err
 	}
@@ -139,26 +139,26 @@ func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, 
 		a.Tracer.End(a.TraceContext)
 		a.TraceContext = nil
 	}
-	return &agents.ReActResult{Answer: answer, Steps: steps}, nil
+	return &react.ReActResult{Answer: answer, Steps: steps}, nil
 }
 
-func (a *Agent) handlers(ctx *agents.Context) map[string]agents.Handler {
-	return map[string]agents.Handler{
+func (a *Agent) handlers(ctx *react.Context) map[string]react.Handler {
+	return map[string]react.Handler{
 		"_on_init":            a.onInit,
 		"_on_round":           a.onRound,
-		"_on_round_advance":   func(*agents.Context, *agents.Event) []agents.Event { return nil },
+		"_on_round_advance":   func(*react.Context, *react.Event) []react.Event { return nil },
 		"_on_tools_requested": a.onToolsRequested,
-		"_on_answer_ready":    func(*agents.Context, *agents.Event) []agents.Event { return nil },
+		"_on_answer_ready":    func(*react.Context, *react.Event) []react.Event { return nil },
 		"_on_recover":         a.onRecover,
 		"_on_vetoed":          a.onVetoed,
-		"_on_error_abort":     func(*agents.Context, *agents.Event) []agents.Event { return nil },
+		"_on_error_abort":     func(*react.Context, *react.Event) []react.Event { return nil },
 		"_on_emit_answer":     a.onEmitAnswer,
 	}
 }
 
-func (a *Agent) onInit(ctx *agents.Context, _ *agents.Event) []agents.Event {
+func (a *Agent) onInit(ctx *react.Context, _ *react.Event) []react.Event {
 	ctx.Memory.SessionCaps = a.Client.Tracker
-	ctx.Run.Strategy = agents.SelectStrategy(a.Client.Tracker, a.Client.Caps)
+	ctx.Run.Strategy = react.SelectStrategy(a.Client.Tracker, a.Client.Caps)
 	if a.Memory != nil {
 		a.Memory.Append("user", ctx.Run.Question, nil)
 		a.memoryContext = a.Memory.InitSession(ctx.Run.Question)
@@ -170,7 +170,7 @@ func (a *Agent) onInit(ctx *agents.Context, _ *agents.Event) []agents.Event {
 	return nil
 }
 
-func (a *Agent) onRound(ctx *agents.Context, _ *agents.Event) []agents.Event {
+func (a *Agent) onRound(ctx *react.Context, _ *react.Event) []react.Event {
 	if a.Inbox != nil {
 		for {
 			select {
@@ -192,7 +192,7 @@ inboxDrained:
 				ctx.Run.MaxSteps, ctx.Run.CurrentStep)
 			ctx.LastAnswer = &answer
 		}
-		return []agents.Event{{Type: agents.EventAnswerReady}}
+		return []react.Event{{Type: react.EventAnswerReady}}
 	}
 	ctx.Run.CurrentStep++
 
@@ -200,11 +200,11 @@ inboxDrained:
 	toolsPayload := []map[string]any(nil)
 	responseFormat := map[string]any(nil)
 	switch ctx.Run.Strategy {
-	case agents.StrategyNativeTools:
+	case react.StrategyNativeTools:
 		toolsPayload = ctx.Tool.Tools
-	case agents.StrategyJSONMode:
+	case react.StrategyJSONMode:
 		responseFormat = map[string]any{"type": "json_object"}
-	case agents.StrategyPromptJSON:
+	case react.StrategyPromptJSON:
 		appendJSONSection(messages)
 	}
 	if a.ContextRecorder != nil {
@@ -238,10 +238,10 @@ inboxDrained:
 	}
 	if completion.Error != "" && completion.Text == "" {
 		a.Output("错误: " + completion.Error)
-		return []agents.Event{{Type: agents.EventFault, Payload: map[string]any{"fatal": true, "detail": completion.Error}}}
+		return []react.Event{{Type: react.EventFault, Payload: map[string]any{"fatal": true, "detail": completion.Error}}}
 	}
 
-	step := agents.AgentStep{
+	step := react.AgentStep{
 		StepID:           ctx.Run.CurrentStep,
 		StrategyUsed:     ctx.Run.Strategy,
 		ReasoningContent: completion.Reasoning,
@@ -254,9 +254,9 @@ inboxDrained:
 	ctx.LastResponseText = completion.Text
 	ctx.LastReasoning = completion.Reasoning
 
-	var decision agents.ModelDecision
-	if ctx.Run.Strategy == agents.StrategyNativeTools {
-		decision = agents.InterpretNative(agents.InterpretNativeInput{
+	var decision react.ModelDecision
+	if ctx.Run.Strategy == react.StrategyNativeTools {
+		decision = react.InterpretNative(react.InterpretNativeInput{
 			ResponseText:  ctx.LastResponseText,
 			ReasoningText: ctx.LastReasoning,
 			ToolCalls:     completion.ToolCalls,
@@ -265,46 +265,46 @@ inboxDrained:
 			ToolExists:    a.Registry.Has,
 		})
 	} else {
-		decision = agents.InterpretJSON(ctx.LastResponseText, completion.FinishReason == "length" || completion.FinishReason == "max_tokens")
+		decision = react.InterpretJSON(ctx.LastResponseText, completion.FinishReason == "length" || completion.FinishReason == "max_tokens")
 	}
 
 	if decision.Kind == "fault" {
 		if decision.FailPendingCalls {
 			return a.failTruncatedToolCalls(ctx)
 		}
-		return []agents.Event{{Type: agents.EventFault, Payload: map[string]any{
+		return []react.Event{{Type: react.EventFault, Payload: map[string]any{
 			"reason": decision.Reason, "detail": decision.Detail, "no_tools_no_text": decision.NoToolsNoText,
 		}}}
 	}
 
 	if decision.Kind == "answer" {
 		if !decision.RecoveredProtocolJSON && isProtocolJSON(ctx.LastResponseText) && !tryFixOK(ctx.LastResponseText) {
-			return []agents.Event{{Type: agents.EventFault, Payload: map[string]any{
-				"reason": agents.RetryParseError, "detail": "incomplete control response",
+			return []react.Event{{Type: react.EventFault, Payload: map[string]any{
+				"reason": react.RetryParseError, "detail": "incomplete control response",
 			}}}
 		}
 		ctx.LastAnswer = a.joinPartialAnswer(ctx, decision.Text)
-		return []agents.Event{{Type: agents.EventAnswerReady, Payload: map[string]any{"text": decision.Text}}}
+		return []react.Event{{Type: react.EventAnswerReady, Payload: map[string]any{"text": decision.Text}}}
 	}
 
 	if decision.RecoveredProtocolJSON {
-		thought := agents.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
+		thought := react.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
 		calls := decision.ToolCalls
 		for index := range calls {
 			calls[index].ID = fmt.Sprintf("recovered_%d_%d", ctx.Run.CurrentStep, index)
 		}
 		ctx.Tool.PendingToolCalls = ensureToolCallIDs(calls, ctx.Run.CurrentStep)
 		a.recordNativeToolCalls(ctx, thought)
-	} else if ctx.Run.Strategy == agents.StrategyNativeTools {
+	} else if ctx.Run.Strategy == react.StrategyNativeTools {
 		ctx.Tool.PendingToolCalls = ensureToolCallIDs(decision.ToolCalls, ctx.Run.CurrentStep)
 		a.recordNativeToolCalls(ctx, decision.Thought)
 	} else {
 		ctx.Tool.PendingToolCalls = ensureToolCallIDs(decision.ToolCalls, ctx.Run.CurrentStep)
 		if decision.Thought == "" {
-			decision.Thought = agents.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
+			decision.Thought = react.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
 		}
 	}
-	return []agents.Event{{Type: agents.EventToolsRequested, Payload: map[string]any{
+	return []react.Event{{Type: react.EventToolsRequested, Payload: map[string]any{
 		"tool_calls": ctx.Tool.PendingToolCalls,
 		"thought":    decision.Thought,
 		"text":       decision.Text,
@@ -312,9 +312,9 @@ inboxDrained:
 	}}}
 }
 
-func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []agents.Event {
+func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react.Event {
 	thought, _ := event.Payload["thought"].(string)
-	isNative := event.Payload["strategy"] == agents.StrategyNativeTools.String()
+	isNative := event.Payload["strategy"] == react.StrategyNativeTools.String()
 	if thought != "" && !isNative {
 		a.Output("思考: " + thought)
 	}
@@ -323,7 +323,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 		if meta, ok := a.Registry.GetMeta(call.Name); ok {
 			risk = string(meta.RiskLevel)
 		}
-		ctx.Emit(agents.EventToolStart, map[string]any{
+		ctx.Emit(react.EventToolStart, map[string]any{
 			"name": call.Name, "arguments": call.Arguments, "id": call.ID, "risk_level": risk,
 		})
 		a.Output(fmt.Sprintf("行动: %s(%s)", call.Name, formatArguments(call.Arguments)))
@@ -335,7 +335,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 		start := time.Now()
 		if ctx.Run.CancelChecker != nil && ctx.Run.CancelChecker() {
 			observation := "[CANCELLED] 工具调用已取消"
-			ctx.Emit(agents.EventToolDone, map[string]any{
+			ctx.Emit(react.EventToolDone, map[string]any{
 				"name": call.Name, "arguments": call.Arguments, "result": observation,
 				"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": true,
 			})
@@ -357,7 +357,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 				}
 				observation = "[exit_plan_mode] 计划已获批准，计划模式已退出。" + note + "现在可以执行写入工具，请按计划实施。"
 			}
-			ctx.Emit(agents.EventToolDone, map[string]any{
+			ctx.Emit(react.EventToolDone, map[string]any{
 				"name": call.Name, "arguments": call.Arguments, "result": observation,
 				"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": false,
 			})
@@ -369,7 +369,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 			meta, ok := a.Registry.GetMeta(call.Name)
 			if !ok || !meta.ReadOnly {
 				observation := "[PLAN_MODE_BLOCKED] 计划模式下禁止调用写入/执行类工具 '" + call.Name + "'，只允许只读工具。"
-				ctx.Emit(agents.EventToolDone, map[string]any{
+				ctx.Emit(react.EventToolDone, map[string]any{
 					"name": call.Name, "arguments": call.Arguments, "result": observation,
 					"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": true,
 				})
@@ -437,7 +437,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 		if meta, ok := a.Registry.GetMeta(call.Name); ok {
 			risk = string(meta.RiskLevel)
 		}
-		ctx.Emit(agents.EventToolDone, map[string]any{
+		ctx.Emit(react.EventToolDone, map[string]any{
 			"name": call.Name, "arguments": call.Arguments, "result": observation,
 			"id": call.ID, "duration_ms": float64(time.Since(start).Microseconds()) / 1000,
 			"risk_level": risk, "error": err != nil,
@@ -478,7 +478,7 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 			if strings.TrimSpace(text) != "" {
 				answer := strings.TrimSpace(text)
 				ctx.LastAnswer = &answer
-				return []agents.Event{{Type: agents.EventAnswerReady}}
+				return []react.Event{{Type: react.EventAnswerReady}}
 			}
 		}
 	}
@@ -489,10 +489,10 @@ func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []age
 				"任务完成后给出完整答案，说明验证结果或尚未解决的限制。",
 		})
 	}
-	return []agents.Event{{Type: agents.EventToolsDone}}
+	return []react.Event{{Type: react.EventToolsDone}}
 }
 
-func (a *Agent) onRecover(ctx *agents.Context, event *agents.Event) []agents.Event {
+func (a *Agent) onRecover(ctx *react.Context, event *react.Event) []react.Event {
 	payload := event.Payload
 	if unsupported, ok := payload["unsupported_capability"].(string); ok && (unsupported == "tool_calling" || unsupported == "json_mode") {
 		ctx.Memory.SessionCaps.MarkFailed(unsupported, 1)
@@ -505,25 +505,25 @@ func (a *Agent) onRecover(ctx *agents.Context, event *agents.Event) []agents.Eve
 		}
 		a.Output("错误: " + detail)
 		ctx.FatalError = detail
-		return []agents.Event{{Type: agents.EventAbort}}
+		return []react.Event{{Type: react.EventAbort}}
 	}
 	if noTools, _ := payload["no_tools_no_text"].(bool); noTools {
 		if ctx.Run.JSONRetries < ctx.Run.MaxJSONRetries {
 			ctx.Run.JSONRetries++
-			a.emitRetryNudge(ctx, agents.RetryEmptyResponse, "empty native response")
-			return []agents.Event{{Type: agents.EventRoundReady}}
+			a.emitRetryNudge(ctx, react.RetryEmptyResponse, "empty native response")
+			return []react.Event{{Type: react.EventRoundReady}}
 		}
-		return []agents.Event{{Type: agents.EventAbort}}
+		return []react.Event{{Type: react.EventAbort}}
 	}
-	reason, _ := payload["reason"].(agents.RetryReason)
+	reason, _ := payload["reason"].(react.RetryReason)
 	detail, _ := payload["detail"].(string)
 	switch reason {
-	case agents.RetryEmptyResponse, agents.RetryParseError, agents.RetryClassifyError, agents.RetryTruncated:
-		kind := agents.RetryGateDecision(ctx.Run.JSONRetries, ctx.Run.MaxJSONRetries, ctx.Run.Strategy)
+	case react.RetryEmptyResponse, react.RetryParseError, react.RetryClassifyError, react.RetryTruncated:
+		kind := react.RetryGateDecision(ctx.Run.JSONRetries, ctx.Run.MaxJSONRetries, ctx.Run.Strategy)
 		if kind == "round" {
 			ctx.Run.JSONRetries++
 			a.emitRetryNudge(ctx, reason, detail)
-			return []agents.Event{{Type: agents.EventRoundReady}}
+			return []react.Event{{Type: react.EventRoundReady}}
 		}
 		if len(ctx.Steps) > 0 {
 			message := fmt.Sprintf("JSON parse failed: %s", detail)
@@ -537,12 +537,12 @@ func (a *Agent) onRecover(ctx *agents.Context, event *agents.Event) []agents.Eve
 			answer = "模型未返回可用的最终答案，请重试。"
 		}
 		ctx.LastAnswer = a.joinPartialAnswer(ctx, answer)
-		return []agents.Event{{Type: agents.EventAnswerReady}}
+		return []react.Event{{Type: react.EventAnswerReady}}
 	}
-	return []agents.Event{{Type: agents.EventAbort}}
+	return []react.Event{{Type: react.EventAbort}}
 }
 
-func (a *Agent) maybeRemindBudget(ctx *agents.Context) {
+func (a *Agent) maybeRemindBudget(ctx *react.Context) {
 	budget := ctx.Run.TokenBudget
 	if budget == nil || *budget <= 0 {
 		return
@@ -559,7 +559,7 @@ func (a *Agent) maybeRemindBudget(ctx *agents.Context) {
 		}
 		ctx.Run.TokenReminders++
 		a.Output(fmt.Sprintf("[预算提醒] 已用 %d/%d tokens（%.0f%%）。", used, *budget, ratio*100))
-		ctx.Emit(agents.EventBudgetReminder, map[string]any{
+		ctx.Emit(react.EventBudgetReminder, map[string]any{
 			"used": used, "budget": *budget, "ratio": ratio,
 		})
 		ctx.Messages = append(ctx.Messages, domain.Message{
@@ -569,7 +569,7 @@ func (a *Agent) maybeRemindBudget(ctx *agents.Context) {
 	}
 }
 
-func (a *Agent) maybeWarnLoop(ctx *agents.Context) {
+func (a *Agent) maybeWarnLoop(ctx *react.Context) {
 	if ctx.Run.LoopWarnCount >= 2 {
 		return
 	}
@@ -589,7 +589,7 @@ func (a *Agent) maybeWarnLoop(ctx *agents.Context) {
 	ctx.Run.LoopWarnCount++
 	detail := "连续 3 次调用相同工具 '" + strings.SplitN(last[0], "|", 2)[0] + "'"
 	a.Output(fmt.Sprintf("[闭环检测 %d/2] %s", ctx.Run.LoopWarnCount, detail))
-	ctx.Emit(agents.EventLoopWarning, map[string]any{
+	ctx.Emit(react.EventLoopWarning, map[string]any{
 		"detail": detail, "warn_count": ctx.Run.LoopWarnCount,
 	})
 	ctx.Messages = append(ctx.Messages, domain.Message{
@@ -599,7 +599,7 @@ func (a *Agent) maybeWarnLoop(ctx *agents.Context) {
 	})
 }
 
-func (a *Agent) onVetoed(ctx *agents.Context, event *agents.Event) []agents.Event {
+func (a *Agent) onVetoed(ctx *react.Context, event *react.Event) []react.Event {
 	reason, _ := event.Payload["reason"].(string)
 	ctx.Messages = append(ctx.Messages, domain.Message{
 		Role:    "user",
@@ -608,7 +608,7 @@ func (a *Agent) onVetoed(ctx *agents.Context, event *agents.Event) []agents.Even
 	return nil
 }
 
-func (a *Agent) onEmitAnswer(ctx *agents.Context, _ *agents.Event) []agents.Event {
+func (a *Agent) onEmitAnswer(ctx *react.Context, _ *react.Event) []react.Event {
 	answer := ""
 	if ctx.LastAnswer != nil {
 		answer = *ctx.LastAnswer
@@ -622,12 +622,12 @@ func (a *Agent) onEmitAnswer(ctx *agents.Context, _ *agents.Event) []agents.Even
 		}
 		a.Memory.Conclude(ctx.Run.Question, answer, true)
 	}
-	ctx.Emit(agents.EventAnswerFinalized, map[string]any{"text": answer})
+	ctx.Emit(react.EventAnswerFinalized, map[string]any{"text": answer})
 	return nil
 }
 
-func (a *Agent) failTruncatedToolCalls(ctx *agents.Context) []agents.Event {
-	thought := agents.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
+func (a *Agent) failTruncatedToolCalls(ctx *react.Context) []react.Event {
+	thought := react.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
 	a.recordNativeToolCalls(ctx, thought)
 	errorText := "工具调用未执行：模型响应达到输出长度上限，工具参数可能被截断。请用更短、完整的参数重新发起调用。"
 	for _, call := range ctx.Tool.PendingToolCalls {
@@ -641,17 +641,17 @@ func (a *Agent) failTruncatedToolCalls(ctx *agents.Context) []agents.Event {
 		}
 	}
 	ctx.Tool.PendingToolCalls = nil
-	return []agents.Event{{Type: agents.EventRoundReady}}
+	return []react.Event{{Type: react.EventRoundReady}}
 }
 
-func (a *Agent) recordNativeToolCalls(ctx *agents.Context, thought string) {
+func (a *Agent) recordNativeToolCalls(ctx *react.Context, thought string) {
 	calls := ensureToolCallIDs(ctx.Tool.PendingToolCalls, ctx.Run.CurrentStep)
 	ctx.Tool.PendingToolCalls = calls
 	if len(ctx.Steps) > 0 {
 		ctx.Steps[len(ctx.Steps)-1].ToolCalls = append([]domain.ToolCall(nil), calls...)
 	}
 	if thought != "" {
-		ctx.Emit(agents.EventAnswerThought, map[string]any{"thought": thought})
+		ctx.Emit(react.EventAnswerThought, map[string]any{"thought": thought})
 		a.Output("思考: " + thought)
 	}
 	if a.Memory != nil && thought != "" {
@@ -667,34 +667,34 @@ func (a *Agent) recordNativeToolCalls(ctx *agents.Context, thought string) {
 	ctx.Messages = append(ctx.Messages, message)
 }
 
-func (a *Agent) degradeAndContinue(ctx *agents.Context) []agents.Event {
+func (a *Agent) degradeAndContinue(ctx *react.Context) []react.Event {
 	a.degradeCount++
 	if a.degradeCount > 3 {
 		a.Output("[策略降级] 超过最大降级次数，终止流程。")
-		return []agents.Event{{Type: agents.EventAbort}}
+		return []react.Event{{Type: react.EventAbort}}
 	}
-	ctx.Run.Strategy = agents.SelectStrategy(ctx.Memory.SessionCaps, a.Client.Caps)
+	ctx.Run.Strategy = react.SelectStrategy(ctx.Memory.SessionCaps, a.Client.Caps)
 	a.Output("[策略降级] → " + strategyName(ctx.Run.Strategy))
-	if ctx.Run.Strategy != agents.StrategyNativeTools {
+	if ctx.Run.Strategy != react.StrategyNativeTools {
 		newMessages := a.buildMessages(ctx, ctx.Run.Question)
 		if ctx.InitialCount <= len(ctx.Messages) {
 			ctx.Messages = append(newMessages, ctx.Messages[ctx.InitialCount:]...)
 			ctx.InitialCount = len(newMessages)
 		}
 	}
-	return []agents.Event{{Type: agents.EventRoundReady, Payload: map[string]any{"strategy": strategyName(ctx.Run.Strategy)}}}
+	return []react.Event{{Type: react.EventRoundReady, Payload: map[string]any{"strategy": strategyName(ctx.Run.Strategy)}}}
 }
 
-func (a *Agent) emitRetryNudge(ctx *agents.Context, reason agents.RetryReason, detail string) {
+func (a *Agent) emitRetryNudge(ctx *react.Context, reason react.RetryReason, detail string) {
 	switch reason {
-	case agents.RetryEmptyResponse:
+	case react.RetryEmptyResponse:
 		hint := ""
 		if a.Client.LastError != "" {
 			hint = fmt.Sprintf(" (LLM last_error: %s)", truncate(a.Client.LastError, 200))
 		}
 		a.Output(fmt.Sprintf("[重试 %d/%d] LLM 返回空响应%s。提示给出答案...", ctx.Run.JSONRetries, ctx.Run.MaxJSONRetries, hint))
 		ctx.Messages = append(ctx.Messages, domain.Message{Role: "user", Content: "请根据工具执行结果，直接给出清晰完整的最终答案。"})
-	case agents.RetryTruncated:
+	case react.RetryTruncated:
 		a.Output(fmt.Sprintf("[续写 %d/%d] 上一次回复达到输出长度上限，从断点继续", ctx.Run.JSONRetries, ctx.Run.MaxJSONRetries))
 		ctx.Run.PartialAnswer += ctx.LastResponseText
 		ctx.Messages = append(ctx.Messages, domain.Message{
@@ -721,7 +721,7 @@ func (a *Agent) emitRetryNudge(ctx *agents.Context, reason agents.RetryReason, d
 	}
 }
 
-func (a *Agent) joinPartialAnswer(ctx *agents.Context, text string) *string {
+func (a *Agent) joinPartialAnswer(ctx *react.Context, text string) *string {
 	partial := ctx.Run.PartialAnswer
 	ctx.Run.PartialAnswer = ""
 	body := text
@@ -737,7 +737,7 @@ func (a *Agent) joinPartialAnswer(ctx *agents.Context, text string) *string {
 	return &body
 }
 
-func (a *Agent) buildMessages(ctx *agents.Context, question string) []domain.Message {
+func (a *Agent) buildMessages(ctx *react.Context, question string) []domain.Message {
 	if a.MCPContextProvider != nil {
 		a.MCPContext = a.MCPContextProvider()
 	}
@@ -790,7 +790,7 @@ func (a *Agent) buildMessages(ctx *agents.Context, question string) []domain.Mes
 	}
 	systemRules := prompts.SystemRules(a.Client.Caps.SupportsThinking)
 	messages := prompts.AssembleMessages(systemRules, ctx.Tool.ToolsDesc, sections,
-		question+a.AttachmentNote, "", ctx.Run.Strategy != agents.StrategyNativeTools)
+		question+a.AttachmentNote, "", ctx.Run.Strategy != react.StrategyNativeTools)
 	out := make([]domain.Message, 0, len(messages))
 	for _, message := range messages {
 		role, _ := message["role"].(string)
@@ -938,8 +938,8 @@ func (a *Agent) ToolTodo() *tools.TodoList {
 	return a.Todo
 }
 
-func (a *Agent) toolsFor(strategy agents.CallingStrategy) []map[string]any {
-	if strategy != agents.StrategyNativeTools {
+func (a *Agent) toolsFor(strategy react.CallingStrategy) []map[string]any {
+	if strategy != react.StrategyNativeTools {
 		return []map[string]any{}
 	}
 	return a.Registry.ToOpenAITools(a.AgentID)
@@ -960,14 +960,14 @@ func appendJSONSection(messages []domain.Message) {
 	last.Content = content + "\n\n" + prompts.JSONFormatSection()
 }
 
-func (a *Agent) streamHandler(ctx *agents.Context) llm.TokenFunc {
-	if ctx.Run.Strategy != agents.StrategyNativeTools {
+func (a *Agent) streamHandler(ctx *react.Context) llm.TokenFunc {
+	if ctx.Run.Strategy != react.StrategyNativeTools {
 		return nil
 	}
 	return func(text string, reasoning bool) {
-		eventType := agents.EventStreamToken
+		eventType := react.EventStreamToken
 		if reasoning {
-			eventType = agents.EventStreamReasoning
+			eventType = react.EventStreamReasoning
 		}
 		ctx.Emit(eventType, map[string]any{"token": text})
 	}
@@ -1022,15 +1022,15 @@ func summarizeToolResult(result any) string {
 	}
 }
 
-func strategyName(strategy agents.CallingStrategy) string {
+func strategyName(strategy react.CallingStrategy) string {
 	switch strategy {
-	case agents.StrategyNativeTools:
-		return agents.StrategyNativeTools.String()
-	case agents.StrategyJSONMode:
+	case react.StrategyNativeTools:
+		return react.StrategyNativeTools.String()
+	case react.StrategyJSONMode:
 		return "JSON_MODE"
-	case agents.StrategyPromptJSON:
+	case react.StrategyPromptJSON:
 		return "PROMPT_JSON"
-	case agents.StrategyPlainText:
+	case react.StrategyPlainText:
 		return "PLAIN_TEXT"
 	default:
 		return ""

@@ -12,7 +12,7 @@ func (s *Server) handleContextSnapshot(w http.ResponseWriter, r *http.Request) {
 	if stepID == 0 {
 		stepID, _ = strconv.Atoi(r.PathValue("stepID"))
 	}
-	snapshot, err := s.Runtime.MemoryStore.GetSnapshot(sessionID, runID, stepID)
+	snapshot, err := s.Runtime.MemoryDB().GetSnapshot(sessionID, runID, stepID)
 	if err != nil || snapshot == nil {
 		writeError(w, http.StatusNotFound, "not_found", "No context snapshot for step")
 		return
@@ -27,7 +27,7 @@ func (s *Server) handleContextSnapshot(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleContextSteps(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sid")
 	runID := r.PathValue("runID")
-	steps, err := s.Runtime.MemoryStore.ListSnapshotSteps(sessionID, runID)
+	steps, err := s.Runtime.MemoryDB().ListSnapshotSteps(sessionID, runID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return

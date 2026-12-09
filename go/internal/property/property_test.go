@@ -12,48 +12,46 @@ import (
 	"testing/quick"
 	"unicode/utf8"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/app"
 	"agentnexus/internal/memory"
 	"agentnexus/internal/prompts"
+	"agentnexus/internal/react"
 	"agentnexus/internal/skills"
 	"agentnexus/internal/tools"
 )
 
-func quickConfig(maxCount int) *quick.Config {
-	// testing/quick.Config.Rand is a *math/rand.Rand, so the legacy package is
-	// required for a reproducible stream here.
-	return &quick.Config{MaxCount: maxCount, Rand: rand.New(rand.NewSource(20261207))}
+const reproducibleSeed = 20261207
+
+func reproducibleQuickConfig(maxCount int) *quick.Config {
+	return &quick.Config{MaxCount: maxCount, Rand: rand.New(rand.NewSource(reproducibleSeed))}
 }
 
-// --- FSM transition invariants ---------------------------------------------
-
 func TestFSMTransferTableInvariants(t *testing.T) {
-	if _, err := agents.NewStateMachine(agents.TransferTable); err != nil {
+	if _, err := react.NewStateMachine(react.TransferTable); err != nil {
 		t.Fatalf("NewStateMachine(TransferTable): %v", err)
 	}
 
 	type key struct {
-		state agents.State
-		event agents.EventType
+		state react.State
+		event react.EventType
 	}
 	seen := map[key]bool{}
-	exits := map[agents.State]bool{}
-	for _, transition := range agents.TransferTable {
+	exits := map[react.State]bool{}
+	for _, transition := range react.TransferTable {
 		entry := key{state: transition.State, event: transition.Event}
 		if seen[entry] {
 			t.Fatalf("duplicate transition state=%v event=%d", transition.State, transition.Event)
 		}
 		seen[entry] = true
 		exits[transition.State] = true
-		if transition.Next < agents.StateInit || transition.Next > agents.StateDone {
+		if transition.Next < react.StateInit || transition.Next > react.StateDone {
 			t.Fatalf("transition lands outside declared states: %+v", transition)
 		}
 	}
 
-	for state := agents.StateInit; state <= agents.StateDone; state++ {
-		if state == agents.StateDone {
-			for event := agents.EventNone; event <= agents.EventAnswerFinalized; event++ {
+	for state := react.StateInit; state <= react.StateDone; state++ {
+		if state == react.StateDone {
+			for event := react.EventNone; event <= react.EventAnswerFinalized; event++ {
 				if seen[key{state: state, event: event}] {
 					t.Fatalf("DONE must be absorbing, found event %d", event)
 				}
@@ -67,22 +65,22 @@ func TestFSMTransferTableInvariants(t *testing.T) {
 }
 
 func TestFSMDuplicateTransitionRowsAreRejected(t *testing.T) {
-	property := func(rows []agents.Transition) bool {
+	property := func(rows []react.Transition) bool {
 		if len(rows) == 0 {
 			return true
 		}
-		_, err := agents.NewStateMachine(append(rows, rows[len(rows)-1]))
-		return errors.Is(err, agents.ErrFSM)
+		_, err := react.NewStateMachine(append(rows, rows[len(rows)-1]))
+		return errors.Is(err, react.ErrFSM)
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestFSMAcceptsAnyKeyUniqueTable(t *testing.T) {
-	property := func(rows []agents.Transition) bool {
+	property := func(rows []react.Transition) bool {
 		seen := map[[2]int]bool{}
-		unique := make([]agents.Transition, 0, len(rows))
+		unique := make([]react.Transition, 0, len(rows))
 		for _, row := range rows {
 			key := [2]int{int(row.State), int(row.Event)}
 			if seen[key] {
@@ -91,58 +89,56 @@ func TestFSMAcceptsAnyKeyUniqueTable(t *testing.T) {
 			seen[key] = true
 			unique = append(unique, row)
 		}
-		machine, err := agents.NewStateMachine(unique)
-		return err == nil && machine.State() == agents.StateInit
+		machine, err := react.NewStateMachine(unique)
+		return err == nil && machine.State() == react.StateInit
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestFSMLookupStaysWithinSourceState(t *testing.T) {
-	machine, err := agents.NewStateMachine([]agents.Transition{
-		{State: agents.StateInit, Event: agents.EventStart, Next: agents.StateAwaitModel, Handler: "init"},
-		{State: agents.StateAwaitModel, Event: agents.EventStart, Next: agents.StateDone, Handler: "finish"},
+	machine, err := react.NewStateMachine([]react.Transition{
+		{State: react.StateInit, Event: react.EventStart, Next: react.StateAwaitModel, Handler: "init"},
+		{State: react.StateAwaitModel, Event: react.EventStart, Next: react.StateDone, Handler: "finish"},
 	})
 	if err != nil {
 		t.Fatalf("NewStateMachine: %v", err)
 	}
-	ctx := agents.NewContext()
+	ctx := react.NewContext()
 	initCalls := 0
-	handlers := map[string]agents.Handler{
-		"init": func(c *agents.Context, _ *agents.Event) []agents.Event {
+	handlers := map[string]react.Handler{
+		"init": func(c *react.Context, _ *react.Event) []react.Event {
 			initCalls++
 			if initCalls > 3 {
 				c.Run.CancelChecker = func() bool { return true }
 			}
-			return []agents.Event{{Type: agents.EventStart}}
+			return []react.Event{{Type: react.EventStart}}
 		},
-		"finish": func(c *agents.Context, _ *agents.Event) []agents.Event {
+		"finish": func(c *react.Context, _ *react.Event) []react.Event {
 			answer := "done"
 			c.LastAnswer = &answer
 			return nil
 		},
 	}
-	if _, _, err := machine.RunLoop(agents.Event{Type: agents.EventStart}, ctx, handlers); err != nil {
+	if _, _, err := machine.RunLoop(react.Event{Type: react.EventStart}, ctx, handlers); err != nil {
 		t.Fatalf("RunLoop: %v", err)
 	}
 	if initCalls != 1 {
 		t.Fatalf("Init transition fired %d times; lookup escaped the source state", initCalls)
 	}
-	if machine.State() != agents.StateDone {
+	if machine.State() != react.StateDone {
 		t.Fatalf("final state = %v, want DONE", machine.State())
 	}
 }
 
-// --- Capability selection monotonicity -------------------------------------
-
-func strategyRank(strategy agents.CallingStrategy) int {
+func strategyRank(strategy react.CallingStrategy) int {
 	switch strategy {
-	case agents.StrategyNativeTools:
+	case react.StrategyNativeTools:
 		return 3
-	case agents.StrategyJSONMode:
+	case react.StrategyJSONMode:
 		return 2
-	case agents.StrategyPromptJSON:
+	case react.StrategyPromptJSON:
 		return 1
 	default:
 		return 0
@@ -155,7 +151,7 @@ func TestCapabilitySupportImpliesProtocolAvailable(t *testing.T) {
 		"parallel_tool_calls", "vision", "system_role",
 	}
 	property := func(toolCalling, jsonMode, jsonSchema, thinking, parallel, vision bool) bool {
-		caps := agents.ModelCapabilities{
+		caps := react.ModelCapabilities{
 			SupportsToolCalling: toolCalling, SupportsJSONMode: jsonMode,
 			SupportsJSONSchema: jsonSchema, SupportsThinking: thinking,
 			SupportsParallelToolCalls: parallel, SupportsVision: vision,
@@ -165,19 +161,19 @@ func TestCapabilitySupportImpliesProtocolAvailable(t *testing.T) {
 			if !caps.Supports(feature) {
 				continue
 			}
-			if !agents.ProtocolAvailable(caps, feature) {
+			if !react.ProtocolAvailable(caps, feature) {
 				return false
 			}
 		}
 		return true
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestCapabilityStrategyNeverEscalatesOnFailures(t *testing.T) {
-	capsCases := []agents.ModelCapabilities{
+	capsCases := []react.ModelCapabilities{
 		{SupportsToolCalling: true, SupportsJSONMode: true},
 		{SupportsToolCalling: true, SupportsJSONMode: false},
 		{SupportsToolCalling: false, SupportsJSONMode: true},
@@ -192,12 +188,12 @@ func TestCapabilityStrategyNeverEscalatesOnFailures(t *testing.T) {
 	}
 	for _, caps := range capsCases {
 		for _, failures := range failureSets {
-			tracker := agents.NewSessionCapabilityTracker()
-			baseline := strategyRank(agents.SelectStrategy(tracker, caps))
+			tracker := react.NewSessionCapabilityTracker()
+			baseline := strategyRank(react.SelectStrategy(tracker, caps))
 			previous := baseline
 			for _, feature := range failures {
 				tracker.MarkFailed(feature, 1)
-				current := strategyRank(agents.SelectStrategy(tracker, caps))
+				current := strategyRank(react.SelectStrategy(tracker, caps))
 				if current > previous {
 					t.Fatalf("caps=%+v failures=%v escalated %d -> %d", caps, failures, previous, current)
 				}
@@ -205,23 +201,23 @@ func TestCapabilityStrategyNeverEscalatesOnFailures(t *testing.T) {
 			}
 			tracker.Reset("tool_calling")
 			tracker.Reset("json_mode")
-			if got := strategyRank(agents.SelectStrategy(tracker, caps)); got != baseline {
+			if got := strategyRank(react.SelectStrategy(tracker, caps)); got != baseline {
 				t.Fatalf("caps=%+v reset did not restore baseline %d, got %d", caps, baseline, got)
 			}
 		}
 	}
 
 	property := func(failures []uint8) bool {
-		caps := agents.ModelCapabilities{SupportsToolCalling: true, SupportsJSONMode: true}
-		tracker := agents.NewSessionCapabilityTracker()
-		previous := strategyRank(agents.SelectStrategy(tracker, caps))
+		caps := react.ModelCapabilities{SupportsToolCalling: true, SupportsJSONMode: true}
+		tracker := react.NewSessionCapabilityTracker()
+		previous := strategyRank(react.SelectStrategy(tracker, caps))
 		for _, raw := range failures {
 			feature := "json_mode"
 			if raw%2 == 0 {
 				feature = "tool_calling"
 			}
 			tracker.MarkFailed(feature, int(raw%3)+1)
-			current := strategyRank(agents.SelectStrategy(tracker, caps))
+			current := strategyRank(react.SelectStrategy(tracker, caps))
 			if current > previous {
 				return false
 			}
@@ -229,13 +225,13 @@ func TestCapabilityStrategyNeverEscalatesOnFailures(t *testing.T) {
 		}
 		return true
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestCapabilityTrackerAvailabilityIsMonotone(t *testing.T) {
-	tracker := agents.NewSessionCapabilityTracker()
+	tracker := react.NewSessionCapabilityTracker()
 	for _, maxRetries := range []int{1, 2, 5} {
 		available := true
 		for attempt := range 8 {
@@ -254,8 +250,6 @@ func TestCapabilityTrackerAvailabilityIsMonotone(t *testing.T) {
 		}
 	}
 }
-
-// --- Prompt assembly stability ---------------------------------------------
 
 func TestPromptSectionsAppearOnceAndQuestionLast(t *testing.T) {
 	cases := []struct {
@@ -324,7 +318,7 @@ func TestPromptProjectAndAppendixPreserved(t *testing.T) {
 		joined := strings.Join(rendered, "\n\n")
 		return strings.Contains(joined, project) && strings.Contains(joined, appendix)
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -351,7 +345,7 @@ func TestShortTermMessagesBoundedAndTokensConsistent(t *testing.T) {
 		}
 		return shortTerm.TokenCount() == expected
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -407,12 +401,10 @@ func TestShortTermReplaceRecomputesTokens(t *testing.T) {
 		}
 		return true
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
-
-// --- Skill router determinism ----------------------------------------------
 
 func routerEntries() []skills.Entry {
 	specs := []struct {
@@ -465,7 +457,7 @@ func TestSkillRouterRankingIsDeterministicAndOrdered(t *testing.T) {
 		}
 		return true
 	}
-	if err := quick.Check(property, quickConfig(120)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(120)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -480,7 +472,7 @@ func TestSkillRouterEmptyQueriesNeverRoute(t *testing.T) {
 		}
 		return len(service.Recommend(query, 0)) == 0
 	}
-	if err := quick.Check(property, quickConfig(80)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(80)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -496,8 +488,6 @@ func TestSkillRouterExcludesDisabledEntries(t *testing.T) {
 		}
 	}
 }
-
-// --- Subagent identity/message guards --------------------------------------
 
 func TestSubagentUnknownIdentityHasNoMessages(t *testing.T) {
 	runtime := &app.Runtime{}
@@ -519,8 +509,6 @@ func TestSubagentUnknownIdentityHasNoMessages(t *testing.T) {
 		t.Fatalf("failed sends registered phantom subagents: %#v", records)
 	}
 }
-
-// --- Token count monotonicity ----------------------------------------------
 
 func TestTokenCountEmptyAndNonNegative(t *testing.T) {
 	if got := memory.CountTokens(""); got != 0 {
@@ -547,12 +535,10 @@ func TestTokenCountIsMonotoneUnderAppendAndConcat(t *testing.T) {
 		}
 		return true
 	}
-	if err := quick.Check(property, quickConfig(100)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(100)); err != nil {
 		t.Fatal(err)
 	}
 }
-
-// --- Governance / RBAC guards ----------------------------------------------
 
 type callerResult struct {
 	name   string
@@ -668,12 +654,10 @@ func TestGovernanceRateLimitNeverRunsOverBudget(t *testing.T) {
 		}
 		return calls == expected && len(registry.AuditLog()) == attempted
 	}
-	if err := quick.Check(property, quickConfig(60)); err != nil {
+	if err := quick.Check(property, reproducibleQuickConfig(60)); err != nil {
 		t.Fatal(err)
 	}
 }
-
-// --- Explicit gaps ----------------------------------------------------------
 
 func TestCircuitBreakerProperties(t *testing.T) {
 	breaker := memory.NewCircuitBreaker(2, 0.01)

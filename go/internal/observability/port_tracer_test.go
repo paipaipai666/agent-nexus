@@ -13,7 +13,6 @@ import (
 )
 
 // Ports tests/unit/test_observability_tracer.py against internal/trace.
-
 func TestTraceStartSpanCreatesSpanPort(t *testing.T) {
 	manager := trace.NewManager("", 0)
 	ctx := manager.Start("task", nil)

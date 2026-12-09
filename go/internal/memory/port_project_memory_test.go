@@ -11,7 +11,6 @@ import (
 )
 
 // Ports tests/unit/test_project_memory.py for the Go ProjectMemory CRUD store.
-
 func TestProjectMemoryLayoutPort(t *testing.T) {
 	workspace := t.TempDir()
 	project, err := NewProjectMemory(workspace)
@@ -136,8 +135,8 @@ func TestProjectMemoryIndexTrimPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new project memory: %v", err)
 	}
-	// Go hardcodes MAX_INDEX_LINES = 200 (Python makes it configurable).
-	for index := range 205 {
+	const overflowEntries = maxIndexLines + 5
+	for index := range overflowEntries {
 		if _, err := project.AddEntry("memo", fmt.Sprintf("entry-%03d", index), ""); err != nil {
 			t.Fatalf("add %d: %v", index, err)
 		}

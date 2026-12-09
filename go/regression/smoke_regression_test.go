@@ -7,11 +7,11 @@ import (
 	"agentnexus/internal/prompts"
 
 	"agentnexus/internal/agent"
-	"agentnexus/internal/agents"
 	"agentnexus/internal/cli"
 	"agentnexus/internal/config"
 	"agentnexus/internal/llm"
 	"agentnexus/internal/memory"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 )
 
@@ -111,7 +111,7 @@ func TestCapabilitiesAndTracker(t *testing.T) {
 		t.Fatalf("configured capability not applied: %+v", capsEnabled)
 	}
 
-	tracker := agents.NewSessionCapabilityTracker()
+	tracker := react.NewSessionCapabilityTracker()
 	if !tracker.IsAvailable("tool_calling", true) {
 		t.Fatal("tool_calling should start available")
 	}

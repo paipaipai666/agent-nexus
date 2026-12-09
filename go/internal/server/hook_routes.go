@@ -3,11 +3,11 @@ package server
 import "net/http"
 
 func (s *Server) handleHooks(w http.ResponseWriter, r *http.Request) {
-	if s.Runtime.Hooks == nil {
+	if s.Runtime.HookService() == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"hooks": []any{}, "trusted_fingerprints": []string{}, "journal": []any{}, "errors": []string{}})
 		return
 	}
-	loaded, errors := s.Runtime.Hooks.Discover(true)
+	loaded, errors := s.Runtime.HookService().Discover(true)
 	hooks := []map[string]any{}
 	for _, item := range loaded {
 		matcher := ""
@@ -24,13 +24,13 @@ func (s *Server) handleHooks(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"hooks": hooks, "trusted_fingerprints": s.Runtime.Hooks.TrustedFingerprints(),
-		"journal": s.Runtime.Hooks.Journal(50), "errors": errors,
+		"hooks": hooks, "trusted_fingerprints": s.Runtime.HookService().TrustedFingerprints(),
+		"journal": s.Runtime.HookService().Journal(50), "errors": errors,
 	})
 }
 
 func (s *Server) handleHookTrust(w http.ResponseWriter, r *http.Request) {
-	if s.Runtime.Hooks == nil {
+	if s.Runtime.HookService() == nil {
 		writeError(w, http.StatusNotFound, "not_found", "hooks unavailable")
 		return
 	}
@@ -44,23 +44,23 @@ func (s *Server) handleHookTrust(w http.ResponseWriter, r *http.Request) {
 	}
 	switch request.Action {
 	case "approve":
-		if err := s.Runtime.Hooks.Approve(request.Fingerprint); err != nil {
+		if err := s.Runtime.HookService().Approve(request.Fingerprint); err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 			return
 		}
 	case "revoke":
-		if err := s.Runtime.Hooks.Revoke(request.Fingerprint); err != nil {
+		if err := s.Runtime.HookService().Revoke(request.Fingerprint); err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 			return
 		}
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error":   "unknown action '" + request.Action + "'",
-			"trusted": s.Runtime.Hooks.TrustedFingerprints(),
+			"trusted": s.Runtime.HookService().TrustedFingerprints(),
 		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "trusted": s.Runtime.Hooks.TrustedFingerprints(),
+		"ok": true, "trusted": s.Runtime.HookService().TrustedFingerprints(),
 	})
 }

@@ -97,8 +97,8 @@ type LLMClient struct {
     APIKey     string
     BaseURL    string
     Timeout    int
-    Caps       agents.ModelCapabilities
-    Tracker    *agents.SessionCapabilityTracker
+    Caps       react.ModelCapabilities
+    Tracker    *react.SessionCapabilityTracker
     MaxRetries int
     // LastUsage / LastError / LastToolCalls / LastReasoning / LastTruncated ...
 }
@@ -289,7 +289,7 @@ config
     ├──→ agent.LLMClient
     │       ├──→ llm.Provider (OpenAI / Anthropic)
     │       ├──→ capabilities.Discovery
-    │       ├──→ agents.ModelCapabilities
+    │       ├──→ react.ModelCapabilities
     │       └──→ trace.Manager
     ├──→ capabilities.Runtime
     ├──→ hooks.Manager

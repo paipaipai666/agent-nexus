@@ -14,7 +14,6 @@ import (
 
 // Ports tests/unit/test_audit_trail_completeness.py against tools.Registry and
 // app.Runtime audit state.
-
 func TestToolInvocationLoggedPort(t *testing.T) {
 	registry := tools.NewRegistry()
 	for index := range 3 {

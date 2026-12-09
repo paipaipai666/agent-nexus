@@ -10,37 +10,37 @@ import (
 	"strings"
 	"testing"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/hooks"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 )
 
 type toolFixture struct {
 	agent  *Agent
-	ctx    *agents.Context
-	events []*agents.Event
+	ctx    *react.Context
+	events []*react.Event
 }
 
 func newToolFixture(t *testing.T, registry *tools.Registry) *toolFixture {
 	t.Helper()
 	fixture := &toolFixture{
 		agent: &Agent{Registry: registry, AgentID: "agent", Output: func(string) {}},
-		ctx:   agents.NewContext(),
+		ctx:   react.NewContext(),
 	}
-	fixture.ctx.Steps = []agents.AgentStep{{StepID: 1}}
-	fixture.ctx.OnEmit = func(event *agents.Event, _ *agents.State, _ *agents.State) {
+	fixture.ctx.Steps = []react.AgentStep{{StepID: 1}}
+	fixture.ctx.OnEmit = func(event *react.Event, _ *react.State, _ *react.State) {
 		fixture.events = append(fixture.events, event)
 	}
 	return fixture
 }
 
 func (f *toolFixture) run() {
-	f.agent.onToolsRequested(f.ctx, &agents.Event{Type: agents.EventToolsRequested})
+	f.agent.onToolsRequested(f.ctx, &react.Event{Type: react.EventToolsRequested})
 }
 
-func (f *toolFixture) eventPayload(eventType agents.EventType) map[string]any {
+func (f *toolFixture) eventPayload(eventType react.EventType) map[string]any {
 	for index := len(f.events) - 1; index >= 0; index-- {
 		if f.events[index].Type == eventType {
 			return f.events[index].Payload
@@ -67,7 +67,7 @@ func TestToolExecutionReturnsString(t *testing.T) {
 	if !ran {
 		t.Fatalf("tool was not invoked")
 	}
-	payload := fixture.eventPayload(agents.EventToolDone)
+	payload := fixture.eventPayload(react.EventToolDone)
 	if payload == nil || payload["result"] != "result_text" {
 		t.Fatalf("tool done payload = %+v", payload)
 	}
@@ -92,7 +92,7 @@ func TestToolExecutionReturnsDictAsIs(t *testing.T) {
 	fixture.ctx.Tool.PendingToolCalls = []domain.ToolCall{{ID: "c1", Name: "t", Arguments: map[string]any{}}}
 	fixture.run()
 
-	payload := fixture.eventPayload(agents.EventToolDone)
+	payload := fixture.eventPayload(react.EventToolDone)
 	if payload == nil || !reflect.DeepEqual(payload["result"], want) {
 		t.Fatalf("tool done payload = %+v, want result %+v", payload, want)
 	}
@@ -109,7 +109,7 @@ func TestToolExecutionErrorSurfacesWithToolName(t *testing.T) {
 	fixture.ctx.Tool.PendingToolCalls = []domain.ToolCall{{ID: "c1", Name: "my_tool", Arguments: map[string]any{}}}
 	fixture.run()
 
-	payload := fixture.eventPayload(agents.EventToolDone)
+	payload := fixture.eventPayload(react.EventToolDone)
 	if payload == nil {
 		t.Fatalf("no tool done event")
 	}
@@ -152,7 +152,7 @@ func TestHookAbortBlocksToolExecution(t *testing.T) {
 	if ran {
 		t.Fatalf("tool ran despite hook abort")
 	}
-	payload := fixture.eventPayload(agents.EventToolDone)
+	payload := fixture.eventPayload(react.EventToolDone)
 	if payload == nil || payload["error"] != true {
 		t.Fatalf("tool done payload = %+v", payload)
 	}
@@ -252,7 +252,7 @@ func TestExecuteToolCancelCheckerRaises(t *testing.T) {
 	if ran {
 		t.Fatal("tool ran after cancellation")
 	}
-	payload := fixture.eventPayload(agents.EventToolDone)
+	payload := fixture.eventPayload(react.EventToolDone)
 	if payload == nil || payload["error"] != true || !strings.Contains(fmt.Sprint(payload["result"]), "CANCELLED") {
 		t.Fatalf("cancel payload = %+v", payload)
 	}

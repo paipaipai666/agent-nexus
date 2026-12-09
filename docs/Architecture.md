@@ -20,7 +20,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │           agent.Agent (FSM 驱动)                             │
-│  6 状态 × 14 转移规则 (go/internal/agents)                   │
+│  6 状态 × 14 转移规则 (go/internal/react)                   │
 │  CallingStrategy 三级: Native → JSON → Prompt JSON          │
 │  agent.LLMClient (OpenAI/Anthropic 流式, 3 次重试)           │
 │  工具按批顺序执行；max_steps 到达后以答案收尾                 │
@@ -46,7 +46,7 @@ go/
 ├── cmd/nexus                ── CLI 入口
 ├── cmd/agentnexus           ── 桌面端后端入口
 ├── internal/agent           ── ReAct 执行循环、LLM 客户端、工具调用
-├── internal/agents          ── FSM、转移表、决策函数、能力追踪
+├── internal/react          ── FSM、转移表、决策函数、能力追踪
 ├── internal/app             ── Runtime 依赖组装与会话生命周期
 ├── internal/capabilities    ── 能力探测缓存与运行时状态
 ├── internal/cli             ── Cobra CLI 与 Bubble Tea TUI

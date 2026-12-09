@@ -201,18 +201,9 @@
 | `budget_high_value_max_tokens` | `200000` | 范围 10000–2000000 |
 | `budget_exceed_strategy` | `compress` | |
 
-## 模块选择
+## 组件装配
 
-```yaml
-modules:
-  agent:         { enabled: true }
-  short_term:    { enabled: true }
-  long_term:     { enabled: true }
-  evaluation:    { enabled: true }
-  observability: { enabled: true }
-```
-
-每项支持 `enabled` 和 `factory`。Go 运行时按固定组件装配，`factory` 仅被解析，没有工厂加载器。详见 [运行时模块](Runtime-Modules.md)。
+运行时在 `app.NewRuntime` 与 `app.Session` 中按固定顺序装配组件，没有任何配置开关可以禁用或替换它们。旧配置里的 `modules:` 块会被忽略。详见 [运行时模块](Runtime-Modules.md)。
 
 ## Persona
 

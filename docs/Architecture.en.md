@@ -21,7 +21,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │           agent.Agent (FSM driven)                         │
-│  6 states × 14 transition rules (go/internal/agents)       │
+│  6 states × 14 transition rules (go/internal/react)       │
 │  CallingStrategy 3-tier: Native → JSON → Prompt JSON       │
 │  agent.LLMClient (OpenAI/Anthropic streaming, 3 retries)   │
 │  Batched sequential tools; max_steps ends with an answer   │
@@ -49,7 +49,7 @@ go/
 ├── cmd/nexus                ── CLI entry point
 ├── cmd/agentnexus           ── desktop backend entry point
 ├── internal/agent           ── ReAct loop, LLM client, tool execution
-├── internal/agents          ── FSM, transition table, decisions, capability tracking
+├── internal/react          ── FSM, transition table, decisions, capability tracking
 ├── internal/app             ── runtime dependency assembly and session lifecycle
 ├── internal/capabilities    ── capability probe cache and runtime state
 ├── internal/cli             ── Cobra CLI and Bubble Tea TUI

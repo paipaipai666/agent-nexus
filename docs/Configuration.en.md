@@ -201,18 +201,9 @@ Judge resolution: `judge_model` → legacy Judge fields (if any is set) → acti
 | `budget_high_value_max_tokens` | `200000` | Range 10000–2000000 |
 | `budget_exceed_strategy` | `compress` | |
 
-## Module Selection
+## Composition
 
-```yaml
-modules:
-  agent:         { enabled: true }
-  short_term:    { enabled: true }
-  long_term:     { enabled: true }
-  evaluation:    { enabled: true }
-  observability: { enabled: true }
-```
-
-Each entry supports `enabled` and `factory`. The Go runtime assembles fixed components; `factory` is parsed but no factory loader exists. See [Runtime Modules](Runtime-Modules.md).
+The runtime assembles a fixed set of components in `app.NewRuntime` and `app.Session`; there is no configuration switch that disables or replaces them. A `modules:` block in an existing config file is ignored. See [Runtime modules](Runtime-Modules.md).
 
 ## Persona
 

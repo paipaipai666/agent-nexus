@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/capabilities"
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/llm"
+	"agentnexus/internal/react"
 )
 
 const maxRetries = 3
@@ -33,8 +33,8 @@ type LLMClient struct {
 	APIKey     string
 	BaseURL    string
 	Timeout    int
-	Caps       agents.ModelCapabilities
-	Tracker    *agents.SessionCapabilityTracker
+	Caps       react.ModelCapabilities
+	Tracker    *react.SessionCapabilityTracker
 	MaxRetries int
 
 	LastUsage        domain.Usage
@@ -57,24 +57,28 @@ var providerHealthMap = map[string]providerHealth{}
 
 func NewLLMClient(cfg *config.Config) *LLMClient {
 	model, baseURL, apiKey, timeout := cfg.ActiveProfile()
-	caps := DetectCapabilities(cfg, model, baseURL)
-	if snapshot := capabilities.NewDiscovery(model, baseURL, apiKey, nil).Snapshot(); snapshot.Result != nil {
-		caps = applyEvidence(caps, snapshot.Result)
-	}
 	return &LLMClient{
 		Provider:   llm.SelectProvider(baseURL),
 		Model:      model,
 		APIKey:     apiKey,
 		BaseURL:    baseURL,
 		Timeout:    timeout,
-		Caps:       caps,
-		Tracker:    agents.NewSessionCapabilityTracker(),
+		Caps:       ResolveCapabilities(cfg, model, baseURL, apiKey),
+		Tracker:    react.NewSessionCapabilityTracker(),
 		MaxRetries: maxRetries,
 	}
 }
 
-func DetectCapabilities(cfg *config.Config, model, baseURL string) agents.ModelCapabilities {
-	caps := agents.DefaultCapabilities()
+func ResolveCapabilities(cfg *config.Config, model, baseURL, apiKey string) react.ModelCapabilities {
+	caps := DetectCapabilities(cfg, model, baseURL)
+	if snapshot := capabilities.NewDiscovery(model, baseURL, apiKey, nil).Snapshot(); snapshot.Result != nil {
+		caps = applyEvidence(caps, snapshot.Result)
+	}
+	return caps
+}
+
+func DetectCapabilities(cfg *config.Config, model, baseURL string) react.ModelCapabilities {
+	caps := react.DefaultCapabilities()
 	caps.UnknownFeatures = map[string]struct{}{"tool_calling": {}, "json_mode": {}, "parallel_tool_calls": {}}
 	if cfg.ModelToolCalling != nil {
 		caps.SupportsToolCalling = *cfg.ModelToolCalling
@@ -132,7 +136,7 @@ func DetectCapabilities(cfg *config.Config, model, baseURL string) agents.ModelC
 	return caps
 }
 
-func applyEvidence(caps agents.ModelCapabilities, values map[string]bool) agents.ModelCapabilities {
+func applyEvidence(caps react.ModelCapabilities, values map[string]bool) react.ModelCapabilities {
 	if supported, exists := values["tool_calling"]; exists {
 		caps.SupportsToolCalling = supported
 		delete(caps.UnknownFeatures, "tool_calling")
@@ -172,7 +176,7 @@ func (c *LLMClient) Think(ctx context.Context, messages []domain.Message, tools 
 
 	providerTools := []map[string]any(nil)
 	parallel := (*bool)(nil)
-	if len(tools) > 0 && c.Tracker.IsAvailable("tool_calling", agents.ProtocolAvailable(c.Caps, "tool_calling")) {
+	if len(tools) > 0 && c.Tracker.IsAvailable("tool_calling", react.ProtocolAvailable(c.Caps, "tool_calling")) {
 		providerTools = tools
 		if c.Tracker.IsAvailable("parallel_tool_calls", c.Caps.SupportsParallelToolCalls) {
 			value := true
@@ -182,7 +186,7 @@ func (c *LLMClient) Think(ctx context.Context, messages []domain.Message, tools 
 	reasoningEffort := c.reasoningEffort(thinking, effort)
 	providerFormat := map[string]any(nil)
 	if responseFormat != nil {
-		if c.Tracker.IsAvailable("json_mode", agents.ProtocolAvailable(c.Caps, "json_mode")) {
+		if c.Tracker.IsAvailable("json_mode", react.ProtocolAvailable(c.Caps, "json_mode")) {
 			providerFormat = responseFormat
 		}
 	}

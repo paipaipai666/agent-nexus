@@ -9,7 +9,7 @@ import (
 
 func (s *Server) handleEvalDatasets(w http.ResponseWriter, r *http.Request) {
 	datasets := []map[string]any{}
-	directories := []string{filepath.Join(s.Runtime.Config.TracesDir, "..", "tests", "evals"), "tests/evals"}
+	directories := []string{filepath.Join(s.Runtime.Settings().TracesDir, "..", "tests", "evals"), "tests/evals"}
 	for _, directory := range directories {
 		entries, err := os.ReadDir(directory)
 		if err != nil {
@@ -40,7 +40,7 @@ func (s *Server) handleEvalDatasets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEvalReports(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"reports": s.Runtime.Eval.ListReports()})
+	writeJSON(w, http.StatusOK, map[string]any{"reports": s.Runtime.EvalService().ListReports()})
 }
 
 func (s *Server) handleEvalCompare(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +52,7 @@ func (s *Server) handleEvalCompare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	result, err := s.Runtime.Eval.CompareReports(request.Baseline, request.Candidate)
+	result, err := s.Runtime.EvalService().CompareReports(request.Baseline, request.Candidate)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
@@ -63,12 +63,12 @@ func (s *Server) handleEvalCompare(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEvalTasks(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tasks": s.Runtime.Eval.ListTasks(query.Get("category"), query.Get("difficulty"), query.Get("eval_type")),
+		"tasks": s.Runtime.EvalService().ListTasks(query.Get("category"), query.Get("difficulty"), query.Get("eval_type")),
 	})
 }
 
 func (s *Server) handleEvalTask(w http.ResponseWriter, r *http.Request) {
-	task := s.Runtime.Eval.GetTask(r.PathValue("taskID"))
+	task := s.Runtime.EvalService().GetTask(r.PathValue("taskID"))
 	if task == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Task not found: "+r.PathValue("taskID"))
 		return
@@ -77,7 +77,7 @@ func (s *Server) handleEvalTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEvalValidate(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.Runtime.Eval.ValidateDataset())
+	writeJSON(w, http.StatusOK, s.Runtime.EvalService().ValidateDataset())
 }
 
 func (s *Server) handleEvalRunTask(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +88,7 @@ func (s *Server) handleEvalRunTask(w http.ResponseWriter, r *http.Request) {
 	if request.NTrials <= 0 {
 		request.NTrials = 1
 	}
-	result, err := s.Runtime.Eval.RunTask(r.Context(), r.PathValue("taskID"), request.NTrials)
+	result, err := s.Runtime.EvalService().RunTask(r.Context(), r.PathValue("taskID"), request.NTrials)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
@@ -97,11 +97,11 @@ func (s *Server) handleEvalRunTask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleEvalSuites(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"suites": s.Runtime.Eval.ListSuites()})
+	writeJSON(w, http.StatusOK, map[string]any{"suites": s.Runtime.EvalService().ListSuites()})
 }
 
 func (s *Server) handleEvalSuite(w http.ResponseWriter, r *http.Request) {
-	suite := s.Runtime.Eval.GetSuite(r.PathValue("suiteName"))
+	suite := s.Runtime.EvalService().GetSuite(r.PathValue("suiteName"))
 	if suite == nil {
 		writeError(w, http.StatusNotFound, "not_found", "Suite not found: "+r.PathValue("suiteName"))
 		return
@@ -121,7 +121,7 @@ func (s *Server) handleEvalRunSuite(w http.ResponseWriter, r *http.Request) {
 	if request.Concurrency <= 0 {
 		request.Concurrency = 4
 	}
-	result, err := s.Runtime.Eval.RunSuite(r.Context(), r.PathValue("suiteName"), request.NTrials, request.Concurrency)
+	result, err := s.Runtime.EvalService().RunSuite(r.Context(), r.PathValue("suiteName"), request.NTrials, request.Concurrency)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
@@ -132,7 +132,7 @@ func (s *Server) handleEvalRunSuite(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEvalBaseline(w http.ResponseWriter, r *http.Request) {
 	suiteName := r.PathValue("suiteName")
 	if r.Method == http.MethodGet {
-		baseline := s.Runtime.Eval.LoadBaseline(suiteName)
+		baseline := s.Runtime.EvalService().LoadBaseline(suiteName)
 		if baseline == nil {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"suite_name": suiteName, "exists": false, "message": "No baseline saved yet",
@@ -143,12 +143,12 @@ func (s *Server) handleEvalBaseline(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, baseline)
 		return
 	}
-	result, err := s.Runtime.Eval.RunSuite(r.Context(), suiteName, 1, 4)
+	result, err := s.Runtime.EvalService().RunSuite(r.Context(), suiteName, 1, 4)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	path, err := s.Runtime.Eval.SaveBaseline(suiteName, *result)
+	path, err := s.Runtime.EvalService().SaveBaseline(suiteName, *result)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -158,14 +158,14 @@ func (s *Server) handleEvalBaseline(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleEvalCompareBaseline(w http.ResponseWriter, r *http.Request) {
 	suiteName := r.PathValue("suiteName")
-	result, err := s.Runtime.Eval.RunSuite(r.Context(), suiteName, 1, 4)
+	result, err := s.Runtime.EvalService().RunSuite(r.Context(), suiteName, 1, 4)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, s.Runtime.Eval.CompareWithBaseline(suiteName, *result))
+	writeJSON(w, http.StatusOK, s.Runtime.EvalService().CompareWithBaseline(suiteName, *result))
 }
 
 func (s *Server) handleEvalStats(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.Runtime.Eval.Stats())
+	writeJSON(w, http.StatusOK, s.Runtime.EvalService().Stats())
 }

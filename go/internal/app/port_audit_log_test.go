@@ -12,7 +12,6 @@ import (
 // Ports tests/unit/test_observability_audit_log.py. The Python
 // ThreadSafeAuditLog container is replaced by Runtime.Audit with
 // RecordAudit/AuditSnapshot.
-
 func TestRecordAuditAppendsPort(t *testing.T) {
 	runtime := &Runtime{}
 	if len(runtime.AuditSnapshot()) != 0 {

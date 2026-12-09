@@ -194,7 +194,6 @@ func approximatePValue(r float64, n int) float64 {
 		return 0
 	}
 	t := r * math.Sqrt(float64(n-2)/(1-r*r))
-	// Two-sided normal approximation; Python returns 0 without scipy.
 	z := math.Abs(t)
 	p := 2 * (1 - 0.5*(1+math.Erf(z/math.Sqrt2)))
 	return math.Round(p*10000) / 10000

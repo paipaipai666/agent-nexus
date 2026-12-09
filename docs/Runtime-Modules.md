@@ -1,88 +1,57 @@
 # 运行时模块
 
-`go/internal/config` 定义了 `modules` 配置块，`go/internal/app` 负责实际装配。当前 Go 运行时采用**固定组合**：组件在 `app.NewRuntime` 与 `initializeSession` 中按代码顺序创建，`modules.*.enabled` 不会关闭组件，`factory` 也没有加载器。
+装配是固定的。`go/internal/app` 在 `NewRuntime` 与 `Session.initializeSession` 中按代码顺序创建组件，没有配置开关能禁用或替换它们，也没有工厂加载机制。旧配置里的 `modules:` 块会被静默忽略。要改变装配，改这两个函数并重新编译。
 
-## 配置
+## 装配顺序
 
-```yaml
-modules:
-  agent:
-    enabled: true
-  short_term:
-    enabled: true
-  long_term:
-    enabled: true
-  evaluation:
-    enabled: true
-  observability:
-    enabled: true
-```
-
-| 模块 | 默认启用 | Go 中的实际实现 |
-| --- | --- | --- |
-| `agent` | `true` | `go/internal/agent` + `go/internal/agents` 状态机 |
-| `short_term` | `true` | `go/internal/memory` 的 `ShortTerm` |
-| `long_term` | `true` | `go/internal/memory` 的 `LongTerm`，SQLite 存储 |
-| `evaluation` | `true` | `go/internal/eval` |
-| `observability` | `true` | `go/internal/trace` 与工具审计 |
-
-每项还接受 `factory` 字段，但 Go 没有工厂注册或反射加载机制，值会被解析后忽略。显式写出的模块块若省略 `enabled`，按 `true` 解析。
-
-## 启动装配
-
-`app.NewRuntime(cfg)` 固定创建：
+`app.NewRuntime(cfg)` 依次创建：
 
 ```text
 store.OpenMemory(cfg.MemoryDBPath)
-skills.FromConfig(...)
-hooks.NewManager(...)
-mcp.NewManager(cfg)
-eval.NewService(cfg.TracesDir, ...)
+skills.FromConfig + skills.NewService
+hooks.NewManager
+mcp.NewManager
+eval.NewService（Runner 回填为 Runtime.evalRunner）
 ```
 
 `initializeSession` 再为每个会话创建：
 
 ```text
-memory.NewShortTerm(...)
-memory.NewLongTerm(...)
-memory.NewManager(...)
-tools.NewRegistry() + Toolkit
-agent.New(...)
+store.NewVersionManager
+tools.NewTodoList（直接复用 MemoryStore 的 *sql.DB）
+agent.NewLLMClient
+memory.NewShortTerm / NewLongTerm / NewManager
+tools.NewRegistry + SetApprover
+tools.NewToolkit + RegisterCoreTools + RegisterWebTools + MCP.RegisterTools + registerSubagentTool + registerPlanModeTool
+agent.New（注入 Hooks / PlanMode / Confirm / ApprovePlan / ContextRecorder / MCPContextProvider）
 ```
 
-`nexus serve` 在启动时额外调用 `runtime.MCP.Start()`。
+`nexus serve` 启动时额外调用 `runtime.MCP.Start()`。`Runtime.Close()` 逆序关闭会话记忆管理器、MCP 客户端与记忆数据库。
 
-`Runtime.Close()` 停止已创建会话的记忆管理器后台抽取，关闭 MCP 客户端、记忆数据库与目录数据库。
+## 组件与实现包
 
-## 关闭模块的行为
+| 能力 | 实现包 | 持有者 |
+| --- | --- | --- |
+| Agent 执行循环 | `internal/agent` | `Session.Agent` |
+| ReAct 状态机与决策 | `internal/react` | 由 `agent.Agent` 驱动 |
+| 短期记忆 | `internal/memory`（`ShortTerm`） | `Session.Memory` |
+| 长期记忆 | `internal/memory`（`LongTerm`，SQLite） | `Session.Memory` |
+| 评估 | `internal/eval` | `Runtime.Eval` |
+| 观测 | `internal/trace` + `internal/observability` | `agent.Tracer`、`tools.Registry` 审计 |
 
-由于组件固定创建：
+## 替换一个实现
 
-- `modules.agent.enabled: false` 不会移除 agent；会话仍按代码路径装配
-- `modules.short_term.enabled: false` 不会跳过短期记忆
-- `modules.long_term.enabled: false` 不会跳过长期记忆
-- `modules.evaluation.enabled: false` 不会禁用评测路由
-- `modules.observability.enabled: false` 不会关闭 trace 或工具审计
-
-需要真正禁用某项能力时，使用对应的功能配置（如 `mcp_enabled`、`shell_enabled`），或修改 `app.NewRuntime` / `initializeSession` 的装配代码。
-
-## 替代实现
-
-Go 没有“在配置中声明替代实现”的机制：
-
-- 没有配置声明式替代实现、工厂注册、模块上下文或热替换机制
-- 没有统一的模块加载/不可用错误类型
-- 不存在运行中热替换
-
-替代 agent、记忆、评测或观测实现的方式是实现对应包已导出的接口，并在 `app.NewRuntime` 或 `initializeSession` 的组装边界替换构造调用，然后重新编译。当前代码中的具体耦合点：
+Go 没有声明式替换机制。替换方式是改装配函数里的构造调用，然后重新编译。以下是当前的具体耦合点：
 
 | 组件 | 组装位置 |
 | --- | --- |
-| Agent | `app.initializeSession` → `agent.New` |
-| 短期记忆 | `app.initializeSession` → `memory.NewShortTerm` |
-| 长期记忆 | `app.initializeSession` → `memory.NewLongTerm` |
-| 评测 | `app.NewRuntime` → `eval.NewService` |
-| 观测 | `agent.New` 使用的 tracer 与 `tools.Registry` 审计 |
+| Agent | `app.Session.initializeSession` → `agent.New` |
+| 短期记忆 | `app.Session.initializeSession` → `memory.NewShortTerm` |
+| 长期记忆 | `app.Session.initializeSession` → `memory.NewLongTerm` |
+| 评估 | `app.NewRuntime` → `eval.NewService` |
+| 观测 | `agent.New` 内的 tracer 与 `tools.Registry` 审计 |
+
+服务读取统一走 `Runtime` 的访问器：`Settings`、`SkillService`、`MCPService`、`HookService`、`EvalService`、`MemoryDB`。配置更新只能走 `Runtime.ApplyConfig`，它替换配置快照并重建各会话的 LLM 客户端。
 
 ## 不可用错误
 
@@ -92,13 +61,14 @@ Go 没有“在配置中声明替代实现”的机制：
 {"error": {"code": "module_unavailable", ...}}
 ```
 
-HTTP 状态为 503。该错误来自数据库/初始化失败，不是 `modules` 开关。其他组件没有统一的 `ModuleUnavailable` 类型。
+HTTP 状态为 503。该错误来自数据库或初始化失败，不是配置开关。其他组件没有统一的 `ModuleUnavailable` 类型。
+
+## 依赖方向
+
+包级依赖方向由 `go/guard/import_direction_test.go` 固化：新增跨层 import 会先让该测试变红，只有显式声明在允许矩阵里才能通过。源码注释由 `go/guard/comments_test.go` 固化：除声明上的文档注释与机器指令外，任何 `//` 注释都会让测试失败。
 
 ## 验证
 
 ```text
-go test ./internal/config
-go test ./internal/app
+go test ./internal/config ./internal/app ./guard
 ```
-
-配置测试覆盖默认值、环境变量填充与校验边界；应用测试覆盖运行时装配、会话初始化与关闭。

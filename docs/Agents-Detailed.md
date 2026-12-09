@@ -6,7 +6,7 @@
 
 AgentNexus 的代理系统分为两个 Go 包：
 
-- `go/internal/agents`：转移表驱动的有限状态机（FSM）、状态/事件类型、决策纯函数、模型能力与策略选择。
+- `go/internal/react`：转移表驱动的有限状态机（FSM）、状态/事件类型、决策纯函数、模型能力与策略选择。
 - `go/internal/agent`：`agent.Agent` 执行循环、`LLMClient`、工具调用、消息构建与事件发布。
 
 **设计哲学**：6 个状态、14 条转移规则。状态只承载"需要等待外部输入、且同一事件在不同情境下需要不同处理"的地方；参数准备、JSON 解析、分类这些"做完下一步必然"的步骤一律收进纯函数（`agents/decisions.go`），避免转移表膨胀。
@@ -45,7 +45,7 @@ AgentNexus 的代理系统分为两个 Go 包：
 
 ## 核心类型
 
-**文件**：`go/internal/agents/types.go`
+**文件**：`go/internal/react/types.go`
 
 ### CallingStrategy（调用策略）
 
@@ -101,7 +101,7 @@ func SelectStrategy(sessionCaps *SessionCapabilityTracker, caps ModelCapabilitie
 
 ## 转移表
 
-**文件**：`go/internal/agents/transitions.go`
+**文件**：`go/internal/react/transitions.go`
 
 14 条转移规则定义完整的状态机行为：
 
@@ -128,7 +128,7 @@ var TransferTable = []Transition{
 
 ## FSM 引擎
 
-**文件**：`go/internal/agents/fsm.go`
+**文件**：`go/internal/react/fsm.go`
 
 ```go
 type Handler func(*Context, *Event) []Event
@@ -184,7 +184,7 @@ type Agent struct {
     MaxSteps     int
     AgentID      string
     Output       func(string)
-    OnEvent      func(*agents.Event, *agents.State, *agents.State)
+    OnEvent      func(*react.Event, *react.State, *react.State)
     SkillContext string
     MCPContext   string
     Todo         *tools.TodoList
@@ -197,7 +197,7 @@ type Agent struct {
 }
 
 func New(cfg *config.Config, client *LLMClient, registry *tools.Registry, workspace string) *Agent
-func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, error)
+func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, error)
 ```
 
 ### 关键属性
@@ -218,8 +218,8 @@ func (a *Agent) Run(ctx context.Context, question string) (*agents.ReActResult, 
 ### 运行流程
 
 1. `Run` 创建 `trace.Context`，触发 `user_prompt_submit` 与 `agent_start` 钩子；
-2. `agents.NewContext()` 初始化 `RunState`、`Strategy`、`CancelChecker`；
-3. `agents.NewStateMachine(agents.TransferTable)` 后执行 `RunLoop`；
+2. `react.NewContext()` 初始化 `RunState`、`Strategy`、`CancelChecker`；
+3. `react.NewStateMachine(react.TransferTable)` 后执行 `RunLoop`；
 4. 若 `ctx.FatalError` 非空则返回错误（取消优先返回 `ctx.Err()`）；
 5. 触发 `agent_stop` / `agent_end` 钩子并结束 trace。
 
@@ -256,7 +256,7 @@ func (c *LLMClient) Think(
 **文件**：`go/internal/agent/agent.go`（`onToolsRequested`）与 `go/internal/tools/registry.go`
 
 ```go
-func (a *Agent) onToolsRequested(ctx *agents.Context, event *agents.Event) []agents.Event
+func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react.Event
 func (r *Registry) Invoke(name string, params map[string]any, caller string) (any, error)
 ```
 
@@ -320,14 +320,14 @@ EventToolDone 旁路事件 + 观察消息写入上下文
 | `Classify(data any)` | 归类为 `tool_call` / `answer` / `error` |
 | `ExtractAnswer(text string)` | 从解析结果或 `"answer"` 字段提取答案 |
 
-`agents.InterpretNative` 与 `agents.InterpretJSON` 消费解析结果，返回 `ModelDecision`（`tools` / `answer` / `fault`）。`RetryGateDecision` 根据 `JSONRetries` 与 `MaxJSONRetries` 决定继续 `round` 还是 salvage 成答案。
+`react.InterpretNative` 与 `react.InterpretJSON` 消费解析结果，返回 `ModelDecision`（`tools` / `answer` / `fault`）。`RetryGateDecision` 根据 `JSONRetries` 与 `MaxJSONRetries` 决定继续 `round` 还是 salvage 成答案。
 
 ## 设计模式
 
 | 模式 | 应用 |
 | --- | --- |
 | **State Machine** | 6 状态 × 14 转移规则的 FSM |
-| **Transfer Table** | `agents.TransferTable` 驱动，非硬编码 if-else |
+| **Transfer Table** | `react.TransferTable` 驱动，非硬编码 if-else |
 | **Strategy Pattern** | 三级 `CallingStrategy` 降级 |
 | **Observer** | `StateMachine.Subscribe` 与 `Agent.OnEvent` |
 | **Command** | 每条转移规则对应一个 handler |
@@ -337,9 +337,9 @@ EventToolDone 旁路事件 + 观察消息写入上下文
 
 ```
 agent.Agent (go/internal/agent/agent.go)
-    ├── agents.StateMachine (go/internal/agents/fsm.go)
-    │       └── agents.TransferTable (go/internal/agents/transitions.go)
-    ├── agents.SelectStrategy / ModelCapabilities (go/internal/agents/types.go)
+    ├── react.StateMachine (go/internal/react/fsm.go)
+    │       └── react.TransferTable (go/internal/react/transitions.go)
+    ├── react.SelectStrategy / ModelCapabilities (go/internal/react/types.go)
     ├── agent.LLMClient (go/internal/agent/client.go)
     │       └── llm.Provider (go/internal/llm)
     ├── tools.Registry (go/internal/tools/registry.go)

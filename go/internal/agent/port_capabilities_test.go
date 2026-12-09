@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/config"
+	"agentnexus/internal/react"
 )
 
 func portCapabilityConfig(t *testing.T, values map[string]any) *config.Config {
@@ -99,7 +99,7 @@ func TestPortResolveContextMaxFromModelOverride(t *testing.T) {
 }
 
 func TestPortSessionCapabilityTrackerMarkFailedAndReset(t *testing.T) {
-	tracker := agents.NewSessionCapabilityTracker()
+	tracker := react.NewSessionCapabilityTracker()
 	if !tracker.MarkFailed("tool_calling", 1) {
 		t.Fatal("reaching max retries must disable the feature")
 	}
@@ -111,7 +111,7 @@ func TestPortSessionCapabilityTrackerMarkFailedAndReset(t *testing.T) {
 		t.Fatal("reset feature still unavailable")
 	}
 
-	tracker = agents.NewSessionCapabilityTracker()
+	tracker = react.NewSessionCapabilityTracker()
 	if tracker.MarkFailed("thinking", 2) {
 		t.Fatal("first failure must not disable before max retries")
 	}
@@ -124,7 +124,7 @@ func TestPortSessionCapabilityTrackerMarkFailedAndReset(t *testing.T) {
 }
 
 func TestPortDefaultCapabilities(t *testing.T) {
-	caps := agents.DefaultCapabilities()
+	caps := react.DefaultCapabilities()
 	if !caps.FromDefaultFallback {
 		t.Fatal("default capabilities must be flagged as fallback")
 	}

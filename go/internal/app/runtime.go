@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"agentnexus/internal/agent"
-	"agentnexus/internal/agents"
 	"agentnexus/internal/config"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/eval"
 	"agentnexus/internal/hooks"
 	"agentnexus/internal/mcp"
 	"agentnexus/internal/memory"
+	"agentnexus/internal/react"
 	"agentnexus/internal/skills"
 	"agentnexus/internal/store"
 	"agentnexus/internal/tools"
@@ -65,6 +65,7 @@ type Runtime struct {
 	ReflectionLLM func(prompt string) (string, error)
 	subagents     map[string]map[string]any
 	subagentSem   chan struct{}
+	configMu      sync.Mutex
 	confirmMu     sync.Mutex
 	confirmations map[string]*pendingConfirmation
 	ltm           *memory.LongTerm
@@ -449,7 +450,7 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 			s.Toolkit.ExtraPaths = attachmentPaths
 			defer func() { s.Toolkit.ExtraPaths = nil }()
 		}
-		s.Agent.OnEvent = func(event *agents.Event, from, to *agents.State) {
+		s.Agent.OnEvent = func(event *react.Event, from, to *react.State) {
 			if event == nil {
 				return
 			}
@@ -490,7 +491,7 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 	if err != nil {
 		status = "failed"
 		errorText = err.Error()
-		if errors.Is(err, context.Canceled) || errors.Is(err, agents.ErrCancelled) {
+		if errors.Is(err, context.Canceled) || errors.Is(err, react.ErrCancelled) {
 			status = "interrupted"
 		}
 	} else if answer == "" {
@@ -761,25 +762,25 @@ func cloneMap(input map[string]any) map[string]any {
 	return out
 }
 
-func mapAgentEvent(event *agents.Event) (string, map[string]any) {
+func mapAgentEvent(event *react.Event) (string, map[string]any) {
 	switch event.Type {
-	case agents.EventToolStart:
+	case react.EventToolStart:
 		return "tool_call", map[string]any{
 			"tool_name": stringOr(event.Payload["name"]), "arguments": event.Payload["arguments"],
 			"tool_call_id": stringOr(event.Payload["id"]), "risk_level": stringOr(event.Payload["risk_level"]),
 		}
-	case agents.EventToolDone:
+	case react.EventToolDone:
 		return "tool_result", map[string]any{
 			"tool_name": stringOr(event.Payload["name"]), "arguments": event.Payload["arguments"],
 			"result": event.Payload["result"], "tool_call_id": stringOr(event.Payload["id"]),
 			"duration_ms": event.Payload["duration_ms"], "risk_level": stringOr(event.Payload["risk_level"]),
 			"error": event.Payload["error"],
 		}
-	case agents.EventStreamToken:
+	case react.EventStreamToken:
 		return "token", map[string]any{"content": stringOr(event.Payload["token"]), "tok_seq": event.Seq}
-	case agents.EventStreamReasoning:
+	case react.EventStreamReasoning:
 		return "reasoning", map[string]any{"content": stringOr(event.Payload["token"])}
-	case agents.EventAnswerThought:
+	case react.EventAnswerThought:
 		return "thinking", map[string]any{"content": stringOr(event.Payload["thought"])}
 	default:
 		return "", nil
@@ -896,6 +897,37 @@ func (r *Runtime) FirstSession() *Session {
 		return session
 	}
 	return nil
+}
+
+func (r *Runtime) Settings() *config.Config {
+	return r.Config
+}
+
+func (r *Runtime) SkillService() *skills.Service {
+	return r.Skills
+}
+
+func (r *Runtime) MCPService() *mcp.Manager {
+	return r.MCP
+}
+
+func (r *Runtime) HookService() *hooks.Manager {
+	return r.Hooks
+}
+
+func (r *Runtime) EvalService() *eval.Service {
+	return r.Eval
+}
+
+func (r *Runtime) MemoryDB() *store.MemoryStore {
+	return r.MemoryStore
+}
+
+func (r *Runtime) ApplyConfig(cfg *config.Config) {
+	r.configMu.Lock()
+	r.Config = cfg
+	r.configMu.Unlock()
+	r.ReloadClients()
 }
 
 func (r *Runtime) CancelAllRuns() {

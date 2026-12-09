@@ -34,7 +34,7 @@ func (s *Server) handleSubagents(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_id": r.PathValue("sid"), "subagents": subagents,
-		"collaboration_enabled": s.Runtime.Config.SubagentCollaborationEnabled,
+		"collaboration_enabled": s.Runtime.Settings().SubagentCollaborationEnabled,
 	})
 }
 
@@ -57,7 +57,7 @@ func (s *Server) handleSubagentMessages(w http.ResponseWriter, r *http.Request) 
 		if len(messages) == 0 {
 			after := int64(intQuery(r, "after", 0))
 			limit := intQuery(r, "limit", 500)
-			messages, _ = s.Runtime.MemoryStore.ListCollaborationMessages(r.PathValue("sid"), subagentID, after, limit)
+			messages, _ = s.Runtime.MemoryDB().ListCollaborationMessages(r.PathValue("sid"), subagentID, after, limit)
 		}
 		lastID := int64(0)
 		if len(messages) > 0 {
@@ -73,7 +73,7 @@ func (s *Server) handleSubagentMessages(w http.ResponseWriter, r *http.Request) 
 		})
 		return
 	}
-	if !s.Runtime.Config.SubagentCollaborationEnabled {
+	if !s.Runtime.Settings().SubagentCollaborationEnabled {
 		writeError(w, http.StatusConflict, "collaboration_disabled", "subagent collaboration is disabled")
 		return
 	}

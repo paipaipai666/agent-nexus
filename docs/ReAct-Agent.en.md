@@ -4,7 +4,7 @@
 
 ## FSM State Machine
 
-The agent's execution loop is driven by a **6-state × 14-rule** FSM, not a simple while loop. States and the transition table live in `go/internal/agents`; the execution loop is provided by `agent.Agent` in `go/internal/agent`.
+The agent's execution loop is driven by a **6-state × 14-rule** FSM, not a simple while loop. States and the transition table live in `go/internal/react`; the execution loop is provided by `agent.Agent` in `go/internal/agent`.
 
 | State | Meaning | Entry Condition |
 |------|------|----------|
@@ -49,7 +49,7 @@ Capabilities are detected at runtime, degraded after failures, and cached across
 | 2 | **JSON Mode** | Model supports or is unknown for `response_format={"type":"json_object"}` |
 | 3 | **Prompt JSON** | System prompt embeds JSON format instructions |
 
-Detection sources: user config overrides → `capabilities` probe cache/probe → conservative `agents.DefaultCapabilities`. There is no static model-prefix registry.
+Detection sources: user config overrides → `capabilities` probe cache/probe → conservative `react.DefaultCapabilities`. There is no static model-prefix registry.
 
 ## JSON Parsing Fault Tolerance
 
@@ -61,7 +61,7 @@ Detection sources: user config overrides → `capabilities` probe cache/probe �
 4. **Chinese/English symbol normalization**: Chinese quotes, commas, colons, brackets → ASCII
 5. **Bracket depth matching and repair**: scan the outermost `{...}`, fix newlines inside strings, retry
 
-On failure it returns `{"type": "error", "reason": ...}`. `agents.InterpretJSON` / `InterpretNative` then classify the result as a tool call, answer, or retryable fault.
+On failure it returns `{"type": "error", "reason": ...}`. `react.InterpretJSON` / `InterpretNative` then classify the result as a tool call, answer, or retryable fault.
 
 ## LLMClient Design
 

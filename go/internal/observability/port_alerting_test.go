@@ -10,7 +10,6 @@ import (
 
 // Ports tests/unit/test_alerting.py cases that map to the Go alert JSONL
 // reader. The rule/channel/manager layer has no Go equivalent yet.
-
 func TestAlertJSONLShapePort(t *testing.T) {
 	home := t.TempDir()
 	directory := filepath.Join(home, "alerts")

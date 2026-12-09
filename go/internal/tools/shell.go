@@ -297,7 +297,7 @@ func shellUnavailableMessage(failures []string) string {
 
 func truncateRunes(text string, limit int) string {
 	runes := []rune(text)
-	if len(runes) <= limit {
+	if limit <= 0 || len(runes) <= limit {
 		return text
 	}
 	return string(runes[:limit])

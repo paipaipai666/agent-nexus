@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/domain"
 	"agentnexus/internal/jsonx"
 	"agentnexus/internal/llm"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 )
 
@@ -48,24 +48,24 @@ func TestAgentCancelReturnsTypedError(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := instance.Run(ctx, "question")
-	if !errors.Is(err, agents.ErrCancelled) {
+	if !errors.Is(err, react.ErrCancelled) {
 		t.Fatalf("error = %v, want ErrCancelled", err)
 	}
 }
 
 func TestFailTruncatedToolCallsFailsBatchWithoutExecuting(t *testing.T) {
 	instance := &Agent{Output: func(string) {}}
-	ctx := agents.NewContext()
+	ctx := react.NewContext()
 	ctx.Run.CurrentStep = 1
 	ctx.LastResponseText = "Let me read the file"
-	ctx.Steps = []agents.AgentStep{{StepID: 1}}
+	ctx.Steps = []react.AgentStep{{StepID: 1}}
 	ctx.Tool.PendingToolCalls = []domain.ToolCall{{
 		ID: "c1", Name: "read", Arguments: map[string]any{"path": "f.py"},
 	}}
 
 	events := instance.failTruncatedToolCalls(ctx)
 
-	if len(events) != 1 || events[0].Type != agents.EventRoundReady {
+	if len(events) != 1 || events[0].Type != react.EventRoundReady {
 		t.Fatalf("events = %+v, want ROUND_READY", events)
 	}
 	if len(ctx.Tool.PendingToolCalls) != 0 {
@@ -102,35 +102,35 @@ func newRecoverAgent() *Agent {
 	return &Agent{Client: &LLMClient{}, Output: func(string) {}}
 }
 
-func newRecoverContext(strategy agents.CallingStrategy, retries int) *agents.Context {
-	ctx := agents.NewContext()
+func newRecoverContext(strategy react.CallingStrategy, retries int) *react.Context {
+	ctx := react.NewContext()
 	ctx.Run.Strategy = strategy
 	ctx.Run.JSONRetries = retries
-	ctx.Memory.SessionCaps = agents.NewSessionCapabilityTracker()
+	ctx.Memory.SessionCaps = react.NewSessionCapabilityTracker()
 	return ctx
 }
 
 func TestOnRecoverFatalFaultAborts(t *testing.T) {
 	instance := newRecoverAgent()
-	events := instance.onRecover(agents.NewContext(), &agents.Event{
-		Type:    agents.EventFault,
+	events := instance.onRecover(react.NewContext(), &react.Event{
+		Type:    react.EventFault,
 		Payload: map[string]any{"fatal": true, "detail": "boom"},
 	})
-	if len(events) != 1 || events[0].Type != agents.EventAbort {
+	if len(events) != 1 || events[0].Type != react.EventAbort {
 		t.Fatalf("events = %+v, want ABORT", events)
 	}
 }
 
 func TestOnRecoverNoToolsNoTextRetriesWithoutDegrading(t *testing.T) {
 	instance := newRecoverAgent()
-	ctx := newRecoverContext(agents.StrategyNativeTools, 0)
+	ctx := newRecoverContext(react.StrategyNativeTools, 0)
 
-	events := instance.onRecover(ctx, &agents.Event{
-		Type:    agents.EventFault,
+	events := instance.onRecover(ctx, &react.Event{
+		Type:    react.EventFault,
 		Payload: map[string]any{"no_tools_no_text": true},
 	})
 
-	if len(events) != 1 || events[0].Type != agents.EventRoundReady {
+	if len(events) != 1 || events[0].Type != react.EventRoundReady {
 		t.Fatalf("events = %+v, want ROUND_READY", events)
 	}
 	if ctx.Run.JSONRetries != 1 {
@@ -143,14 +143,14 @@ func TestOnRecoverNoToolsNoTextRetriesWithoutDegrading(t *testing.T) {
 
 func TestOnRecoverEmptyResponseWithBudgetRetries(t *testing.T) {
 	instance := newRecoverAgent()
-	ctx := newRecoverContext(agents.StrategyJSONMode, 0)
+	ctx := newRecoverContext(react.StrategyJSONMode, 0)
 
-	events := instance.onRecover(ctx, &agents.Event{
-		Type:    agents.EventFault,
-		Payload: map[string]any{"reason": agents.RetryEmptyResponse, "detail": ""},
+	events := instance.onRecover(ctx, &react.Event{
+		Type:    react.EventFault,
+		Payload: map[string]any{"reason": react.RetryEmptyResponse, "detail": ""},
 	})
 
-	if len(events) != 1 || events[0].Type != agents.EventRoundReady {
+	if len(events) != 1 || events[0].Type != react.EventRoundReady {
 		t.Fatalf("events = %+v, want ROUND_READY", events)
 	}
 	if ctx.Run.JSONRetries != 1 {
@@ -161,12 +161,12 @@ func TestOnRecoverEmptyResponseWithBudgetRetries(t *testing.T) {
 func TestOnRecoverParseErrorExhaustedSalvagesWithoutDegrading(t *testing.T) {
 	cases := []struct {
 		name     string
-		strategy agents.CallingStrategy
+		strategy react.CallingStrategy
 		text     string
 		disabled string
 	}{
-		{"json mode", agents.StrategyJSONMode, "not json", "json_mode"},
-		{"prompt json", agents.StrategyPromptJSON, "最终答案是 42，虽然格式不对", ""},
+		{"json mode", react.StrategyJSONMode, "not json", "json_mode"},
+		{"prompt json", react.StrategyPromptJSON, "最终答案是 42，虽然格式不对", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,12 +174,12 @@ func TestOnRecoverParseErrorExhaustedSalvagesWithoutDegrading(t *testing.T) {
 			ctx := newRecoverContext(tc.strategy, 2)
 			ctx.LastResponseText = tc.text
 
-			events := instance.onRecover(ctx, &agents.Event{
-				Type:    agents.EventFault,
-				Payload: map[string]any{"reason": agents.RetryParseError, "detail": "broken"},
+			events := instance.onRecover(ctx, &react.Event{
+				Type:    react.EventFault,
+				Payload: map[string]any{"reason": react.RetryParseError, "detail": "broken"},
 			})
 
-			if len(events) != 1 || events[0].Type != agents.EventAnswerReady {
+			if len(events) != 1 || events[0].Type != react.EventAnswerReady {
 				t.Fatalf("events = %+v, want ANSWER_READY", events)
 			}
 			if ctx.LastAnswer == nil {
@@ -199,14 +199,14 @@ func TestOnRecoverSalvagePreservesPlainText(t *testing.T) {
 		if looksLikeProtocolJSON(text) {
 			t.Fatalf("plain text classified as protocol json: %q parse=%v extract=%q", text, jsonx.Parse(text), jsonx.ExtractAnswer(text))
 		}
-		ctx := agents.NewContext()
+		ctx := react.NewContext()
 		ctx.Run.JSONRetries = ctx.Run.MaxJSONRetries
 		ctx.LastResponseText = text
 		instance := &Agent{Output: func(string) {}}
-		events := instance.onRecover(ctx, &agents.Event{Payload: map[string]any{
-			"reason": agents.RetryParseError, "detail": "invalid",
+		events := instance.onRecover(ctx, &react.Event{Payload: map[string]any{
+			"reason": react.RetryParseError, "detail": "invalid",
 		}})
-		if len(events) != 1 || events[0].Type != agents.EventAnswerReady {
+		if len(events) != 1 || events[0].Type != react.EventAnswerReady {
 			t.Fatalf("events = %v", events)
 		}
 		if ctx.LastAnswer == nil || *ctx.LastAnswer != text {
@@ -268,9 +268,9 @@ func TestAgentNativeBatchCompletesBeforeNextRound(t *testing.T) {
 }
 
 func TestAgentRunawayGuardsEmitEvents(t *testing.T) {
-	var emitted []*agents.Event
-	ctx := agents.NewContext()
-	ctx.OnEmit = func(event *agents.Event, _ *agents.State, _ *agents.State) {
+	var emitted []*react.Event
+	ctx := react.NewContext()
+	ctx.OnEmit = func(event *react.Event, _ *react.State, _ *react.State) {
 		emitted = append(emitted, event)
 	}
 	budget := 100
@@ -279,13 +279,13 @@ func TestAgentRunawayGuardsEmitEvents(t *testing.T) {
 	ctx.TotalUsage.OutputTokens = 5
 	instance := &Agent{Output: func(string) {}}
 	instance.maybeRemindBudget(ctx)
-	if ctx.Run.TokenReminders != 1 || len(emitted) != 1 || emitted[0].Type != agents.EventBudgetReminder {
+	if ctx.Run.TokenReminders != 1 || len(emitted) != 1 || emitted[0].Type != react.EventBudgetReminder {
 		t.Fatalf("budget reminders=%d events=%v", ctx.Run.TokenReminders, emitted)
 	}
 	if len(ctx.Messages) != 1 || ctx.Messages[0].Role != "user" {
 		t.Fatalf("budget nudge missing: %v", ctx.Messages)
 	}
-	ctx.Steps = []agents.AgentStep{{
+	ctx.Steps = []react.AgentStep{{
 		ToolCalls: []domain.ToolCall{
 			{Name: "file_read", Arguments: map[string]any{"path": "a"}},
 			{Name: "file_read", Arguments: map[string]any{"path": "a"}},
@@ -298,7 +298,7 @@ func TestAgentRunawayGuardsEmitEvents(t *testing.T) {
 	}
 	found := false
 	for _, event := range emitted {
-		if event.Type == agents.EventLoopWarning {
+		if event.Type == react.EventLoopWarning {
 			found = true
 		}
 	}

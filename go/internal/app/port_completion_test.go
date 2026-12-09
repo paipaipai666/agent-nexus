@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"agentnexus/internal/agents"
 	"agentnexus/internal/config"
+	"agentnexus/internal/react"
 )
 
 func portSSEContent(w http.ResponseWriter, content string) {
@@ -271,8 +271,8 @@ func TestPortRunTurnAttachmentKeepsMessageCleanAndRevokesPath(t *testing.T) {
 }
 
 func TestPortIntermediateEventPayloadMapping(t *testing.T) {
-	name, payload := mapAgentEvent(&agents.Event{
-		Type: agents.EventToolStart,
+	name, payload := mapAgentEvent(&react.Event{
+		Type: react.EventToolStart,
 		Payload: map[string]any{
 			"name": "web_search", "arguments": map[string]any{"query": "x"},
 			"id": "call_1", "risk_level": "low",
@@ -282,8 +282,8 @@ func TestPortIntermediateEventPayloadMapping(t *testing.T) {
 		t.Fatalf("tool start mapping = %q %v", name, payload)
 	}
 
-	name, payload = mapAgentEvent(&agents.Event{
-		Type: agents.EventToolDone,
+	name, payload = mapAgentEvent(&react.Event{
+		Type: react.EventToolDone,
 		Payload: map[string]any{
 			"name": "web_search", "result": "result", "id": "call_1", "error": false,
 		},
@@ -292,22 +292,22 @@ func TestPortIntermediateEventPayloadMapping(t *testing.T) {
 		t.Fatalf("tool done mapping = %q %v", name, payload)
 	}
 
-	name, payload = mapAgentEvent(&agents.Event{Type: agents.EventStreamToken, Payload: map[string]any{"token": "he"}, Seq: 4})
+	name, payload = mapAgentEvent(&react.Event{Type: react.EventStreamToken, Payload: map[string]any{"token": "he"}, Seq: 4})
 	if name != "token" || payload["content"] != "he" || payload["tok_seq"] != 4 {
 		t.Fatalf("token mapping = %q %v", name, payload)
 	}
 
-	name, payload = mapAgentEvent(&agents.Event{Type: agents.EventStreamReasoning, Payload: map[string]any{"token": "thinking"}})
+	name, payload = mapAgentEvent(&react.Event{Type: react.EventStreamReasoning, Payload: map[string]any{"token": "thinking"}})
 	if name != "reasoning" || payload["content"] != "thinking" {
 		t.Fatalf("reasoning mapping = %q %v", name, payload)
 	}
 
-	name, payload = mapAgentEvent(&agents.Event{Type: agents.EventAnswerThought, Payload: map[string]any{"thought": "hmm"}})
+	name, payload = mapAgentEvent(&react.Event{Type: react.EventAnswerThought, Payload: map[string]any{"thought": "hmm"}})
 	if name != "thinking" || payload["content"] != "hmm" {
 		t.Fatalf("thought mapping = %q %v", name, payload)
 	}
 
-	if name, payload := mapAgentEvent(&agents.Event{Type: agents.EventStart}); name != "" || payload != nil {
+	if name, payload := mapAgentEvent(&react.Event{Type: react.EventStart}); name != "" || payload != nil {
 		t.Fatalf("unmapped event = %q %v", name, payload)
 	}
 }

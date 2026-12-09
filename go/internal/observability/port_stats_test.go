@@ -14,7 +14,6 @@ import (
 // Ports tests/unit/test_observability_stats.py. The aggregation API
 // (TokenStats/compute_stats) has no observability equivalent; only the trace
 // JSONL data-shape cases can run against trace.ReadSpans.
-
 func writeSpanFile(t *testing.T, dir, name string, spans ...map[string]any) {
 	t.Helper()
 	content := ""
@@ -96,8 +95,8 @@ func TestReadSpansByDateFilesPort(t *testing.T) {
 	if len(spans) != 2 {
 		t.Fatalf("expected spans from both date files, got %+v", spans)
 	}
-	// Files are read newest name first.
-	if spans[0].TraceID != "trace-2" || spans[1].TraceID != "trace-1" {
+	newestFileFirst := []string{"trace-2", "trace-1"}
+	if spans[0].TraceID != newestFileFirst[0] || spans[1].TraceID != newestFileFirst[1] {
 		t.Fatalf("file order: %+v", spans)
 	}
 	if spans[0].Metadata["model"] != "deepseek-v3" || spans[1].Metadata["model"] != "deepseek-v4-flash" {
@@ -190,5 +189,17 @@ func TestComputeStatsPort(t *testing.T) {
 	byModel, _ := stats["by_model"].(map[string]map[string]any)
 	if byModel["m"]["tasks"] != 1 {
 		t.Fatalf("by_model = %v", byModel)
+	}
+	byDate, _ := stats["by_date"].(map[string]map[string]map[string]any)
+	found := false
+	for _, models := range byDate {
+		for _, entry := range models {
+			if entry["input"] == 100 && entry["output"] == 50 {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("by_date = %v", byDate)
 	}
 }

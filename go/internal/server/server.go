@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,8 +11,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"agentnexus/internal/app"
-	"agentnexus/internal/config"
-	"agentnexus/internal/store"
 )
 
 type Server struct {
@@ -340,7 +337,7 @@ func (s *Server) handleSessionRecovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recovery": s.Runtime.MemoryStore.LatestRunRecovery(sessionID)})
+	writeJSON(w, http.StatusOK, map[string]any{"recovery": s.Runtime.MemoryDB().LatestRunRecovery(sessionID)})
 }
 
 func (s *Server) handleRunSnapshotBySession(w http.ResponseWriter, r *http.Request) {
@@ -361,7 +358,7 @@ func (s *Server) handleSubmissionReceipt(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	stored, err := s.Runtime.MemoryStore.GetSubmission(sessionID, clientMessageID)
+	stored, err := s.Runtime.MemoryDB().GetSubmission(sessionID, clientMessageID)
 	if err != nil || stored == nil {
 		writeError(w, http.StatusNotFound, "submission_not_found", "服务端尚未收到此提交，可以使用原提交 ID 重试发送")
 		return
@@ -450,9 +447,9 @@ func (s *Server) handleRestoreSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if sessionID == "" {
 		if workspace == "" {
-			sessionID, _ = s.Runtime.MemoryStore.FindLatestSessionAny()
+			sessionID, _ = s.Runtime.MemoryDB().FindLatestSessionAny()
 		} else {
-			sessionID, _ = s.Runtime.MemoryStore.FindLatestSession(workspace)
+			sessionID, _ = s.Runtime.MemoryDB().FindLatestSession(workspace)
 		}
 	}
 	session, err := s.Runtime.RestoreSession(sessionID, workspace)
@@ -489,7 +486,7 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sid")
 	after := int64(intQuery(r, "after", 0))
 	limit := intQuery(r, "limit", 2000)
-	events, err := s.Runtime.MemoryStore.ListEvents(sessionID, after, limit)
+	events, err := s.Runtime.MemoryDB().ListEvents(sessionID, after, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -600,8 +597,8 @@ func (s *Server) handleRuntimeStatus(w http.ResponseWriter, r *http.Request) {
 	skillID := any(nil)
 	if session != nil && session.SelectedSkill != "" {
 		skillID = session.SelectedSkill
-	} else if s.Runtime.Skills != nil && s.Runtime.Skills.Current != "" {
-		skillID = s.Runtime.Skills.Current
+	} else if s.Runtime.SkillService() != nil && s.Runtime.SkillService().Current != "" {
+		skillID = s.Runtime.SkillService().Current
 	}
 	if session != nil && session.Agent != nil {
 		if session.Agent.Client != nil && session.Agent.Client.Caps.MaxContextTokens > 0 {
@@ -652,7 +649,3 @@ func intQuery(r *http.Request, name string, fallback int) int {
 	}
 	return parsed
 }
-
-var _ = config.Config{}
-var _ = store.Session{}
-var _ = context.Background

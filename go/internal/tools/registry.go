@@ -191,6 +191,7 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 	hitlTriggered := false
 	hitlDecision := ""
 	var invokeErr error
+	var invokeResult any
 
 	defer func() {
 		if meta.AuditEnabled {
@@ -204,7 +205,7 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 			}
 			resultSummary := ""
 			if invokeErr == nil {
-				resultSummary = ""
+				resultSummary = summarizeResult(invokeResult)
 			}
 			r.mu.Lock()
 			r.audit = append(r.audit, AuditEntry{
@@ -279,6 +280,7 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 		if result.err != nil {
 			return nil, result.err
 		}
+		invokeResult = result.value
 		return result.value, nil
 	case <-time.After(timeout):
 		invokeErr = fmt.Errorf("Tool '%s' timed out after %ds", name, meta.TimeoutSec)
@@ -330,10 +332,23 @@ func serializeParams(params map[string]any, limit int) string {
 	if err != nil {
 		return ""
 	}
-	if len(raw) > limit {
-		return string(raw[:limit])
+	return truncateRunes(string(raw), limit)
+}
+
+const resultSummaryLimit = 300
+
+func summarizeResult(value any) string {
+	if value == nil {
+		return ""
 	}
-	return string(raw)
+	if text, ok := value.(string); ok {
+		return truncateRunes(text, resultSummaryLimit)
+	}
+	raw, err := json.Marshal(redactSensitive(value))
+	if err != nil {
+		return truncateRunes(fmt.Sprintf("%v", value), resultSummaryLimit)
+	}
+	return truncateRunes(string(raw), resultSummaryLimit)
 }
 
 var sensitiveTokens = map[string]struct{}{

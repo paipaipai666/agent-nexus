@@ -11,7 +11,6 @@ import (
 // Ports tests/unit/test_circuit_breaker.py to the Go CircuitBreaker methods.
 // Python's protect() context manager has no Go equivalent; admission and
 // recording are exercised directly.
-
 func TestCircuitBreakerDefaultsAndAdmissionPort(t *testing.T) {
 	breaker := NewCircuitBreaker(0, 0)
 	if breaker.State() != CircuitClosed || !breaker.ShouldAllow() {

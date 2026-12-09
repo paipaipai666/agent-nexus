@@ -12,20 +12,13 @@ import (
 	"time"
 
 	"agentnexus/internal/agent"
-	"agentnexus/internal/agents"
 	"agentnexus/internal/app"
 	"agentnexus/internal/config"
 	"agentnexus/internal/observability"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 	"agentnexus/internal/trace"
 )
-
-func (s *Server) firstSession() *appSession {
-	for _, session := range s.Runtime.Sessions {
-		return session
-	}
-	return nil
-}
 
 type appSession = app.Session
 
@@ -70,7 +63,7 @@ func (s *Server) handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMemoryShort(w http.ResponseWriter, r *http.Request) {
-	session := s.firstSession()
+	session := s.Runtime.FirstSession()
 	if id := r.URL.Query().Get("session_id"); id != "" {
 		if found, ok := s.Runtime.GetSession(id); ok {
 			session = found
@@ -90,7 +83,7 @@ func (s *Server) handleMemoryShort(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMemoryShortClear(w http.ResponseWriter, r *http.Request) {
-	session := s.firstSession()
+	session := s.Runtime.FirstSession()
 	if id := r.URL.Query().Get("session_id"); id != "" {
 		if found, ok := s.Runtime.GetSession(id); ok {
 			session = found
@@ -110,7 +103,7 @@ func (s *Server) handleMemoryShortHistory(w http.ResponseWriter, r *http.Request
 	session, ok := s.Runtime.GetSession(sessionID)
 	if !ok {
 		if sessionID == "" {
-			latest, err := s.Runtime.MemoryStore.FindLatestSession("")
+			latest, err := s.Runtime.MemoryDB().FindLatestSession("")
 			if err == nil && latest != "" {
 				session, _ = s.Runtime.RestoreSession(latest, "")
 			}
@@ -166,99 +159,12 @@ func (s *Server) handleMemoryStats(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	days := intQuery(r, "days", 7)
-	spans := trace.ReadSpans(s.Runtime.Config.TracesDir, days)
-	tasks := map[string]struct{}{}
-	inputTokens, outputTokens := 0, 0
-	cacheHit, cacheMiss := 0, 0
-	toolTotal, toolErrors := 0, 0
-	latencies := []float64{}
-	byModel := map[string]map[string]any{}
-	byDate := map[string]map[string]any{}
-	success := 0
-	for _, span := range spans {
-		traceID := span.TraceID
-		date := time.Unix(0, int64(span.StartTime*1e9)).Format("2006-01-02")
-		if span.Name == "task" {
-			tasks[traceID] = struct{}{}
-			latencies = append(latencies, span.LatencyMS)
-			if status, _ := span.Metadata["status"].(string); status != "error" {
-				success++
-			}
-		}
-		if span.Name == "llm" {
-			in := int(numberMeta(span.Metadata, "input_tokens"))
-			out := int(numberMeta(span.Metadata, "output_tokens"))
-			inputTokens += in
-			outputTokens += out
-			cacheHit += int(numberMeta(span.Metadata, "cache_hit_tokens"))
-			cacheMiss += int(numberMeta(span.Metadata, "cache_miss_tokens"))
-			model, _ := span.Metadata["model"].(string)
-			if model == "" {
-				model = "unknown"
-			}
-			entry := byModel[model]
-			if entry == nil {
-				entry = map[string]any{"input_tokens": 0, "output_tokens": 0, "tasks": 0, "cost_cny": 0.0}
-				byModel[model] = entry
-			}
-			entry["input_tokens"] = intValue(entry["input_tokens"]) + in
-			entry["output_tokens"] = intValue(entry["output_tokens"]) + out
-			entry["cost_cny"] = floatValue(entry["cost_cny"]) + float64(in)*10/1e6 + float64(out)*30/1e6
-			dateEntry := byDate[date]
-			if dateEntry == nil {
-				dateEntry = map[string]any{"input_tokens": 0, "output_tokens": 0, "cost_cny": 0.0}
-				byDate[date] = dateEntry
-			}
-			dateEntry["input_tokens"] = intValue(dateEntry["input_tokens"]) + in
-			dateEntry["output_tokens"] = intValue(dateEntry["output_tokens"]) + out
-			dateEntry["cost_cny"] = floatValue(dateEntry["cost_cny"]) + float64(in)*10/1e6 + float64(out)*30/1e6
-		}
-		if span.Name == "tool" {
-			toolTotal++
-			if status, _ := span.Metadata["status"].(string); status == "error" {
-				toolErrors++
-			}
-		}
-	}
-	sort.Float64s(latencies)
-	p95 := percentile(latencies, 0.95)
-	p99 := percentile(latencies, 0.99)
-	maxLatency := 0.0
-	avgLatency := 0.0
-	if len(latencies) > 0 {
-		maxLatency = latencies[len(latencies)-1]
-		sum := 0.0
-		for _, value := range latencies {
-			sum += value
-		}
-		avgLatency = sum / float64(len(latencies))
-	}
-	cost := float64(inputTokens)*10/1e6 + float64(outputTokens)*30/1e6
-	successRate := 0.0
-	if len(tasks) > 0 {
-		successRate = float64(success) / float64(len(tasks))
-	}
-	failureRate := 0.0
-	if toolTotal > 0 {
-		failureRate = float64(toolErrors) / float64(toolTotal)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"total_tasks": len(tasks), "total_input_tokens": inputTokens, "total_output_tokens": outputTokens,
-		"total_cost_cny": cost, "avg_latency_ms": round1(avgLatency), "p95_latency_ms": round1(p95),
-		"p99_latency_ms": round1(p99), "max_latency_ms": round1(maxLatency), "avg_retries": 0,
-		"cost_per_query": cost / float64(maxInt(len(tasks), 1)), "by_model": byModel, "by_date": byDate,
-		"total_cache_hit_tokens": cacheHit, "total_cache_miss_tokens": cacheMiss,
-		"cache_hit_rate":       float64(cacheHit) / float64(maxInt(cacheHit+cacheMiss, 1)),
-		"cache_saved_cost_cny": float64(cacheHit) * 10 / 1e6, "task_success_count": success,
-		"task_success_rate": successRate, "tool_error_count": toolErrors,
-		"tool_total_count": toolTotal, "tool_failure_rate": failureRate,
-		"avg_context_length": 0, "max_context_length": 0,
-	})
+	writeJSON(w, http.StatusOK, observability.ComputeStats(s.Runtime.Settings().TracesDir, days))
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	days := intQuery(r, "days", 7)
-	spans := trace.ReadSpans(s.Runtime.Config.TracesDir, days)
+	spans := trace.ReadSpans(s.Runtime.Settings().TracesDir, days)
 	type traceInfo struct {
 		TraceID   string       `json:"trace_id"`
 		Date      string       `json:"date"`
@@ -289,7 +195,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 	traceID := r.PathValue("traceID")
-	spans := trace.ReadSpans(s.Runtime.Config.TracesDir, 0)
+	spans := trace.ReadSpans(s.Runtime.Settings().TracesDir, 0)
 	out := []trace.Span{}
 	for _, span := range spans {
 		if span.TraceID == traceID {
@@ -343,7 +249,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) configPayload() map[string]any {
-	raw, _ := json.Marshal(s.Runtime.Config)
+	raw, _ := json.Marshal(s.Runtime.Settings())
 	var payload map[string]any
 	_ = json.Unmarshal(raw, &payload)
 	for key := range payload {
@@ -415,13 +321,12 @@ func (s *Server) reloadConfig(data map[string]any, path string) {
 	if err := cfg.Finalize(dir); err != nil {
 		return
 	}
-	*s.Runtime.Config = *cfg
-	s.Runtime.ReloadClients()
+	s.Runtime.ApplyConfig(cfg)
 }
 
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	providers := []map[string]any{}
-	for _, provider := range s.Runtime.Config.LLMProviders {
+	for _, provider := range s.Runtime.Settings().LLMProviders {
 		key := provider.APIKey
 		if key != "" {
 			key = "****"
@@ -431,14 +336,14 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 			"timeout": provider.Timeout, "models": provider.Models,
 		})
 	}
-	model, baseURL, _, _ := s.Runtime.Config.ActiveProfile()
+	model, baseURL, _, _ := s.Runtime.Settings().ActiveProfile()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"providers": providers,
-		"active":    s.Runtime.Config.ActiveProvider, "active_model": s.Runtime.Config.ActiveModel,
-		"judge_model": s.Runtime.Config.JudgeModel,
+		"active":    s.Runtime.Settings().ActiveProvider, "active_model": s.Runtime.Settings().ActiveModel,
+		"judge_model": s.Runtime.Settings().JudgeModel,
 		"legacy": map[string]any{
-			"model_id": s.Runtime.Config.LLMModelID, "base_url": s.Runtime.Config.LLMBaseURL,
-			"has_api_key": s.Runtime.Config.LLMAPIKey != "",
+			"model_id": s.Runtime.Settings().LLMModelID, "base_url": s.Runtime.Settings().LLMBaseURL,
+			"has_api_key": s.Runtime.Settings().LLMAPIKey != "",
 		},
 		"resolved": map[string]any{"model_id": model, "base_url": baseURL},
 	})
@@ -503,7 +408,7 @@ func (s *Server) handleActiveProvider(w http.ResponseWriter, r *http.Request) {
 		modelID = selector[index+1:]
 	}
 	found := false
-	for _, provider := range s.Runtime.Config.LLMProviders {
+	for _, provider := range s.Runtime.Settings().LLMProviders {
 		if provider.Name != providerName {
 			continue
 		}
@@ -547,13 +452,20 @@ func (s *Server) handleActiveProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
-	session := s.firstSession()
+	model, baseURL, apiKey, _ := s.Runtime.Settings().ActiveProfile()
+	session := s.Runtime.FirstSession()
 	var caps agentsCaps
-	model, baseURL, _, _ := s.Runtime.Config.ActiveProfile()
-	if session != nil && session.Agent != nil {
+	disabled := []string{}
+	if session != nil && session.Agent != nil && session.Agent.Client != nil {
 		caps = session.Agent.Client.Caps
+		if tracker := session.Agent.Client.Tracker; tracker != nil {
+			for feature := range tracker.DisabledFeatures {
+				disabled = append(disabled, feature)
+			}
+			sort.Strings(disabled)
+		}
 	} else {
-		caps = agent.DetectCapabilities(s.Runtime.Config, model, baseURL)
+		caps = agent.ResolveCapabilities(s.Runtime.Settings(), model, baseURL, apiKey)
 	}
 	source := "config"
 	discoveryStatus := "ready"
@@ -561,7 +473,6 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		source = "unknown"
 		discoveryStatus = "unknown"
 	}
-	disabled := []string{}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"model": model, "base_url": baseURL, "source": source, "discovery_status": discoveryStatus,
 		"tool_calling": caps.SupportsToolCalling, "json_mode": caps.SupportsJSONMode,
@@ -594,7 +505,7 @@ func (s *Server) handlePersona(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled": s.Runtime.Config.ExtensionsEnabled, "discovered": []any{},
+		"enabled": s.Runtime.Settings().ExtensionsEnabled, "discovered": []any{},
 		"load_report": map[string]any{"loaded": []any{}, "disabled": []any{}, "failed": []any{}},
 	})
 }
@@ -716,7 +627,7 @@ func (s *Server) handleVersionCompact(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sessionFromQuery(r *http.Request) (*app.Session, bool) {
 	sessionID := r.URL.Query().Get("session_id")
 	if sessionID == "" {
-		session := s.firstSession()
+		session := s.Runtime.FirstSession()
 		return session, session != nil
 	}
 	if session, ok := s.Runtime.GetSession(sessionID); ok {
@@ -751,19 +662,6 @@ func (s *Server) restoreSessionMemory(session *app.Session) {
 	}
 }
 
-func numberMeta(metadata map[string]any, key string) float64 {
-	switch value := metadata[key].(type) {
-	case float64:
-		return value
-	case int:
-		return float64(value)
-	case int64:
-		return float64(value)
-	default:
-		return 0
-	}
-}
-
 func intValue(value any) int {
 	switch v := value.(type) {
 	case int:
@@ -777,46 +675,8 @@ func intValue(value any) int {
 	}
 }
 
-func floatValue(value any) float64 {
-	switch v := value.(type) {
-	case float64:
-		return v
-	case int:
-		return float64(v)
-	case int64:
-		return float64(v)
-	default:
-		return 0
-	}
-}
-
-func percentile(sorted []float64, ratio float64) float64 {
-	if len(sorted) == 0 {
-		return 0
-	}
-	index := int(float64(len(sorted))*ratio) - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(sorted) {
-		index = len(sorted) - 1
-	}
-	return sorted[index]
-}
-
-func round1(value float64) float64 {
-	return float64(int(value*10+0.5)) / 10
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 type toolsAuditEntry = tools.AuditEntry
-type agentsCaps = agents.ModelCapabilities
+type agentsCaps = react.ModelCapabilities
 
 func (s *Server) handlePendingApprove(w http.ResponseWriter, r *http.Request) {
 	longTerm, err := s.Runtime.LongTermMemory()

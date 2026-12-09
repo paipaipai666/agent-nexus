@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"agentnexus/internal/config"
+	"agentnexus/internal/observability"
 	"agentnexus/internal/store"
 	"agentnexus/internal/trace"
 )
@@ -257,85 +258,36 @@ func newStatsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			spans := trace.ReadSpans(cfg.TracesDir, days)
-			tasks := 0
-			successes := 0
-			inputTokens := 0
-			outputTokens := 0
-			toolCalls := 0
-			toolErrors := 0
-			cacheHit := 0
-			cacheMiss := 0
-			latencies := []float64{}
-			type modelInfo struct {
-				tasks, input, output int
-			}
-			byModel := map[string]*modelInfo{}
-			for _, span := range spans {
-				switch span.Name {
-				case "task":
-					tasks++
-					latencies = append(latencies, span.LatencyMS)
-					if status, _ := span.Metadata["status"].(string); status != "error" {
-						successes++
-					}
-				case "llm":
-					model, _ := span.Metadata["model"].(string)
-					if model == "" {
-						model = "(unknown)"
-					}
-					entry := byModel[model]
-					if entry == nil {
-						entry = &modelInfo{}
-						byModel[model] = entry
-					}
-					entry.tasks++
-					if input, ok := numberMeta(span.Metadata, "input_tokens"); ok {
-						inputTokens += int(input)
-						entry.input += int(input)
-					}
-					if output, ok := numberMeta(span.Metadata, "output_tokens"); ok {
-						outputTokens += int(output)
-						entry.output += int(output)
-					}
-					if hit, ok := numberMeta(span.Metadata, "cache_hit_tokens"); ok {
-						cacheHit += int(hit)
-					}
-					if miss, ok := numberMeta(span.Metadata, "cache_miss_tokens"); ok {
-						cacheMiss += int(miss)
-					}
-				case "tool":
-					toolCalls++
-					if status, _ := span.Metadata["status"].(string); status == "error" {
-						toolErrors++
-					}
-				}
-			}
+			stats := observability.ComputeStats(cfg.TracesDir, days)
+			tasks := intValue(stats["total_tasks"])
 			if tasks == 0 {
 				fmt.Printf("No task data in the last %d days\n", days)
 				return nil
 			}
-			cost := (float64(inputTokens)*10 + float64(outputTokens)*30) / 1e6
-			sort.Float64s(latencies)
-			p95 := latencies[len(latencies)-1]
-			if index := int(float64(len(latencies)) * 0.95); index < len(latencies) {
-				p95 = latencies[index]
-			}
+			successes := intValue(stats["task_success_count"])
+			inputTokens := intValue(stats["total_input_tokens"])
+			outputTokens := intValue(stats["total_output_tokens"])
+			cost := floatValue(stats["total_cost_cny"])
 			fmt.Printf("Total tasks: %d\n", tasks)
 			fmt.Printf("Task success rate: %.1f%% (%d/%d)\n", 100*float64(successes)/float64(tasks), successes, tasks)
 			fmt.Printf("Total tokens: input %d / output %d\n", inputTokens, outputTokens)
 			fmt.Printf("Total cost: CNY %.4f\n", cost)
 			fmt.Printf("Latency: avg %.0fms | P95 %.0fms | max %.0fms\n",
-				latencies[len(latencies)/2], p95, latencies[len(latencies)-1])
+				floatValue(stats["avg_latency_ms"]), floatValue(stats["p95_latency_ms"]), floatValue(stats["max_latency_ms"]))
 			fmt.Printf("Est. CNY/task: CNY %.4f\n", cost/float64(tasks))
+			toolCalls := intValue(stats["tool_total_count"])
+			toolErrors := intValue(stats["tool_error_count"])
 			if toolCalls > 0 {
 				fmt.Printf("Tool calls: %d total, %d errors (%.1f%% failure rate)\n",
 					toolCalls, toolErrors, 100*float64(toolErrors)/float64(toolCalls))
 			}
+			cacheHit := intValue(stats["total_cache_hit_tokens"])
+			cacheMiss := intValue(stats["total_cache_miss_tokens"])
 			if cacheHit+cacheMiss > 0 {
 				fmt.Printf("Prompt cache hit rate: %.1f%%\n", 100*float64(cacheHit)/float64(cacheHit+cacheMiss))
 				fmt.Printf("Cache hit tokens: %d / %d\n", cacheHit, cacheHit+cacheMiss)
 			}
+			byModel, _ := stats["by_model"].(map[string]map[string]any)
 			if len(byModel) > 0 {
 				rows := [][]string{{"Model", "Tasks", "Input Token", "Output Token", "Cost (CNY)"}}
 				names := make([]string, 0, len(byModel))
@@ -346,9 +298,10 @@ func newStatsCommand() *cobra.Command {
 				for _, name := range names {
 					entry := byModel[name]
 					rows = append(rows, []string{
-						name, fmt.Sprintf("%d", entry.tasks), fmt.Sprintf("%d", entry.input),
-						fmt.Sprintf("%d", entry.output),
-						fmt.Sprintf("%.4f", (float64(entry.input)*10+float64(entry.output)*30)/1e6),
+						name, fmt.Sprintf("%d", intValue(entry["tasks"])),
+						fmt.Sprintf("%d", intValue(entry["input_tokens"])),
+						fmt.Sprintf("%d", intValue(entry["output_tokens"])),
+						fmt.Sprintf("%.4f", floatValue(entry["cost_cny"])),
 					})
 				}
 				printTable("By Model", rows)

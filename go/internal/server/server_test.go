@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -183,7 +182,6 @@ func getJSON(t *testing.T, url string) map[string]any {
 	return out
 }
 
-var _ = os.Getenv
 var _ = filepath.Separator
 
 func TestServerSkillsHooksEvalMCP(t *testing.T) {

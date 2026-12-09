@@ -1,18 +1,5 @@
 package config
 
-type ModuleSelection struct {
-	Enabled bool   `yaml:"enabled" json:"enabled"`
-	Factory string `yaml:"factory" json:"factory"`
-}
-
-type ModulesConfig struct {
-	Agent         ModuleSelection `yaml:"agent" json:"agent"`
-	ShortTerm     ModuleSelection `yaml:"short_term" json:"short_term"`
-	LongTerm      ModuleSelection `yaml:"long_term" json:"long_term"`
-	Evaluation    ModuleSelection `yaml:"evaluation" json:"evaluation"`
-	Observability ModuleSelection `yaml:"observability" json:"observability"`
-}
-
 type ModelOverride struct {
 	ContextLength             *int     `yaml:"context_length" json:"context_length"`
 	MaxOutputTokens           *int     `yaml:"max_output_tokens" json:"max_output_tokens"`
@@ -103,8 +90,7 @@ type PersonaConfig struct {
 }
 
 type Config struct {
-	LLMAPIKey string        `yaml:"llm_api_key" json:"llm_api_key"`
-	Modules   ModulesConfig `yaml:"modules" json:"modules"`
+	LLMAPIKey string `yaml:"llm_api_key" json:"llm_api_key"`
 
 	LLMModelID          string        `yaml:"llm_model_id" json:"llm_model_id"`
 	LLMBaseURL          string        `yaml:"llm_base_url" json:"llm_base_url"`

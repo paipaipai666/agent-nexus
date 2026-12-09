@@ -4,7 +4,6 @@ import "testing"
 
 // Ports tests/unit/test_drift_detector.py. The drift detector has no Go
 // equivalent, so every case is a documented skip.
-
 func TestKeywordOverlapPort(t *testing.T) {
 	if value := KeywordOverlap("cat dog", "cat bird"); value < 0.33 || value > 0.34 {
 		t.Fatalf("overlap = %v", value)

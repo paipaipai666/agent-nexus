@@ -12,7 +12,6 @@ import (
 
 // Ports tests/unit/test_memory_projection.py and test_memory_compaction.py
 // where the Go memory package exposes an equivalent primitive.
-
 func TestBuildProjectionIdentityPort(t *testing.T) {
 	manager := &Manager{}
 	if got := manager.BuildProjection(nil); len(got) != 0 {

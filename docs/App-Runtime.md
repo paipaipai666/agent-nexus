@@ -115,7 +115,7 @@ Go 版本直接以包为边界。概念上的六个模块映射到包，由 `app
 
 | 概念模块 | Go 包 | Runtime 字段 |
 |------|------|------|
-| agent | `internal/agent`, `internal/agents` | `Session.Agent` |
+| agent | `internal/agent`, `internal/react` | `Session.Agent` |
 | short_term / long_term | `internal/memory` | `Session.Memory` |
 | evaluation | `internal/eval` | `Eval` |
 | observability | `internal/trace`, `internal/observability` | Agent 内置 Tracer、`Audit`、Hooks |

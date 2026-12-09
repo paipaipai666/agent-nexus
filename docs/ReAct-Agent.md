@@ -4,7 +4,7 @@
 
 ## FSM 状态机
 
-Agent 的执行循环由一个 **6 状态 × 14 规则** 的 FSM 驱动，而非简单的 while 循环。状态与转移表定义在 `go/internal/agents`，执行循环由 `go/internal/agent` 的 `agent.Agent` 提供。
+Agent 的执行循环由一个 **6 状态 × 14 规则** 的 FSM 驱动，而非简单的 while 循环。状态与转移表定义在 `go/internal/react`，执行循环由 `go/internal/agent` 的 `agent.Agent` 提供。
 
 | 状态 | 含义 | 进入条件 |
 |------|------|----------|
@@ -49,7 +49,7 @@ ANSWER → 保存 LTM → DONE
 | 2 | **JSON Mode** | 模型支持或未知 `response_format={"type":"json_object"}` |
 | 3 | **Prompt JSON** | 系统提示嵌入 JSON 格式指令 |
 
-检测来源：用户配置覆盖 → `capabilities` 探测缓存/探测 → `agents.DefaultCapabilities` 保守默认。没有静态模型前缀注册表。
+检测来源：用户配置覆盖 → `capabilities` 探测缓存/探测 → `react.DefaultCapabilities` 保守默认。没有静态模型前缀注册表。
 
 ## JSON 解析容错
 
@@ -61,7 +61,7 @@ ANSWER → 保存 LTM → DONE
 4. **中文/英文符号归一化**：中文引号、逗号、冒号、括号 → ASCII
 5. **括号深度匹配与修复**：扫描最外层 `{...}`，修复字符串内部换行后重试
 
-失败时返回 `{"type": "error", "reason": ...}`。`agents.InterpretJSON` / `InterpretNative` 进一步把结果分为工具调用、答案或可重试故障。
+失败时返回 `{"type": "error", "reason": ...}`。`react.InterpretJSON` / `InterpretNative` 进一步把结果分为工具调用、答案或可重试故障。
 
 ## LLMClient 设计
 

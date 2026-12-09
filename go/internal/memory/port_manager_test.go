@@ -15,7 +15,6 @@ import (
 
 // Ports tests/unit/test_memory_manager_concurrency.py,
 // test_memory_manager_paths.py and test_background_memory_conclusion.py.
-
 func TestMultipleManagersConcurrentAppendAndSavePort(t *testing.T) {
 	_, longTerm := openPortLongTerm(t)
 	settings := config.Default()

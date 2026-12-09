@@ -124,8 +124,8 @@ func TestSafeCommandsAreNotBlocked(t *testing.T) {
 
 func TestNFKCNormalizationCannotBypassBlacklist(t *testing.T) {
 	toolkit := newShellToolkit(t)
-	// Fullwidth characters normalize to "rm -rf /" under NFKC.
-	if result := runShell(t, toolkit, "ｒｍ　－ｒｆ　／"); !isBlacklisted(result) {
+	fullwidthRmRf := "ｒｍ　－ｒｆ　／"
+	if result := runShell(t, toolkit, fullwidthRmRf); !isBlacklisted(result) {
 		t.Fatalf("fullwidth command bypassed blacklist: %q", result)
 	}
 	if result := runShell(t, toolkit, "ＲＭ －ＲＦ ／"); !isBlacklisted(result) {

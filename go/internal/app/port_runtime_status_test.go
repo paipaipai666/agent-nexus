@@ -12,7 +12,6 @@ import (
 // tests/unit/test_runtime_status_historical.py. The /api/runtime/status
 // response is assembled inline in server.handleRuntimeStatus, so only the app
 // building blocks (model name, persisted session stats) are testable here.
-
 func TestRuntimeStatusModelIDFromConfigPort(t *testing.T) {
 	cfg := &config.Config{LLMModelID: "test-model"}
 	runtime := &Runtime{Config: cfg}

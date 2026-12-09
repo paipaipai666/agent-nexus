@@ -15,7 +15,6 @@ import (
 // Ports tests/unit/test_context_usage.py against Session.ContextUsage.
 // The Python module also tests ReAct runtime API wiring and compaction
 // thresholds; Go has no equivalents inside the app package.
-
 func openUsageStore(t *testing.T) *store.MemoryStore {
 	t.Helper()
 	memoryStore, err := store.OpenMemory(filepath.Join(t.TempDir(), "memory.db"))

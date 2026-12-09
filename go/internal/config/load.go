@@ -419,16 +419,6 @@ func (h *HookConfig) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-func (s *ModuleSelection) UnmarshalYAML(value *yaml.Node) error {
-	type plain ModuleSelection
-	defaults := ModuleSelection{Enabled: true}
-	if err := value.Decode((*plain)(&defaults)); err != nil {
-		return err
-	}
-	*s = ModuleSelection(defaults)
-	return nil
-}
-
 func (p *LLMProvider) UnmarshalYAML(value *yaml.Node) error {
 	type plain LLMProvider
 	defaults := LLMProvider{Timeout: 60, Models: []ModelEntry{}}
