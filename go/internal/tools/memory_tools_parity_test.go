@@ -17,7 +17,7 @@ func newMemoryToolkit(t *testing.T, workspace string) (*Toolkit, *memory.Manager
 		t.Fatalf("open memory: %v", err)
 	}
 	t.Cleanup(func() { manager.Close() })
-	longTerm, err := memory.NewLongTerm(manager.DB, 100, 90, nil)
+	longTerm, err := memory.NewLongTerm(manager.DB, 100, 90)
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}
@@ -51,8 +51,8 @@ func TestMemorySaveValidation(t *testing.T) {
 	}
 }
 
-func TestMemorySaveAndSearchRoundTrip(t *testing.T) {
-	toolkit, _ := newMemoryToolkit(t, t.TempDir())
+func TestMemorySaveRoundTrip(t *testing.T) {
+	toolkit, mem := newMemoryToolkit(t, t.TempDir())
 	value, err := toolkit.MemorySave(map[string]any{
 		"content":    "用户喜欢周杰伦的音乐",
 		"category":   "user_preference",
@@ -64,23 +64,18 @@ func TestMemorySaveAndSearchRoundTrip(t *testing.T) {
 	if !strings.Contains(value.(string), "已保存 [preference]") {
 		t.Fatalf("save result %q", value)
 	}
-	empty, err := toolkit.MemorySearch(map[string]any{"query": "完全无关的内容"})
+	rows, err := mem.LongTerm.ListRecent(10)
 	if err != nil {
-		t.Fatalf("search: %v", err)
+		t.Fatalf("list: %v", err)
 	}
-	if !strings.Contains(empty.(string), "未找到相关记忆") {
-		t.Fatalf("empty search %q", empty)
+	if len(rows) != 1 {
+		t.Fatalf("rows %+v", rows)
 	}
-	found, err := toolkit.MemorySearch(map[string]any{"query": "用户喜欢周杰伦的音乐", "category": "user_preference"})
-	if err != nil {
-		t.Fatalf("search: %v", err)
+	if rows[0]["content"] != "用户喜欢周杰伦的音乐" || rows[0]["category"] != "preference" {
+		t.Fatalf("stored row %+v", rows[0])
 	}
-	text, _ := found.(string)
-	if !strings.Contains(text, "相关记忆") || !strings.Contains(text, "周杰伦") {
-		t.Fatalf("search result %q", text)
-	}
-	if !strings.Contains(text, "preference") {
-		t.Fatalf("category migration missing: %q", text)
+	if importance, _ := rows[0]["importance"].(float64); importance != 1 {
+		t.Fatalf("importance clamped %+v", rows[0])
 	}
 }
 
@@ -122,9 +117,6 @@ func TestMemoryUnavailable(t *testing.T) {
 	if value, _ := toolkit.MemorySave(map[string]any{"content": "这是一个足够长的内容", "scope": "project"}); !strings.Contains(value.(string), "项目记忆不可用") {
 		t.Fatalf("project save: %v", value)
 	}
-	if value, _ := toolkit.MemorySearch(map[string]any{"query": "x"}); !strings.Contains(value.(string), "长期记忆不可用") {
-		t.Fatalf("search: %v", value)
-	}
 	if value, _ := toolkit.MemoryProjectStatus(map[string]any{}); !strings.Contains(value.(string), "项目记忆不可用") {
 		t.Fatalf("status: %v", value)
 	}
@@ -138,39 +130,5 @@ func TestMemoryProjectStatusEmpty(t *testing.T) {
 	}
 	if !strings.Contains(value.(string), "项目记忆为空") {
 		t.Fatalf("empty project status %q", value)
-	}
-}
-
-func TestDiversifyMemoryResultsKeepsCategoriesAndLimit(t *testing.T) {
-	results := []map[string]any{
-		{"id": 1, "category": "fact"},
-		{"id": 2, "category": "fact"},
-		{"id": 3, "category": "preference"},
-		{"id": 4, "category": "fact"},
-		{"id": 5, "category": "note"},
-	}
-	diversified := diversifyMemoryResults(results, 3)
-	if len(diversified) != 3 {
-		t.Fatalf("limit not applied: %+v", diversified)
-	}
-	got := []any{diversified[0]["id"], diversified[1]["id"], diversified[2]["id"]}
-	if got[0] != any(1) || got[1] != any(3) || got[2] != any(5) {
-		t.Fatalf("diversity order: %v", got)
-	}
-	if len(diversifyMemoryResults(results[:2], 5)) != 2 {
-		t.Fatalf("short slice changed")
-	}
-}
-
-func TestEntityQueryKeywords(t *testing.T) {
-	for _, query := range []string{"我叫什么名字", "你住在哪里", "他的邮箱是什么"} {
-		if !isEntityQuery(query) {
-			t.Fatalf("%q not detected", query)
-		}
-	}
-	for _, query := range []string{"如何实现排序", "今天天气"} {
-		if isEntityQuery(query) {
-			t.Fatalf("%q false positive", query)
-		}
 	}
 }

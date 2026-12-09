@@ -68,7 +68,6 @@ func newEvalCommand() *cobra.Command {
 	command.AddCommand(newEvalHumanEvalCommand())
 	command.AddCommand(newEvalSWEBenchCommand())
 	command.AddCommand(newEvalFineGrainedCommand())
-	command.AddCommand(newEvalMemoryBenchCommand())
 	command.AddCommand(newEvalHallucinationCommand())
 	command.AddCommand(newEvalCalibrateCommand())
 	command.AddCommand(newEvalFGCommand())
@@ -1115,7 +1114,7 @@ func newEvalComponentCommand() *cobra.Command {
 				"Coder":      {"file_write", "shell_exec", "file_read"},
 				"Researcher": {"web_search", "web_fetch", "kb_search", "grep_search"},
 				"Executor":   {"shell_exec"},
-				"Analyst":    {"memory_search", "todo_list", "todo_add", "todo_update"},
+				"Analyst":    {"todo_list", "todo_add", "todo_update"},
 			}
 			for component, tools := range components {
 				calls, errors := 0, 0
@@ -1197,53 +1196,6 @@ func newEvalFineGrainedCommand() *cobra.Command {
 	command.Flags().StringVarP(&suiteName, "suite", "s", "coding", "套件名称")
 	command.Flags().IntVarP(&trials, "trials", "n", 1, "每个任务的 Trial 次数")
 	command.Flags().IntVarP(&concurrency, "concurrency", "j", 2, "并发数")
-	return command
-}
-
-func newEvalMemoryBenchCommand() *cobra.Command {
-	var limit int
-	command := &cobra.Command{
-		Use:   "memory-bench",
-		Short: "运行长期记忆自检索基准。",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			runtime, err := app.NewRuntime(cfg)
-			if err != nil {
-				return err
-			}
-			defer runtime.Close()
-			longTerm, err := runtime.LongTermMemory()
-			if err != nil {
-				return err
-			}
-			memories, err := longTerm.ListRecent(limit)
-			if err != nil {
-				return err
-			}
-			if len(memories) == 0 {
-				fmt.Println("No memories to benchmark")
-				return nil
-			}
-			hits := 0
-			for _, memory := range memories {
-				content, _ := memory["content"].(string)
-				results, _ := longTerm.SearchText(content, "", 3, 0.2)
-				id := memory["id"]
-				for _, result := range results {
-					if result["id"] == id {
-						hits++
-						break
-					}
-				}
-			}
-			fmt.Printf("memories=%d self_hits=%d hit_rate=%.3f\n", len(memories), hits, float64(hits)/float64(len(memories)))
-			return nil
-		},
-	}
-	command.Flags().IntVarP(&limit, "limit", "n", 20, "基准记忆数")
 	return command
 }
 

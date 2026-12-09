@@ -228,7 +228,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 	session.Todo = todo
 	client := agent.NewLLMClient(r.Config)
 	shortTerm := memory.NewShortTerm(50, 0, "")
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays, r.RAG.Embedder)
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
 	if err != nil {
 		return err
 	}
@@ -907,7 +907,7 @@ func (r *Runtime) LongTermMemory() (*memory.LongTerm, error) {
 	if r.ltm != nil {
 		return r.ltm, nil
 	}
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays, r.RAG.Embedder)
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
 	if err != nil {
 		return nil, err
 	}
@@ -952,22 +952,6 @@ func (r *Runtime) SetEmbedder(embedder rag.Embedder) {
 	r.RAG.ResetVectors()
 	if r.Wiki != nil {
 		r.Wiki.Embedder = embedder
-	}
-	r.ltmMu.Lock()
-	if r.ltm != nil {
-		r.ltm.Embedder = embedder
-	}
-	r.ltmMu.Unlock()
-	r.mu.RLock()
-	sessions := make([]*Session, 0, len(r.Sessions))
-	for _, session := range r.Sessions {
-		sessions = append(sessions, session)
-	}
-	r.mu.RUnlock()
-	for _, session := range sessions {
-		if session.Memory != nil && session.Memory.LongTerm != nil {
-			session.Memory.LongTerm.Embedder = embedder
-		}
 	}
 }
 

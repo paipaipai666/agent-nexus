@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -87,72 +86,6 @@ func (t *Toolkit) MemorySave(params map[string]any) (any, error) {
 	return fmt.Sprintf("[memory_save] 已保存 [%s] %s", category, truncateRunesTo(strings.TrimSpace(content), 100)), nil
 }
 
-func (t *Toolkit) MemorySearch(params map[string]any) (any, error) {
-	query, _ := params["query"].(string)
-	category, _ := params["category"].(string)
-	if t.Memory == nil || t.Memory.LongTerm == nil {
-		return "[memory_search] 长期记忆不可用", nil
-	}
-	migrated := ""
-	if category != "" {
-		migrated = categoryMigration[category]
-		if migrated == "" {
-			migrated = category
-		}
-	}
-	results, err := t.Memory.LongTerm.SearchText(query, migrated, 5, 0.25)
-	if err != nil {
-		return fmt.Sprintf("[memory_search] 记忆检索失败: %v", err), nil
-	}
-	if category == "" && isEntityQuery(query) {
-		hasFact := false
-		for _, result := range results {
-			categoryValue := stringValueFrom(result["category"])
-			if categoryValue == "fact" || categoryValue == "entity_fact" {
-				hasFact = true
-			}
-		}
-		if !hasFact {
-			facts, _ := t.Memory.LongTerm.SearchText(query, "fact", 3, 0.25)
-			seen := map[string]bool{}
-			merged := []map[string]any{}
-			for _, result := range append(facts, results...) {
-				id := fmt.Sprint(result["id"])
-				if seen[id] {
-					continue
-				}
-				seen[id] = true
-				merged = append(merged, result)
-			}
-			results = merged
-		}
-	}
-	if len(results) == 0 {
-		return "[memory_search] 未找到相关记忆", nil
-	}
-	results = diversifyMemoryResults(results, 5)
-	lines := []string{fmt.Sprintf("相关记忆 (查询: '%s'):", query)}
-	for _, result := range results {
-		score := floatValue(result["_score"])
-		stars := "★☆☆"
-		if score >= 0.7 {
-			stars = "★★★"
-		} else if score >= 0.5 {
-			stars = "★★☆"
-		}
-		categoryValue := stringValueFrom(result["category"])
-		if mapped := categoryMigration[categoryValue]; mapped != "" {
-			categoryValue = mapped
-		}
-		content := truncateRunesTo(stringValueFrom(result["content"]), 800)
-		lines = append(lines, fmt.Sprintf("- %s [%s] %s", stars, categoryValue, content))
-		if context := memoryContext(result["metadata_json"]); context != "" {
-			lines = append(lines, "    └ 来源: "+truncateRunesTo(context, 320))
-		}
-	}
-	return strings.Join(lines, "\n"), nil
-}
-
 func (t *Toolkit) MemoryProjectStatus(map[string]any) (any, error) {
 	if t.Memory == nil || t.Memory.Project == nil {
 		return "[memory_project_status] 项目记忆不可用", nil
@@ -162,71 +95,6 @@ func (t *Toolkit) MemoryProjectStatus(map[string]any) (any, error) {
 		return fmt.Sprintf("[memory_project_status] 项目记忆为空 (%s)", t.Memory.Project.Root), nil
 	}
 	return context, nil
-}
-
-var entityQueryKeywords = []string{
-	"名字", "姓名", "叫什么", "几岁", "多大", "哪里人", "在哪工作",
-	"住在", "年龄", "生日", "电话", "邮箱", "地址", "职业", "学校",
-	"哪个公司", "做什么工作", "什么职业", "哪个城市",
-}
-
-func isEntityQuery(query string) bool {
-	for _, keyword := range entityQueryKeywords {
-		if strings.Contains(query, keyword) {
-			return true
-		}
-	}
-	return false
-}
-
-func diversifyMemoryResults(results []map[string]any, limit int) []map[string]any {
-	if len(results) <= limit {
-		return results
-	}
-	byCategory := map[string][]map[string]any{}
-	order := []string{}
-	for _, result := range results {
-		category := stringValueFrom(result["category"])
-		if _, exists := byCategory[category]; !exists {
-			order = append(order, category)
-		}
-		byCategory[category] = append(byCategory[category], result)
-	}
-	out := []map[string]any{}
-	seen := map[any]struct{}{}
-	for _, category := range order {
-		if len(byCategory[category]) == 0 {
-			continue
-		}
-		item := byCategory[category][0]
-		out = append(out, item)
-		seen[item["id"]] = struct{}{}
-	}
-	for _, result := range results {
-		if _, exists := seen[result["id"]]; exists {
-			continue
-		}
-		out = append(out, result)
-	}
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out
-}
-
-func memoryContext(value any) string {
-	text, ok := value.(string)
-	if !ok || text == "" {
-		return ""
-	}
-	var data map[string]any
-	if err := json.Unmarshal([]byte(text), &data); err != nil {
-		return ""
-	}
-	if context, ok := data["context"].(string); ok {
-		return context
-	}
-	return ""
 }
 
 func optionalFloat(params map[string]any, name string) (float64, bool) {
@@ -252,24 +120,4 @@ func truncateRunesTo(text string, limit int) string {
 		return text
 	}
 	return string(runes[:limit]) + "..."
-}
-
-func floatValue(value any) float64 {
-	switch v := value.(type) {
-	case float64:
-		return v
-	case int64:
-		return float64(v)
-	case int:
-		return float64(v)
-	default:
-		return 0
-	}
-}
-
-func stringValueFrom(value any) string {
-	if text, ok := value.(string); ok {
-		return text
-	}
-	return ""
 }

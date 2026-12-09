@@ -2,7 +2,6 @@ package memory
 
 import (
 	"database/sql"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -11,15 +10,10 @@ import (
 	"time"
 )
 
-type Embedder interface {
-	Encode(text string, normalize bool) ([]float32, error)
-}
-
 type LongTerm struct {
 	DB          *sql.DB
 	MaxMemories int
 	TTLDays     int
-	Embedder    Embedder
 	mu          sync.Mutex
 	writeCount  int64
 }
@@ -28,25 +22,14 @@ var categoryTTL = map[string]int{
 	"note": 90, "task_progress": 90, "error_pattern": 90, "conversation": 90,
 }
 
-var categoryHalfLife = map[string]int{
-	"note": 48, "task_progress": 48, "error_pattern": 48, "conversation": 48,
-}
-
-func NewLongTerm(db *sql.DB, maxMemories, ttlDays int, embedder Embedder) (*LongTerm, error) {
+func NewLongTerm(db *sql.DB, maxMemories, ttlDays int) (*LongTerm, error) {
 	if maxMemories <= 0 {
 		maxMemories = 1000
 	}
 	if ttlDays <= 0 {
 		ttlDays = 90
 	}
-	instance := &LongTerm{DB: db, MaxMemories: maxMemories, TTLDays: ttlDays, Embedder: embedder}
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS memory_embeddings (
-		memory_id INTEGER PRIMARY KEY,
-		vector BLOB NOT NULL
-	)`); err != nil {
-		return nil, err
-	}
-	return instance, nil
+	return &LongTerm{DB: db, MaxMemories: maxMemories, TTLDays: ttlDays}, nil
 }
 
 func (l *LongTerm) WriteCounter() int64 {
@@ -56,26 +39,10 @@ func (l *LongTerm) WriteCounter() int64 {
 }
 
 func (l *LongTerm) SaveText(sessionID, content, category string, importance float64, metadata map[string]any) (int64, error) {
-	var vector []float32
-	if l.Embedder != nil {
-		encoded, err := l.Embedder.Encode(embeddingText(content, metadata), true)
-		if err == nil {
-			vector = encoded
-		}
-	}
-	return l.Save(sessionID, content, category, importance, metadata, vector)
+	return l.Save(sessionID, content, category, importance, metadata)
 }
 
-func embeddingText(content string, metadata map[string]any) string {
-	if metadata != nil {
-		if context, ok := metadata["context"].(string); ok && context != "" {
-			return content + "\n" + context
-		}
-	}
-	return content
-}
-
-func (l *LongTerm) Save(sessionID, content, category string, importance float64, metadata map[string]any, vector []float32) (int64, error) {
+func (l *LongTerm) Save(sessionID, content, category string, importance float64, metadata map[string]any) (int64, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if category == "" {
@@ -88,9 +55,8 @@ func (l *LongTerm) Save(sessionID, content, category string, importance float64,
 	}
 	var existingID int64
 	var existingImportance float64
-	var existingChroma sql.NullString
-	err := l.DB.QueryRow("SELECT id, importance, chroma_id FROM long_term_memories WHERE content = ? AND category = ?",
-		content, category).Scan(&existingID, &existingImportance, &existingChroma)
+	err := l.DB.QueryRow("SELECT id, importance FROM long_term_memories WHERE content = ? AND category = ?",
+		content, category).Scan(&existingID, &existingImportance)
 	metadataJSON, _ := json.Marshal(metadataOrEmpty(metadata))
 	if err == nil {
 		boosted := math.Min(existingImportance+0.05, 1)
@@ -99,25 +65,18 @@ func (l *LongTerm) Save(sessionID, content, category string, importance float64,
 			newImportance, existingID); err != nil {
 			return 0, err
 		}
-		if vector != nil {
-			l.storeVectorLocked(existingID, vector)
-		}
 		return existingID, nil
 	}
 	if err != sql.ErrNoRows {
 		return 0, err
 	}
-	chromaID := randomID()
 	result, err := l.DB.Exec(`INSERT INTO long_term_memories
-		(session_id, category, content, importance, metadata_json, chroma_id)
-		VALUES (?, ?, ?, ?, ?, ?)`, sessionID, category, content, importance, string(metadataJSON), chromaID)
+		(session_id, category, content, importance, metadata_json)
+		VALUES (?, ?, ?, ?, ?)`, sessionID, category, content, importance, string(metadataJSON))
 	if err != nil {
 		return 0, err
 	}
 	rowID, _ := result.LastInsertId()
-	if vector != nil {
-		l.storeVectorLocked(rowID, vector)
-	}
 	l.writeCount++
 	_ = l.DB.QueryRow("SELECT COUNT(*) FROM long_term_memories").Scan(&count)
 	if count > l.MaxMemories {
@@ -131,219 +90,6 @@ func metadataOrEmpty(metadata map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	return metadata
-}
-
-func (l *LongTerm) storeVectorLocked(id int64, vector []float32) {
-	raw := make([]byte, len(vector)*4)
-	for index, value := range vector {
-		binary.LittleEndian.PutUint32(raw[index*4:], math.Float32bits(value))
-	}
-	_, _ = l.DB.Exec("INSERT OR REPLACE INTO memory_embeddings (memory_id, vector) VALUES (?, ?)", id, raw)
-}
-
-func decodeVector(raw []byte) []float32 {
-	out := make([]float32, len(raw)/4)
-	for index := range out {
-		out[index] = math.Float32frombits(binary.LittleEndian.Uint32(raw[index*4:]))
-	}
-	return out
-}
-
-func randomID() string {
-	const alphabet = "0123456789abcdef"
-	raw := make([]byte, 16)
-	now := time.Now().UnixNano()
-	for index := range raw {
-		raw[index] = alphabet[(int(now>>uint(index*3))^index*7)&15]
-	}
-	return string(raw)
-}
-
-func (l *LongTerm) SearchText(query, category string, limit int, minSimilarity float64) ([]map[string]any, error) {
-	if l.Embedder != nil {
-		vector, err := l.Embedder.Encode(query, true)
-		if err == nil {
-			return l.Search(vector, category, limit, minSimilarity)
-		}
-	}
-	return l.searchLexical(query, category, limit, minSimilarity)
-}
-
-func (l *LongTerm) Search(queryVector []float32, category string, limit int, minSimilarity float64) ([]map[string]any, error) {
-	if limit <= 0 {
-		limit = 5
-	}
-	if len(queryVector) == 0 {
-		sqlText := "SELECT * FROM long_term_memories WHERE superseded_by IS NULL"
-		args := []any{}
-		if category != "" {
-			sqlText += " AND category = ?"
-			args = append(args, category)
-		}
-		sqlText += " ORDER BY created_at DESC LIMIT ?"
-		args = append(args, limit)
-		rows, err := l.DB.Query(sqlText, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		results, err := scanRows(rows)
-		if err != nil {
-			return nil, err
-		}
-		l.touch(results)
-		return results, nil
-	}
-
-	sqlText := `SELECT m.*, e.vector FROM long_term_memories m
-		JOIN memory_embeddings e ON e.memory_id = m.id
-		WHERE m.superseded_by IS NULL`
-	args := []any{}
-	if category != "" {
-		sqlText += " AND m.category = ?"
-		args = append(args, category)
-	}
-	rows, err := l.DB.Query(sqlText, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	scored := []scoredMemory{}
-	normQuery := norm(queryVector)
-	if normQuery == 0 {
-		return []map[string]any{}, nil
-	}
-	for rows.Next() {
-		row, vector, err := scanRowWithVector(rows)
-		if err != nil {
-			return nil, err
-		}
-		sim := cosine(queryVector, vector, normQuery)
-		if sim < minSimilarity {
-			continue
-		}
-		score := sim*0.55 + effectiveImportance(row)*0.25 + decay(row)*0.20
-		row["_score"] = math.Round(score*1000) / 1000
-		scored = append(scored, scoredMemory{score: score, row: row})
-	}
-	sortScored(scored)
-	results := []map[string]any{}
-	for index, item := range scored {
-		if index >= limit {
-			break
-		}
-		results = append(results, item.row)
-	}
-	l.touch(results)
-	return results, nil
-}
-
-func (l *LongTerm) searchLexical(query, category string, limit int, minSimilarity float64) ([]map[string]any, error) {
-	if limit <= 0 {
-		limit = 5
-	}
-	sqlText := "SELECT * FROM long_term_memories WHERE superseded_by IS NULL"
-	args := []any{}
-	if category != "" {
-		sqlText += " AND category = ?"
-		args = append(args, category)
-	}
-	rows, err := l.DB.Query(sqlText, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	scored := []scoredMemory{}
-	for rows.Next() {
-		row, err := scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		content, _ := row["content"].(string)
-		sim := lexicalSimilarity(query, content)
-		if sim < minSimilarity && !strings.Contains(content, query) {
-			continue
-		}
-		if strings.Contains(content, query) && sim < minSimilarity {
-			sim = minSimilarity
-		}
-		score := sim*0.55 + effectiveImportance(row)*0.25 + decay(row)*0.20
-		row["_score"] = math.Round(score*1000) / 1000
-		scored = append(scored, scoredMemory{score: score, row: row})
-	}
-	sortScored(scored)
-	results := []map[string]any{}
-	for index, item := range scored {
-		if index >= limit {
-			break
-		}
-		results = append(results, item.row)
-	}
-	l.touch(results)
-	return results, nil
-}
-
-type scoredMemory struct {
-	score float64
-	row   map[string]any
-}
-
-func sortScored(items []scoredMemory) {
-	for i := 1; i < len(items); i++ {
-		for j := i; j > 0 && items[j].score > items[j-1].score; j-- {
-			items[j], items[j-1] = items[j-1], items[j]
-		}
-	}
-}
-
-func lexicalSimilarity(query, content string) float64 {
-	queryTokens := charBigrams(query)
-	if len(queryTokens) == 0 {
-		return 0
-	}
-	contentTokens := charBigrams(content)
-	matched := 0
-	for token := range queryTokens {
-		if _, ok := contentTokens[token]; ok {
-			matched++
-		}
-	}
-	return float64(matched) / float64(len(queryTokens))
-}
-
-func charBigrams(text string) map[string]struct{} {
-	runes := []rune(strings.ToLower(text))
-	out := map[string]struct{}{}
-	for index := 0; index+1 < len(runes); index++ {
-		if runes[index] == ' ' || runes[index+1] == ' ' {
-			continue
-		}
-		out[string(runes[index:index+2])] = struct{}{}
-	}
-	return out
-}
-
-func norm(vector []float32) float64 {
-	sum := 0.0
-	for _, value := range vector {
-		sum += float64(value * value)
-	}
-	return math.Sqrt(sum)
-}
-
-func cosine(a, b []float32, normA float64) float64 {
-	if len(a) != len(b) {
-		return 0
-	}
-	dot := 0.0
-	for index := range a {
-		dot += float64(a[index] * b[index])
-	}
-	normB := norm(b)
-	if normB == 0 {
-		return 0
-	}
-	return dot / (normA * normB)
 }
 
 func scanRows(rows *sql.Rows) ([]map[string]any, error) {
@@ -384,30 +130,6 @@ func scanRow(rows *sql.Rows) (map[string]any, error) {
 	return row, nil
 }
 
-func scanRowWithVector(rows *sql.Rows) (map[string]any, []float32, error) {
-	columns, _ := rows.Columns()
-	values := make([]any, len(columns))
-	pointers := make([]any, len(columns))
-	for index := range values {
-		pointers[index] = &values[index]
-	}
-	if err := rows.Scan(pointers...); err != nil {
-		return nil, nil, err
-	}
-	row := map[string]any{}
-	var vector []float32
-	for index, column := range columns {
-		if column == "vector" {
-			if raw, ok := values[index].([]byte); ok {
-				vector = decodeVector(raw)
-			}
-			continue
-		}
-		row[column] = normalizeSQLValue(values[index])
-	}
-	return row, vector, nil
-}
-
 func normalizeSQLValue(value any) any {
 	if raw, ok := value.([]byte); ok {
 		return string(raw)
@@ -419,23 +141,6 @@ func effectiveImportance(row map[string]any) float64 {
 	base := floatValue(row["importance"], 0.5)
 	access := floatValue(row["access_count"], 0)
 	return math.Min(1, base+0.1*math.Min(2, math.Log(1+access)))
-}
-
-func decay(row map[string]any) float64 {
-	halfLife, ok := categoryHalfLife[stringValue(row["category"])]
-	if !ok {
-		return 1
-	}
-	reference := stringValue(row["last_accessed_at"])
-	if reference == "" {
-		reference = stringValue(row["created_at"])
-	}
-	parsed, err := parseDBTime(reference)
-	if err != nil {
-		return 1
-	}
-	hours := time.Since(parsed).Hours()
-	return math.Pow(2, -hours/float64(halfLife))
 }
 
 func parseDBTime(value string) (time.Time, error) {
@@ -468,21 +173,6 @@ func stringValue(value any) string {
 	return ""
 }
 
-func (l *LongTerm) touch(results []map[string]any) {
-	ids := []any{}
-	for _, row := range results {
-		if id, ok := row["id"].(int64); ok {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := append([]any{}, ids...)
-	_, _ = l.DB.Exec("UPDATE long_term_memories SET last_accessed_at = datetime('now'), access_count = COALESCE(access_count, 0) + 1 WHERE id IN ("+placeholders+")", args...)
-}
-
 func (l *LongTerm) evictLocked() {
 	l.compactLowScoreLocked()
 	var count int
@@ -510,7 +200,6 @@ func (l *LongTerm) evictLocked() {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 		args := append([]any{}, ids...)
 		_, _ = l.DB.Exec("DELETE FROM long_term_memories WHERE id IN ("+placeholders+")", args...)
-		_, _ = l.DB.Exec("DELETE FROM memory_embeddings WHERE memory_id IN ("+placeholders+")", args...)
 	}
 	l.cleanupExpiredLocked()
 }
@@ -565,12 +254,11 @@ func (l *LongTerm) compactLowScoreLocked() {
 		}
 		for _, entry := range merge {
 			_, _ = l.DB.Exec("DELETE FROM long_term_memories WHERE id = ?", entry.id)
-			_, _ = l.DB.Exec("DELETE FROM memory_embeddings WHERE memory_id = ?", entry.id)
 		}
 		_, _ = l.DB.Exec(`INSERT INTO long_term_memories
-			(session_id, category, content, importance, metadata_json, chroma_id)
-			VALUES ('system', ?, ?, ?, '{}', ?)`,
-			category, "[合并记忆] "+merged, math.Min(total/float64(len(merge)), 0.6), randomID())
+			(session_id, category, content, importance, metadata_json)
+			VALUES ('system', ?, ?, ?, '{}')`,
+			category, "[合并记忆] "+merged, math.Min(total/float64(len(merge)), 0.6))
 		l.writeCount++
 	}
 }
@@ -607,7 +295,6 @@ func (l *LongTerm) cleanupExpiredLocked() {
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 	args := append([]any{}, ids...)
 	_, _ = l.DB.Exec("DELETE FROM long_term_memories WHERE id IN ("+placeholders+")", args...)
-	_, _ = l.DB.Exec("DELETE FROM memory_embeddings WHERE memory_id IN ("+placeholders+")", args...)
 }
 
 func (l *LongTerm) ListRecent(limit int) ([]map[string]any, error) {
@@ -650,13 +337,11 @@ func (l *LongTerm) MarkSuperseded(oldID, newID int64) error {
 }
 
 func (l *LongTerm) Delete(memoryID int64) error {
-	_, _ = l.DB.Exec("DELETE FROM memory_embeddings WHERE memory_id = ?", memoryID)
 	_, err := l.DB.Exec("DELETE FROM long_term_memories WHERE id = ?", memoryID)
 	return err
 }
 
 func (l *LongTerm) ClearAll() error {
-	_, _ = l.DB.Exec("DELETE FROM memory_embeddings")
 	_, err := l.DB.Exec("DELETE FROM long_term_memories")
 	return err
 }
@@ -769,7 +454,7 @@ func (l *LongTerm) ApprovePending(pendingID int64) (map[string]any, error) {
 		metadata["context"] = context
 	}
 	importance := floatValue(row["importance"], 0.8)
-	memoryID, err := l.Save("curator", content, category, importance, metadata, nil)
+	memoryID, err := l.Save("curator", content, category, importance, metadata)
 	if err != nil {
 		return map[string]any{"status": "error", "error": err.Error()}, nil
 	}

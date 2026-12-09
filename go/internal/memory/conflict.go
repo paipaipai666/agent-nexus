@@ -72,10 +72,6 @@ func SaveExtractedMemories(data map[string]any, longTerm *LongTerm, sessionID st
 				metadata = map[string]any{"context": pii.Mask(context)}
 			}
 		}
-		existing, _ := longTerm.SearchText(content, "", 3, 0.90)
-		if len(existing) > 0 {
-			continue
-		}
 		if _, err := longTerm.SaveText(sessionID, content, item.category, item.importance, metadata); err == nil {
 			saved++
 		}

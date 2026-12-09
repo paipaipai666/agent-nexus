@@ -16,7 +16,7 @@ var segmentPrompt string
 
 var recoverableTools = map[string]bool{
 	"file_read": true, "file_list": true, "file_write": true, "grep_search": true, "shell_exec": true,
-	"web_search": true, "web_fetch": true, "kb_search": true, "history_search": true, "memory_search": true,
+	"web_search": true, "web_fetch": true, "history_search": true,
 	"read": true, "bash": true, "grep": true, "glob": true, "edit": true, "write": true, "search": true,
 }
 

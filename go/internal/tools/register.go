@@ -181,7 +181,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					Name: "history_search",
 					Description: "检索已折叠归档的早期对话原文（上下文中出现[历史索引目录]时，" +
 						"用于取回错误码/ID/路径/配置值/人名/日期等被折叠的具体细节）。" +
-						"[不适用] 检索长期记忆偏好(用memory_search), 搜索代码文件(用grep_search)。",
+						"[不适用] 搜索代码文件(用grep_search)。",
 					ParamSchema: map[string]any{
 						"type": "object",
 						"properties": map[string]any{
@@ -195,22 +195,6 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					ConcurrencySafe: true, ReadOnly: true,
 				},
 				fn: toolkit.HistorySearch,
-			},
-			{
-				meta: ToolMeta{
-					Name: "memory_search",
-					Description: "检索长期记忆中的用户偏好、历史事实和结论，参数为搜索关键词。" +
-						"[不适用] 搜索代码文件(用grep_search), 搜索知识库文档(用kb_search)。",
-					ParamSchema: map[string]any{
-						"type":       "object",
-						"properties": map[string]any{"query": map[string]any{"type": "string"}},
-						"required":   []any{"query"},
-					},
-					RiskLevel: RiskLow, TimeoutSec: 30, RateLimitPerMin: 10, AuditEnabled: true,
-					SourceType: "builtin", SourceID: "builtin", Enabled: true,
-					ConcurrencySafe: true, ReadOnly: true,
-				},
-				fn: toolkit.MemorySearch,
 			},
 			{
 				meta: ToolMeta{
@@ -239,7 +223,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 				meta: ToolMeta{
 					Name: "memory_project_status",
 					Description: "查看当前项目的项目级记忆(.agentnexus/ 目录)的索引和当前状态。" +
-						"[不适用] 搜索记忆内容(用memory_search), 写入记忆(用memory_save)。",
+						"[不适用] 写入记忆(用memory_save)。",
 					ParamSchema: map[string]any{"type": "object", "properties": map[string]any{}},
 					RiskLevel:   RiskLow, TimeoutSec: 30, RateLimitPerMin: 10, AuditEnabled: true,
 					SourceType: "builtin", SourceID: "builtin", Enabled: true,

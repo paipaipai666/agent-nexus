@@ -20,7 +20,7 @@ func openPortLongTerm(t *testing.T) (*store.MemoryStore, *LongTerm) {
 		t.Fatalf("open memory: %v", err)
 	}
 	t.Cleanup(func() { memoryStore.Close() })
-	longTerm, err := NewLongTerm(memoryStore.DB, 1000, 90, nil)
+	longTerm, err := NewLongTerm(memoryStore.DB, 1000, 90)
 	if err != nil {
 		t.Fatalf("new long term: %v", err)
 	}
@@ -92,25 +92,6 @@ func TestIterMemoryItemsPort(t *testing.T) {
 	}
 	if len(iterMemoryItems(map[string]any{})) != 0 {
 		t.Fatalf("empty payload should produce no items")
-	}
-}
-
-func TestEmbeddingTextPort(t *testing.T) {
-	cases := []struct {
-		name    string
-		context map[string]any
-		want    string
-	}{
-		{"content only", nil, "用户喜欢周杰伦"},
-		{"empty context", map[string]any{"context": ""}, "用户喜欢周杰伦"},
-		{"concatenates context", map[string]any{"context": "推荐歌曲时否定了莫文蔚"}, "用户喜欢周杰伦\n推荐歌曲时否定了莫文蔚"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := embeddingText("用户喜欢周杰伦", tc.context); got != tc.want {
-				t.Fatalf("got %q want %q", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -334,7 +315,7 @@ func TestLongTermStatsDetailedPort(t *testing.T) {
 	}
 }
 
-func TestLongTermSearchCategoryLimitAndSupersedePort(t *testing.T) {
+func TestLongTermSupersedeAndCategoryStatsPort(t *testing.T) {
 	_, longTerm := openPortLongTerm(t)
 	first, _ := longTerm.SaveText("s", "用户喜欢周杰伦", "preference", 0.9, nil)
 	if _, err := longTerm.SaveText("s", "项目使用 Go 重写", "fact", 0.5, nil); err != nil {
@@ -347,34 +328,31 @@ func TestLongTermSearchCategoryLimitAndSupersedePort(t *testing.T) {
 		t.Fatalf("save third preference: %v", err)
 	}
 
-	results, err := longTerm.SearchText("周杰伦", "preference", 5, 0.2)
-	if err != nil || len(results) != 1 || results[0]["content"] != "用户喜欢周杰伦" {
-		t.Fatalf("category search: %v %v", results, err)
+	stats, err := longTerm.StatsDetailed()
+	if err != nil {
+		t.Fatalf("stats: %v", err)
 	}
-	results, err = longTerm.SearchText("周杰伦", "fact", 5, 0.2)
-	if err != nil || len(results) != 0 {
-		t.Fatalf("fact filter: %v %v", results, err)
-	}
-	results, err = longTerm.SearchText("用户喜欢", "", 2, 0.2)
-	if err != nil || len(results) != 2 {
-		t.Fatalf("limit: %v %v", results, err)
+	byCategory, _ := stats["by_category"].(map[string]int)
+	if byCategory["preference"] != 3 || byCategory["fact"] != 1 {
+		t.Fatalf("by_category %+v", byCategory)
 	}
 	second, _ := longTerm.SaveText("s", "用户喜欢周杰伦的旧结论", "preference", 0.4, nil)
 	if err := longTerm.MarkSuperseded(first, second); err != nil {
 		t.Fatalf("supersede: %v", err)
 	}
-	results, err = longTerm.SearchText("用户喜欢周杰伦", "preference", 5, 0.2)
-	for _, row := range results {
-		if row["id"].(int64) == first {
-			t.Fatalf("superseded row returned: %+v", results)
-		}
-	}
+	stats, err = longTerm.StatsDetailed()
 	if err != nil {
-		t.Fatalf("superseded search: %v", err)
+		t.Fatalf("stats after supersede: %v", err)
+	}
+	if stats["superseded"].(int) != 1 {
+		t.Fatalf("superseded %+v", stats)
+	}
+	if stats["total"].(int) != 4 {
+		t.Fatalf("total %+v", stats)
 	}
 }
 
-func TestLongTermConcurrentWritesAndSearchPort(t *testing.T) {
+func TestLongTermConcurrentWritesAndReadsPort(t *testing.T) {
 	_, longTerm := openPortLongTerm(t)
 	var writers sync.WaitGroup
 	errs := make(chan error, 4)
@@ -435,7 +413,7 @@ func TestManagerInitSessionAndNewMemoriesPort(t *testing.T) {
 	settings := config.Default()
 	manager := NewManager(&settings, "s", "", NewShortTerm(50, 0, ""), longTerm, nil)
 	if manager.InitSession("测试") != "" {
-		t.Fatalf("empty LTM should produce empty context")
+		t.Fatalf("session without project memory should produce empty context")
 	}
 	if manager.HasNewMemories() {
 		t.Fatalf("new manager should report no new memories")
@@ -449,9 +427,8 @@ func TestManagerInitSessionAndNewMemoriesPort(t *testing.T) {
 	if _, err := longTerm.SaveText("s", "测试环境 使用VSCode", "fact", 0.6, nil); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	context := manager.InitSession("测试")
-	if !strings.Contains(context, "相关历史记忆") || !strings.Contains(context, "喜欢Python") || !strings.Contains(context, "使用VSCode") || !strings.Contains(context, "★") {
-		t.Fatalf("context %q", context)
+	if context := manager.InitSession("测试"); context != "" {
+		t.Fatalf("long-term memories are no longer injected into session context: %q", context)
 	}
 	withoutLTM := NewManager(&settings, "s", "", NewShortTerm(50, 0, ""), nil, nil)
 	if withoutLTM.InitSession("测试") != "" {

@@ -398,12 +398,6 @@ export const api = {
   runReflection: (days = 7, maxMemories = 50) =>
     request<{ patterns_found: number; patterns_saved: number; memories_reviewed: number; error?: string; reason?: string }>(`/api/memory/reflect?days=${days}&max_memories=${maxMemories}`, { method: 'POST' }),
 
-  searchMemory: (query: string, limit = 5) =>
-    request<{ results: any[]; query: string }>('/api/memory/search', {
-      method: 'POST',
-      body: JSON.stringify({ query, limit }),
-    }),
-
   deleteMemory: (memoryId: string) =>
     request<{ status: string; memory_id: string }>(`/api/memory/${memoryId}`, {
       method: 'DELETE',

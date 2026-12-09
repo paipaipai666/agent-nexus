@@ -137,18 +137,6 @@ func runLineTUI(sessionID string) error {
 				fmt.Printf("%s: %s\n", role, content)
 			}
 			continue
-		case strings.HasPrefix(question, "/search "):
-			query := strings.TrimSpace(strings.TrimPrefix(question, "/search "))
-			results, _ := runtime.LongTermMemory()
-			if results == nil {
-				fmt.Println("Memory unavailable")
-				continue
-			}
-			rows, _ := results.SearchText(query, "", 5, 0.2)
-			for _, row := range rows {
-				fmt.Printf("#%v [%v] %v\n", row["id"], row["category"], row["content"])
-			}
-			continue
 		case question == "/clear":
 			session.Agent.ConversationContext = ""
 			fmt.Println("Conversation context cleared.")
@@ -236,7 +224,6 @@ func printTUIHelp() {
 /skill ID             使用技能
 /todos                显示任务清单
 /memory               显示长期记忆
-/search TEXT          搜索长期记忆
 /history [N]          显示最近消息
 /status               显示当前会话状态
 /config               显示关键配置

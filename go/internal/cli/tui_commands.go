@@ -249,16 +249,6 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 		return err.Error()
 	}
 	switch action {
-	case "search":
-		results, _ := longTerm.SearchText(strings.Join(args[1:], " "), "", 10, 0.2)
-		lines := []string{}
-		for _, result := range results {
-			lines = append(lines, fmt.Sprintf("[%v] %v", result["category"], result["content"]))
-		}
-		if len(lines) == 0 {
-			return "no memories found"
-		}
-		return strings.Join(lines, "\n")
 	case "short":
 		return fmt.Sprintf("%v", m.session.Memory.ShortTerm.Messages())
 	case "delete":

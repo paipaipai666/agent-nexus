@@ -3,13 +3,11 @@ package integration
 import (
 	"net/http"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"agentnexus/internal/config"
 	"agentnexus/internal/memory"
-	"agentnexus/internal/rag"
 	"agentnexus/internal/store"
 )
 
@@ -28,7 +26,7 @@ func newIntegrationLongTerm(t *testing.T) *memory.LongTerm {
 		t.Fatalf("memory store: %v", err)
 	}
 	t.Cleanup(func() { memoryStore.Close() })
-	longTerm, err := memory.NewLongTerm(memoryStore.DB, 1000, 90, rag.NewFallbackEmbedder())
+	longTerm, err := memory.NewLongTerm(memoryStore.DB, 1000, 90)
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}
@@ -38,35 +36,6 @@ func newIntegrationLongTerm(t *testing.T) *memory.LongTerm {
 func integrationNewMemoryManager(sessionID string, longTerm *memory.LongTerm, completer memory.Completer) *memory.Manager {
 	settings := &config.Config{}
 	return memory.NewManager(settings, sessionID, "", memory.NewShortTerm(50, 0, ""), longTerm, completer)
-}
-
-func TestIntegrationMultiTurnLTMRecall(t *testing.T) {
-	longTerm := newIntegrationLongTerm(t)
-	if _, err := longTerm.SaveText("previous-session", "user prefers Python", "preference", 0.9, nil); err != nil {
-		t.Fatalf("save memory: %v", err)
-	}
-	results, err := longTerm.SearchText("Python", "", 5, 0.5)
-	if err != nil || len(results) == 0 {
-		t.Fatalf("search memories = %v err = %v", results, err)
-	}
-
-	first := integrationNewMemoryManager("session-one", longTerm, nil)
-	context := first.InitSession("Python")
-	if !strings.Contains(context, "Python") || !strings.Contains(context, "偏好") {
-		t.Fatalf("first session context = %q", context)
-	}
-
-	// A brand-new session still recalls memories written by the previous one.
-	second := integrationNewMemoryManager("session-two", longTerm, nil)
-	context = second.InitSession("Python")
-	if !strings.Contains(context, "Python") {
-		t.Fatalf("second session context = %q", context)
-	}
-
-	withoutLongTerm := integrationNewMemoryManager("session-three", nil, nil)
-	if context := withoutLongTerm.InitSession("Python"); context != "" {
-		t.Fatalf("context without LTM = %q", context)
-	}
 }
 
 func TestIntegrationMultiTurnShortTermOrder(t *testing.T) {
@@ -114,7 +83,7 @@ func TestIntegrationConcludeExtractsLongTermMemory(t *testing.T) {
 	if !manager.HasNewMemories() {
 		t.Fatal("manager did not report the extracted memory")
 	}
-	memories, err := longTerm.SearchText("用户偏好简洁回答", "", 5, 0.1)
+	memories, err := longTerm.ListRecent(10)
 	if err != nil || len(memories) == 0 {
 		t.Fatalf("stored memories = %v err = %v", memories, err)
 	}

@@ -39,14 +39,14 @@ func TestShortTermWALAndCompaction(t *testing.T) {
 	}
 }
 
-func TestLongTermSaveSearchAndDedup(t *testing.T) {
+func TestLongTermSaveDedupAndStats(t *testing.T) {
 	dir := t.TempDir()
 	memoryStore, err := store.OpenMemory(filepath.Join(dir, "memory.db"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	defer memoryStore.Close()
-	longTerm, err := NewLongTerm(memoryStore.DB, 100, 90, nil)
+	longTerm, err := NewLongTerm(memoryStore.DB, 100, 90)
 	if err != nil {
 		t.Fatalf("ltm: %v", err)
 	}
@@ -61,15 +61,12 @@ func TestLongTermSaveSearchAndDedup(t *testing.T) {
 	if first != second {
 		t.Fatalf("duplicate created new row %d vs %d", first, second)
 	}
-	results, err := longTerm.SearchText("周杰伦", "", 5, 0.2)
+	results, err := longTerm.ListRecent(10)
 	if err != nil {
-		t.Fatalf("search: %v", err)
+		t.Fatalf("list: %v", err)
 	}
 	if len(results) != 1 || results[0]["content"] != "用户喜欢周杰伦的音乐" {
-		t.Fatalf("search results %+v", results)
-	}
-	if score, ok := results[0]["_score"].(float64); !ok || score <= 0 {
-		t.Fatalf("missing score %+v", results[0])
+		t.Fatalf("recent results %+v", results)
 	}
 	stats := longTerm.Stats()
 	if stats["total"].(int) != 1 {
@@ -105,7 +102,7 @@ func TestManagerRulesAndExtraction(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer memoryStore.Close()
-	longTerm, _ := NewLongTerm(memoryStore.DB, 100, 90, nil)
+	longTerm, _ := NewLongTerm(memoryStore.DB, 100, 90)
 	settings := config.Default()
 	fake := &fakeCompleter{response: `{"fact": ["用户喜欢周杰伦"], "preference": [], "note": []}`}
 	manager := NewManager(&settings, "session", t.TempDir(), NewShortTerm(50, 0, ""), longTerm, fake)
@@ -151,7 +148,7 @@ func TestRecentNotesAndPending(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer memoryStore.Close()
-	longTerm, err := NewLongTerm(memoryStore.DB, 100, 90, nil)
+	longTerm, err := NewLongTerm(memoryStore.DB, 100, 90)
 	if err != nil {
 		t.Fatalf("ltm: %v", err)
 	}

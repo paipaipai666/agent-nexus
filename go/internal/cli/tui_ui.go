@@ -68,7 +68,7 @@ var commandCatalog = []commandEntry{
 	{"/resume", "restore a session by id"},
 	{"/skills", "list discovered skills"},
 	{"/skill", "select a skill by id"},
-	{"/memory", "list | search | short | delete | clear | reflect"},
+	{"/memory", "list | short | delete | clear | reflect"},
 	{"/kb", "list | search | ingest"},
 	{"/wiki", "list | stats | query | lint | reviews | text"},
 	{"/stats", "trace statistics"},

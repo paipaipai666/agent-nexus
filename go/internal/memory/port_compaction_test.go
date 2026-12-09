@@ -298,7 +298,7 @@ func TestCompactionEnginePort(t *testing.T) {
 		if name != "file_read" || params != "content" || !IsRecoverableTool(name) {
 			t.Fatalf("tagged parse = %q %q", name, params)
 		}
-		for _, tool := range []string{"file_read", "file_list", "file_write", "grep_search", "shell_exec", "web_search", "web_fetch", "kb_search", "history_search", "memory_search"} {
+		for _, tool := range []string{"file_read", "file_list", "file_write", "grep_search", "shell_exec", "web_search", "web_fetch", "history_search"} {
 			if !IsRecoverableTool(tool) {
 				t.Fatalf("%s is not recoverable", tool)
 			}
