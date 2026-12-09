@@ -27,10 +27,9 @@ In this table `${HOME}` means the data root `${AGENTNEXUS_HOME}`.
 | User hooks | `${HOME}/hooks.yaml` | — |
 | Project hooks | `hooks.yaml` under `<workspace>/.agentnexus` | — |
 | Hook trust | `${HOME}/hook_trust.json` | — |
-| Vector store | `go_vectors` table in `${HOME}/rag_catalog.db` | - |
+| Data root | `${HOME}` | `AGENTNEXUS_HOME` |
 | Memory database | `${HOME}/memory.db` | `AGENTNEXUS_MEMORY_DB_PATH` |
 | Traces | `${HOME}/traces/` | `AGENTNEXUS_TRACES_DIR` |
-| Knowledge base catalog | `${HOME}/rag_catalog.db` | `AGENTNEXUS_RAG_CATALOG_DB_PATH` |
 | Hook journal | `${TRACES_DIR}/hooks.jsonl` | — |
 | Model capability cache | `${HOME}/capability-cache/` | — |
 
@@ -101,42 +100,7 @@ Judge resolution: `judge_model` → legacy Judge fields (if any is set) → acti
 | `post_compact_token_per_file` | `5000` | Range 500–50000 |
 | `post_compact_token_budget` | `50000` | Range 1000–200000 |
 
-## RAG and Embeddings
 
-| Field | Default | Description |
-|------|--------|------|
-| `enable_contextual_retrieval` | `false` | Reserved; the Go ingestion path does not consume it yet |
-| `enable_query_rewrite` | `true` | Query rewrite |
-| `enable_multi_query` | `true` | Multi-variant retrieval |
-| `enable_hyde` | `false` | HyDE |
-| `hyde_question_only` | `true` | Generate only questions for HyDE |
-| `enable_context_expansion` | `true` | Reserved; the Go retrieval path does not consume it yet |
-| `rag_multi_query_count` | `3` | Range 1–5 |
-| `rag_context_window` | `1` | Reserved; range 0–3 |
-| `rag_context_max_chunks` | `6` | Reserved; range 1–12 |
-| `embedding_model` | `BAAI/bge-small-zh-v1.5` | Local embedding model |
-| `reranker_model` | `BAAI/bge-reranker-v2-m3` | Local reranker |
-| `chroma_persist_dir` | `${HOME}/chroma` | Compatibility key; only used to derive the parent directory for offload/history files |
-| `rag_catalog_db_path` | `${HOME}/rag_catalog.db` | Knowledge base catalog database |
-| `rag_default_namespace` | `default` | |
-| `rag_collection_prefix` | `kb_` | |
-
-## Wiki
-
-| Field | Default | Description |
-|------|--------|------|
-| `wiki_enabled` | `false` | Kept in sync with `modules.wiki.enabled` |
-| `wiki_namespace` | `wiki` | |
-| `wiki_review_sla_p1_days` | `7` | Range 1–90 |
-| `wiki_review_sla_p2_days` | `14` | Range 1–90 |
-| `wiki_review_sla_p3_days` | `30` | Range 1–180 |
-| `wiki_propagation_max_depth` | `3` | Range 1–10 |
-| `wiki_calibration_retrigger_pct` | `0.5` | Range 0.1–2.0 |
-| `wiki_jaccard_direct_quote` | `0.6` | Range 0–1 |
-| `wiki_jaccard_paraphrase` | `0.4` | Range 0–1 |
-| `wiki_cosine_paraphrase` | `0.7` | Range 0–1 |
-| `wiki_cosine_source` | `0.35` | Range 0–1 |
-| `wiki_drift_threshold` | `0.5` | Range 0–1 |
 
 ## Shell and Files
 
@@ -244,12 +208,11 @@ modules:
   agent:         { enabled: true }
   short_term:    { enabled: true }
   long_term:     { enabled: true }
-  wiki:          { enabled: false }
   evaluation:    { enabled: true }
   observability: { enabled: true }
 ```
 
-Each entry supports `enabled` and `factory`. The Go runtime assembles fixed components; `factory` is parsed but no factory loader exists. `modules.wiki.enabled` and `wiki_enabled` stay in sync: when `modules.wiki` is omitted it takes `wiki_enabled`, otherwise `modules.wiki` wins. See [Runtime Modules](Runtime-Modules.md).
+Each entry supports `enabled` and `factory`. The Go runtime assembles fixed components; `factory` is parsed but no factory loader exists. See [Runtime Modules](Runtime-Modules.md).
 
 ## Persona
 

@@ -37,7 +37,7 @@ type Config struct {
     ModelJSONMode       *bool
     ModelThinking       *bool
     ModelThinkingEffort string
-    // ... Provider、MCP、RAG、Memory、Shell、Skills、Wiki、Persona 等字段
+    // ... Provider、MCP、Memory、Shell、Skills、Persona 等字段
 }
 ```
 
@@ -45,12 +45,11 @@ type Config struct {
 
 | 类型 | 说明 |
 | --- | --- |
-| `ModulesConfig` | `agent` / `short_term` / `long_term` / `wiki` / `evaluation` / `observability` 的选择字段 |
+| `ModulesConfig` | `agent` / `short_term` / `long_term` / `evaluation` / `observability` 的选择字段 |
 | `LLMProvider`, `ModelEntry`, `ModelOverride` | 多 provider、多模型与逐模型覆盖 |
 | `MCPServerConfig` | 传输、工具过滤、自动上下文、健康检查、风险与 HITL |
 | `HookConfig` | 事件、命令、matcher、超时、失败策略 |
 | `PersonaConfig`, `PersonaProject` | Agent 名称、身份、语气与关注项目 |
-| RAG 设置 | 以 `Config` 的 RAG 前缀字段表达，不单独建结构 |
 
 ### 函数
 
@@ -58,14 +57,14 @@ type Config struct {
 | --- | --- |
 | `Load()` | 读取配置目录的 `config.yaml`，应用环境变量，`Finalize` 后返回 |
 | `LoadYAML(path)` | 读取 YAML 为 `map[string]any`；文件不存在时返回空 map |
-| `FromMap(data, dir)` | 从 map 构建 `Config`，处理 `modules.wiki` 与 `wiki_enabled` 兼容 |
+| `FromMap(data, dir)` | 从 map 构建 `Config` |
 | `Default()` | 返回带默认值的 `Config` |
 | `(*Config).Finalize(dir)` | 归一化取值、填充默认路径并调用 `Validate` |
 | `(*Config).Validate()` | 校验数值范围、URL、思考强度、shell 后端、MCP 与钩子字段 |
 | `WriteYAML(path, data)` | 写回 YAML |
 | `HomeDir()` | 返回 `AGENTNEXUS_HOME` 或 `~/.agentnexus` |
 | `ConfigDir()` / `ConfigPath()` | 配置目录与 `config.yaml` 完整路径 |
-| `DefaultPaths(dir)` | 计算 `memory.db`、`rag_catalog.db`、`traces` 等默认路径 |
+| `DefaultPaths(dir)` | 计算 `memory.db`、`traces` 等默认路径 |
 
 ### 环境变量
 

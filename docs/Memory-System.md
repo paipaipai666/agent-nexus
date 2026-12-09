@@ -25,8 +25,7 @@
     │     │     └── 第二级：LLM 门控（边界情况，可关闭）
     │     ├── LLM 提取 → fact / preference / note 三类
     │     ├── PII 脱敏（internal/pii 正则：邮箱、手机号、API key、银行卡）
-    │     ├── 语义去重（与已有记忆 cosine ≥ 0.90 → 跳过）
-    │     └── 写入 LTM（SQLite + 向量 BLOB）
+    │     └── 写入 LTM（SQLite，相同内容+类别自动去重）
     │
     └── run_reflection() — 周期性整理
           ├── 拉取近期 note 类记忆 (≥ 5 条)
@@ -34,7 +33,7 @@
           └── 人工 approve 后才进入 LTM 或项目记忆
 ```
 
-长期记忆使用 SQLite。`LongTerm` 直接读写 `memory.db` 的 `long_term_memories` 表，向量以 `[]float32` 小端 BLOB 存放在 `memory_embeddings` 表；检索在 Go 进程内计算余弦相似度。
+长期记忆使用 SQLite。`LongTerm` 直接读写 `memory.db` 的 `long_term_memories` 表；写入时按内容与类别精确去重。
 
 ## 回合完成与后台提取
 
@@ -57,7 +56,7 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 
 **LTM Drain**：分段摘要前将 importance ≥ 0.7 且内容不少于 20 字符的非工具消息写入 LTM（截断 2000 字符），确保关键信息不丢失。
 
-**可恢复工具**：`file_read`、`file_list`、`file_write`、`grep_search`、`shell_exec`、`web_search`、`web_fetch`、`kb_search`、`history_search`、`memory_search`。压缩后可按 `post_compact_max_files` / `post_compact_token_per_file` 恢复最近读取的文件。
+**可恢复工具**：`file_read`、`file_list`、`file_write`、`grep_search`、`shell_exec`、`web_search`、`web_fetch`、`history_search`。压缩后可按 `post_compact_max_files` / `post_compact_token_per_file` 恢复最近读取的文件。
 
 ## 读时投影（projection.go）
 
@@ -71,28 +70,15 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 
 **重要性保护**：importance ≥ 0.7 的消息免于截断。
 
-## LTM 评分与驱逐
-
-**搜索评分**：
-```
-score = cosine_similarity × 0.55 + effective_importance × 0.25 + time_decay × 0.20
-
-effective_importance = min(1.0, base_importance + 0.1 × min(2.0, log(1 + access_count)))
-time_decay = 2^(-age_hours / half_life)
-  - fact/preference: 无衰减，永久
-  - note: half_life = 48 小时
-```
-
-没有可用嵌入模型时，`SearchText` 回退到字符二元组重叠检索（lexical similarity），评分公式不变。
+## LTM 写入与驱逐
 
 **写入行为**：
 - 相同内容+类别已存在：importance 提升 0.05（上限 1.0），刷新 `last_accessed_at`（不修改 `created_at`）
 - `MarkSuperseded()` 幂等：`WHERE superseded_by IS NULL`，已被替代的记忆不会被覆盖
-- 每次检索命中会 `touch`：`last_accessed_at = now`，`access_count += 1`
 
 **驱逐策略**（超出 `max_memories`）：
 1. `compactLowScoreLocked()` — 合并同 category 低分条目（importance 0.3-0.6，>5 条时把较早的合并为一条 `[合并记忆]`）
-2. 按 `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC` 删除超出部分（同步删 `memory_embeddings`）
+2. 按 `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC` 删除超出部分
 3. 清理 TTL 过期条目（note 默认 90 天；fact/preference 永不过期）
 
 **重要性类别**（3 类体系）：

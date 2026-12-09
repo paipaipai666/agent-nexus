@@ -7,10 +7,9 @@
 `go/internal/eval` 实现三类评估：
 
 - **Trace 评估**：从 `traces_dir` 的 JSONL span 计算 Agent 执行质量。
-- **RAG 评估**：用内置 60 题数据集测量检索命中率与 MRR。
 - **任务/套件评估**：运行 YAML 定义的任务，按 grader 加权评分。
 
-CLI 入口在 `go/internal/cli/eval.go`，运行时编排在 `go/internal/app/rag_eval.go`。
+CLI 入口在 `go/internal/cli/eval.go`。
 
 ## 评估器架构
 
@@ -19,14 +18,14 @@ CLI 入口在 `go/internal/cli/eval.go`，运行时编排在 `go/internal/app/ra
 │                    CLI: nexus eval ...                       │
 │                                                              │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │Agent Eval│  │RAG Eval  │  │Task/Suite│  │Benchmark │   │
-│  │ trace    │  │ 60 题    │  │ YAML     │  │ 检索     │   │
+│  │Agent Eval│  │Task/Suite│  │Memory    │  │HumanEval │   │
+│  │ trace    │  │ YAML     │  │ stats    │  │ dataset  │   │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
 │                                                              │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │Memory    │  │HumanEval │  │SWE-bench │  │Calibrate │   │
-│  │ stats    │  │ dataset  │  │ dataset  │  │ 导出/对比 │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
+│  ┌──────────┐                                                │
+│  │SWE-bench │                                                │
+│  │ dataset  │                                                │
+│  └──────────┘                                                │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -35,13 +34,10 @@ CLI 入口在 `go/internal/cli/eval.go`，运行时编排在 `go/internal/app/ra
 | 评估器 | Go 文件 | 说明 |
 | --- | --- | --- |
 | Agent / Trace | `agent_eval.go` | 答案率、工具成功率、截断率、错误率、延迟分位、token、工具明细 |
-| RAG | `app/rag_eval.go`、`eval/rag_eval.json` | 临时 namespace 摄取 + 逐题检索，输出 hit_rate / mrr / 延迟 |
 | 任务/套件 | `service.go`、`tasks/*.yaml` | YAML 任务加载、grader 评分、套件并发执行、报告持久化 |
-| Benchmark | `benchmark_data.go`、`benchmark_runner.go` | BEIR/MultiHop/RGB 数据加载与检索指标；CLI 运行真实 BEIR/MultiHop 语料 |
 | HumanEval | `code_gen.go` | JSONL 题目加载、Python 子进程执行测试、pass@1 汇总 |
 | SWE-bench | `code_gen.go` | 复用 HumanEval 执行器，按补丁测试结果统计 resolve rate |
 | Statistics | `statistics.go` | 指标聚合与分位数 |
-| 限速 | `benchmark_ratelimit.go` | benchmark LLM 调用限速 |
 
 ## Trace 评估
 
@@ -75,46 +71,7 @@ eval hallucination --days 7 --json
 - `coherence`：按答案缺失、错误、零步数扣分的启发式，不调用独立 Judge。
 - `hallucination`：从 task span 取问题/答案，从 tool span 取上下文，调用 Judge LLM 返回 `{score, issues}`，输出平均 faithfulness。
 
-## RAG 评估
 
-```bash
-nexus eval rag --top-k 3
-```
-
-流程：
-
-1. `LoadRAGDataset()` 读取内嵌 `rag_eval.json`（60 条 samples）。
-2. 为本次评估创建 `_eval_rag_<timestamp>` namespace。
-3. 逐篇 `IngestText()`，记录 document IDs。
-4. 逐题 `Search(namespace, question, topK, ..., "section")`。
-5. 正样本：检查任一 `ReferenceContexts` 是否出现在结果 `Text` 或 `ContextText` 中；记录首个命中排名。
-6. 负样本：只记录返回数量。
-7. 汇总 `hit_rate`、`mrr`、`avg_latency_ms`。
-8. 删除本次摄取的文档。
-
-结果同时包含逐题 `samples`，供 `eval calibrate` 导出。
-
-## Benchmark
-
-`ListBenchmarkSuites()` 返回：
-
-| 套件 | 数据集 |
-| --- | --- |
-| `beir-lite` | NFCorpus / SciFact / ArguAna |
-| `multihop` | MultiHop-RAG |
-
-CLI：
-
-```bash
-eval benchmark list
-eval benchmark run beir-lite
-eval benchmark run multihop
-eval benchmark gate --suite multihop --metric ndcg@10 --min 0.66
-```
-
-`newEvalBenchmarkCommand` 的 `run` 调用 `RunRetrievalBenchmark(suite, "dense", 10)`，通过 `benchmark_data.go` 加载 BEIR 或 MultiHop-RAG 真实语料，再用 `benchmark_runner.go` 建立稠密/混合索引并计算 NDCG@10、hit rate、MRR、MAP、precision 与 recall。缓存缺失时下载到 `~/.cache/agentnexus/benchmarks`；报告写入 `traces/evals/benchmark-*.json`。RGB 加载器同时接受 JSON 数组与官方 JSONL 格式，用于生成式评测数据准备。
-
-`gate` 读取最新报告，逐 dataset 检查 `--metric` 是否 ≥ `--min`，缺失指标也算失败。
 
 ## 任务系统
 
@@ -152,7 +109,6 @@ timeout_sec: 120
 | --- | --- |
 | `coding` | `go/internal/eval/tasks/coding/` |
 | `conversation` | `go/internal/eval/tasks/conversation/` |
-| `rag` | `go/internal/eval/tasks/rag/` |
 | `reasoning` | `go/internal/eval/tasks/reasoning/` |
 | `regression` | `go/internal/eval/tasks/regression/` |
 | `tool_use` | `go/internal/eval/tasks/tool_use/` |
@@ -184,7 +140,6 @@ Trial 分数 = grader 加权平均；`score ≥ 0.6`、所有 `required` grader 
 | 命令 | 说明 |
 | --- | --- |
 | `eval memory` | `StatsDetailed()`：total、by_category、never_accessed、never_accessed_rate、superseded、pending |
-| `eval memory-bench --limit 20` | 取最近 N 条记忆，用其内容 `SearchText` top-3，统计原记忆命中率 |
 
 `eval memory` 没有 LLM 探针与 `--judge` 参数。
 
@@ -199,14 +154,6 @@ Trial 分数 = grader 加权平均；`score ≥ 0.6`、所有 `required` grader 
 
 真正执行评测需要调用 `EvaluateAll()`（Go API），CLI 尚未暴露解决方案输入。
 
-## 校准
-
-```bash
-eval calibrate --output samples.json
-eval calibrate --output samples.json --score-file human.json
-```
-
-第一条导出 RAG 评估样本，字段包括 `judge_precision`、`judge_recall`、`human_precision=null` 等。第二条读取人工评分，计算 `mean |judge-human|` 的 precision/recall。当前实现不计算 Spearman/Pearson。
 
 ## 报告
 

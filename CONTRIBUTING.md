@@ -84,7 +84,7 @@ PR 标题格式：`<type>: <简短描述>`
 
 ## 代码规范
 
-- **CLI 帮助文本**：统一使用中文（CLI-018 已完成）；专有名词（RAG、JSON、Trace ID 等）保留英文
+- **CLI 帮助文本**：统一使用中文（CLI-018 已完成）；专有名词（JSON、Trace ID 等）保留英文
 - **Go 版本**：以 `go/go.mod` 为准
 - **格式化**：`gofmt`；静态检查：`go vet`
 - **抽象层级**：工具实现在 `go/internal/tools/`，运行时在 `go/internal/app/`，协议在 `go/internal/server/`

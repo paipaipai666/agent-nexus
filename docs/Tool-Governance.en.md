@@ -55,8 +55,7 @@ Go has no provider interface; registration is grouped by function:
 ```text
 tools.RegisterCoreTools
   ├── file_read, file_list, file_write, grep_search, shell_exec
-  ├── kb_search                (when RAG is available)
-  ├── history_search, memory_search, memory_save,
+  ├── history_search, memory_save,
   │   memory_project_status    (when Memory is available)
   └── todo_add, todo_update, todo_list (when Todo is available)
 
@@ -81,9 +80,7 @@ mcp.Manager.RegisterTools
 | `file_write` | `path`, `content`, `mode?`, `expected_version?` | 20/min | 10s | MEDIUM, confirmation in interactive mode |
 | `grep_search` | `pattern`, `path?`, `glob?`, `max_results?`, `literal?` | 20/min | 30s | LOW |
 | `shell_exec` | `command`, `cwd?`, `timeout?` | Unlimited | 60s | HIGH, confirmation in interactive mode |
-| `kb_search` | `query`, `namespace?`, `top_k?`, `view?`, 8 filters | 20/min | 30s | LOW |
 | `history_search` | `query`, `max_results?` | 15/min | 30s | LOW |
-| `memory_search` | `query` | 10/min | 30s | LOW |
 | `memory_save` | `content`, `category?`, `importance?`, `scope?`, `kind?`, `tags?` | 10/min | 30s | LOW |
 | `memory_project_status` | No parameters | 10/min | 30s | LOW |
 | `todo_add` | `description` | Unlimited | 30s | LOW |
@@ -100,7 +97,7 @@ mcp.Manager.RegisterTools
 | `subagent_ask` | `content`, `timeout?` | Unlimited | 125s | LOW |
 | `exit_plan_mode` | `plan` | Unlimited | 120s | LOW |
 
-`kb_search` registers only when the RAG service is available; memory tools when session memory is available; `todo_*` when the session Todo list is available; subagent and plan tools register per session. MCP tool count depends on connected servers.
+Memory tools register when session memory is available; `todo_*` when the session Todo list is available; subagent and plan tools register per session. MCP tool count depends on connected servers.
 
 > See [MCP Integration](MCP-Integration.en.md) for external tools.
 

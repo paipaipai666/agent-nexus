@@ -54,23 +54,11 @@ go build -o nexus ./cmd/nexus
 
 启动 HTTP/WebSocket API 服务（默认 `127.0.0.1:18765`），供桌面 GUI 客户端连接。服务就绪时在 stdout 输出包含端口与鉴权 token 的 JSON。
 
-## Wiki 快速开始
-
-```bash
-./nexus wiki init my-project         # 初始化 wiki 命名空间
-./nexus wiki ingest ./docs -n my-project  # 摄入文档
-./nexus wiki query "问题内容" -n my-project  # 查询 wiki
-./nexus wiki stats -n my-project     # 查看健康统计
-```
-
-Wiki 提供基于置信度路由的 RAG 查询、文档摄入、健康检查和审核流程。详见 [命令参考](Commands.md) 中的 `./nexus wiki` 部分。
 
 ## 基础工作流
 
 ```bash
 ./nexus tui                           # TUI 对话
-./nexus kb add ./docs                 # 添加知识库
-./nexus kb search "查询内容" --top-k 5 # 搜索知识库
 ./nexus stats --days 7                # 查看成本
 ./nexus eval agent --days 1           # 评估 Agent 质量
 ./nexus audit -n 10                   # 审计近期工具调用

@@ -101,11 +101,11 @@ Masking is currently applied in `memory.SaveExtractedMemories` to extracted memo
 
 | Role | Default tools |
 | --- | --- |
-| explorer | `grep_search`, `web_search`, `web_fetch`, `kb_search`, `file_read`, `file_list`, `memory_search` |
+| explorer | `grep_search`, `web_search`, `web_fetch`, `file_read`, `file_list` |
 | executor | `shell_exec`, `file_read`, `file_list`, `file_write`, `grep_search` |
 
 The caller may override the defaults with `allowed_tools`; once overridden, the role preset no longer narrows the set, so the caller must preserve least privilege. Sub-agent concurrency is capped at 4.
 
 ## Related Tests
 
-`go/security/` covers: path traversal, file-tool escape, shell blacklist and native sandboxes, hook trust, MCP tools, memory, RAG, registry governance, and server helpers.
+`go/security/` covers: path traversal, file-tool escape, shell blacklist and native sandboxes, hook trust, MCP tools, memory, registry governance, and server helpers.

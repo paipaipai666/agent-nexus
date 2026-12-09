@@ -13,8 +13,6 @@
 - [🎭 Persona 系统](Persona.md)
 - [🔧 工具治理](Tool-Governance.md)
 - [🧠 记忆系统](Memory-System.md)
-- [📚 RAG 检索](RAG-System.md)
-- [📖 Wiki 知识系统](Wiki-System.md)
 - [📝 提示词系统](Prompt-System.md)
 
 ### 运维

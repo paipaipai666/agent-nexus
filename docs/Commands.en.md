@@ -27,15 +27,6 @@ The Cobra command tree has 20 top-level commands: 10 direct commands, 8 subcomma
 | `nexus alerts [-d N] [-s SEVERITY]` | Alert history; default last 7 days |
 | `nexus completion bash\|zsh\|fish\|powershell` | Generate a shell completion script |
 
-## Knowledge Base `nexus kb`
-
-| Command | Description |
-|------|------|
-| `kb add <path>` | Add a file or directory (PDF/MD/TXT/HTML/JSON/DOCX/XLSX and source text) |
-| `kb list` | Knowledge base status and chunk count |
-| `kb search <query> [--top-k N] [--view V] [--source S] [--format F] [--section S] [--page N] [--block-type T] [--has-code/--no-code] [--has-list/--no-list] [--heading-depth N]` | Hybrid search; defaults `--top-k 5 --view section` |
-| `kb reconcile [--dry-run]` | Reconcile catalog with the vector store; `--dry-run` only reports mismatches |
-| `kb prepare [--reranker]` | Download and verify local models and rebuild legacy indexes; `--reranker` also prepares the reranker |
 
 ## Memory `nexus memory`
 
@@ -71,7 +62,6 @@ Direct commands:
 | `eval compare <suite>` | Run a suite and compare against its baseline |
 | `eval reports` | List evaluation reports |
 | `eval stats` | Evaluation system statistics |
-| `eval rag [--top-k N]` | RAG retrieval evaluation; default top-k 3 |
 | `eval agent [-d N] [--json]` | Single-agent execution quality |
 | `eval ci [-d N]` | CI mode; exits 1 on failure |
 | `eval trajectory [-d N] [-t <trace_id>]` | Trajectory quality (deterministic rules) |
@@ -84,8 +74,6 @@ Direct commands:
 | `eval humaneval [-D <dataset>] [-t <trace_id>]` | HumanEval code generation |
 | `eval swe-bench [-D <dataset>]` | SWE-bench issue resolution |
 | `eval fine-grained [-s <suite>] [-n N] [-j N]` | Per-task, per-grader results; default suite `coding` |
-| `eval memory-bench [-n N]` | Long-term memory self-retrieval benchmark; default 20 |
-| `eval calibrate [-o <path>] [-s <score_file>] [--top-k N]` | Export RAG judge calibration samples |
 | `eval fg [--judge] [--json <path>] [-s <scope>]` | Per-module quality, cost and performance metrics |
 
 Subcommand groups:
@@ -107,9 +95,6 @@ Subcommand groups:
 | `eval transcript list [-d N] [-n N] [-t TOOL] [-k KEYWORD] [--json]` | List trace transcripts |
 | `eval transcript show <trace_id>` | Show all spans of one trace |
 | `eval transcript failures [-d N] [-n N]` | Show failed traces |
-| `eval benchmark list` | List retrieval benchmark suites |
-| `eval benchmark run <suite> [--mode dense\|hybrid\|sparse] [--dataset NAME]` | Run a real retrieval benchmark |
-| `eval benchmark gate [-s SUITE] [-m METRIC] [--min N] [-r REPORT]` | CI regression gate; defaults `multihop`, `ndcg@10` |
 
 ## Skill `nexus skill`
 
@@ -144,25 +129,3 @@ Subcommand groups:
 | `mcp reload [--server S]` | Reload servers |
 | `mcp enable <server>` / `mcp disable <server>` | Enable or disable a server |
 
-## Wiki `nexus wiki`
-
-Knowledge base management with confidence-based routing for RAG queries and health checks.
-
-| Command | Description |
-|------|------|
-| `wiki init <namespace>` | Initialize wiki for a RAG namespace |
-| `wiki ingest <source> [-n N] [-t T]` | Ingest a source document; defaults namespace `default`, type `concept` |
-| `wiki query <question> [-n N] [-r] [-k N]` | Query with confidence routing; `-r` forces RAG fallback, default top-k 5 |
-| `wiki lint [-n N]` | Run health checks (consistency, drift, coverage) |
-| `wiki stats [-n N]` | Show wiki health statistics |
-| `wiki backfill [-n N]` | Rebuild the wiki from scratch |
-| `wiki full-check [-n N]` | Run the full check (stats + lint) |
-| `wiki calibrate <sample_file>` | Run threshold calibration on labeled samples |
-
-### Wiki Review Subcommands
-
-| Command | Description |
-|------|------|
-| `wiki review list [-s status] [-l N]` | List review queue items; defaults `pending`, 20 |
-| `wiki review resolve <item_id>` | Resolve one review item |
-| `wiki review process` | Process overdue review items (automatic downgrade) |

@@ -191,7 +191,7 @@ selected := recommendations[0].id
 
 仅在 `skill_auto_route: true`、技能服务存在且会话尚未绑定技能时执行。选中后写入该会话的 `Agent.SkillContext` 和 `SelectedSkill`。
 
-评分是纯词匹配，没有向量检索或 LLM 回退。`skill_context_token_ratio` / `skill_context_max_tokens` 当前不参与截断。
+评分是纯词匹配，没有 LLM 回退。`skill_context_token_ratio` / `skill_context_max_tokens` 当前不参与截断。
 
 ## 启停与刷新
 

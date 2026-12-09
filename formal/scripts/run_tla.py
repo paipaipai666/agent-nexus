@@ -45,8 +45,6 @@ CASES = (
     Case("CapabilityProtocol", "CapabilityProtocol.cfg", PASS),
     Case("CapabilityProtocol", "CapabilityEvidence.cfg", "EvidenceMonotone"),
     Case("WorkflowRuntime", "WorkflowRuntime.cfg", PASS),
-    Case("ModelAssets", "ModelAssets.cfg", PASS),
-    Case("WikiConfidence", "WikiConfidence.cfg", PASS),
     Case("DesktopSupervision", "DesktopSupervision.cfg", PASS),
     Case("Approvals", "Approvals.cfg", PASS),
     Case("SubagentLifecycle", "SubagentLifecycle.cfg", PASS),

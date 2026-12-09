@@ -248,8 +248,9 @@ func TestRepositoryHasNoRemovedStackContent(t *testing.T) {
 			return err
 		}
 		for index, line := range strings.Split(string(raw), "\n") {
+			scanned := strings.ReplaceAll(line, "vector-effect", "")
 			for _, pattern := range forbiddenContent {
-				if pattern.re.MatchString(line) {
+				if pattern.re.MatchString(scanned) {
 					violations = append(violations, fmt.Sprintf("%s:%d [%s] %s", rel, index+1, pattern.label, truncateLine(strings.TrimSpace(line))))
 					break
 				}

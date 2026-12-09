@@ -54,23 +54,11 @@ Resume a previous session:
 
 Starts the HTTP/WebSocket API server on `127.0.0.1:18765` for desktop GUI clients. When ready it prints a JSON line with the port and auth token to stdout.
 
-## Wiki Quick Start
-
-```bash
-./nexus wiki init my-project         # Initialize wiki namespace
-./nexus wiki ingest ./docs -n my-project  # Ingest documents
-./nexus wiki query "your question" -n my-project  # Query wiki
-./nexus wiki stats -n my-project     # View health statistics
-```
-
-Wiki provides confidence-based RAG queries, document ingestion, health checks, and a review workflow. See the `./nexus wiki` section in the [Commands Reference](Commands.en.md) for details.
 
 ## Basic Workflow
 
 ```bash
 ./nexus tui                           # TUI chat
-./nexus kb add ./docs                 # Add to knowledge base
-./nexus kb search "query" --top-k 5   # Search knowledge base
 ./nexus stats --days 7                # View costs
 ./nexus eval agent --days 1           # Evaluate Agent quality
 ./nexus audit -n 10                   # Audit recent tool calls

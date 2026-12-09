@@ -72,12 +72,11 @@ type Toolkit struct {
     NonInteractive bool
     Todo           *TodoList
     Memory         *memory.Manager
-    RAG            *rag.Service
     ExtraPaths     []string
 }
 ```
 
-工具函数是 `Toolkit` 的方法。`NonInteractive` 为 true 时，`file_write` 与 `shell_exec` 不要求 HITL。`Memory`、`RAG`、`Todo` 为空时，对应工具不注册。
+工具函数是 `Toolkit` 的方法。`NonInteractive` 为 true 时，`file_write` 与 `shell_exec` 不要求 HITL。`Memory`、`Todo` 为空时，对应工具不注册。
 
 ## Registry
 
@@ -100,8 +99,7 @@ type Toolkit struct {
 
 ```text
 file_read, file_list, file_write, grep_search, shell_exec
-kb_search                                  （toolkit.RAG != nil）
-history_search, memory_search,
+history_search,
 memory_save, memory_project_status         （toolkit.Memory != nil）
 todo_add, todo_update, todo_list           （toolkit.Todo != nil）
 ```
@@ -149,7 +147,6 @@ tools.Registry
     ├── Toolkit
     │     ├── file.go / grep.go / shell.go
     │     ├── memory_tools.go / history.go
-    │     ├── kb_search.go
     │     ├── web.go
     │     └── todo.go
     └── RegisterCoreTools / RegisterWebTools

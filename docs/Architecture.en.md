@@ -15,7 +15,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │           app.Runtime dependency assembly                  │
-│  Config · MemoryStore · Catalog · RAG · Wiki · Skills       │
+│  Config · MemoryStore · Skills · Hooks · MCP · Eval          │
 │  Hooks · MCP · Eval · Sessions · Audit · Shutdown           │
 └──────────────────┬────────────────────────────────────────┘
                    │
@@ -37,8 +37,7 @@
                    │
 ┌──────────────────▼────────────────────────────────────────┐
 │              Local infrastructure layer                    │
-│  SQLite (memory.db / rag_catalog.db) · JSONL (traces)      │
-│  Native Go vector store + lexical search + BM25 + rerank   │
+│  SQLite (memory.db) · JSONL (traces)                       │
 │  native shell sandbox / Docker backend · MCP tools         │
 └───────────────────────────────────────────────────────────┘
 ```
@@ -66,13 +65,11 @@ go/
 ├── internal/pii             ── PII detection and masking
 ├── internal/prompts         ── system prompts, fragments and eval templates
 ├── internal/property        ── property tests
-├── internal/rag             ── retrieval, chunking, embeddings and reranking
 ├── internal/server          ── HTTP/WebSocket server
 ├── internal/skills          ── skill discovery and routing
 ├── internal/store           ── SQLite storage and versioning
 ├── internal/tools           ── tool registry and native shell sandboxes
 ├── internal/trace           ── run span collection
-├── internal/wiki            ── Wiki and RAG knowledge management
 ├── integration/             ── cross-component integration tests
 ├── security/                ── security and sandbox tests
 └── regression/              ── regression tests
@@ -85,8 +82,7 @@ Tools are written into one `tools.Registry` by `tools.RegisterCoreTools`, `tools
 | Group | Tools | Description |
 | --- | --- | --- |
 | Files and search | `file_read`, `file_list`, `file_write`, `grep_search`, `shell_exec` | File I/O, ripgrep search, sandboxed command execution |
-| Knowledge base | `kb_search` | Local RAG retrieval (registered when the RAG service exists) |
-| Long-term memory | `memory_search`, `memory_save`, `history_search`, `memory_project_status` | Memory search/save, archived history search, project memory status |
+| Long-term memory | `memory_save`, `history_search`, `memory_project_status` | Memory save, archived history search, project memory status |
 | Todos | `todo_add`, `todo_update`, `todo_list` | SQLite-backed per-session todo list |
 | Web | `web_search`, `web_fetch`, `express_reaction` | Search, URL fetch, emoji reactions |
 | Subagents | `subagent_run`, `subagent_start`, `subagent_wait`, `subagent_send` | Synchronous delegation, background start, wait and follow-ups; child agents also get `subagent_report` / `subagent_ask` |
@@ -98,14 +94,11 @@ Tools are written into one `tools.Registry` by `tools.RegisterCoreTools`, `tools
 `app.NewRuntime(cfg)`:
 
 1. `store.OpenMemory(cfg.MemoryDBPath)` opens the session/memory database
-2. `store.OpenCatalog(cfg.RAGCatalogDBPath)` opens the RAG catalog database
-3. Create `rag.Catalog`, `rag.NewEmbedder`, `rag.Service`; inject the reranker and LLM and copy query-enhancement switches
-4. Create `wiki.Service` sharing the RAG catalog and embedder
-5. `skills.FromConfig` + `skills.NewService` discover and manage skills
-6. `hooks.NewManager` loads user/project command hooks
-7. `mcp.NewManager` prepares MCP servers
-8. `eval.NewService` binds the Runtime evaluation runner
-9. Return `*app.Runtime`, which owns the databases, services and `Sessions` map
+2. `skills.FromConfig` + `skills.NewService` discover and manage skills
+3. `hooks.NewManager` loads user/project command hooks
+4. `mcp.NewManager` prepares MCP servers
+5. `eval.NewService` binds the Runtime evaluation runner
+6. Return `*app.Runtime`, which owns the databases, services and `Sessions` map
 
 `Runtime.CreateSession` then assembles the per-session Agent, tool registry, memory and version manager; see [App Runtime](App-Runtime.en.md).
 
@@ -122,28 +115,14 @@ Tools are written into one `tools.Registry` by `tools.RegisterCoreTools`, `tools
 | Agents | [Agents-Detailed.md](Agents-Detailed.md) | FSM, 6 states and 14 transitions, 3-tier strategy |
 | Tools | [Tools-Detailed.md](Tools-Detailed.md) | 7 gates, built-in tools, MCP |
 | Skills | [Skills-Detailed.md](Skills-Detailed.md) | Discovery, routing, runtime, SKILL.md format |
-| Memory and RAG | [Memory-RAG-Detailed.md](Memory-RAG-Detailed.md) | STM/LTM/versioning/compaction and retrieval/reranking |
-| Wiki | [Wiki-System-Detailed.en.md](Wiki-System-Detailed.en.md) | Wiki plus RAG, mechanical verification, propagation, calibration |
 | Prompts | [Prompts-Detailed.md](Prompts-Detailed.md) | Template loading and fragment assembly |
 | Evaluation | [Evaluation-Detailed.md](Evaluation-Detailed.md) | Evaluators and task system |
 | Observability | [Observability-Detailed.md](Observability-Detailed.md) | Traces, token stats, audit, alerts |
 | Extensions | [Extensions-Detailed.md](Extensions-Detailed.md) | Capability state, extension boundaries, plugin gaps |
 | Server and Services | [Server-Services-Detailed.md](Server-Services-Detailed.md) | net/http server, routes and WebSocket |
-| Storage | [Storage-Detailed.md](Storage-Detailed.md) | SQLite and native Go vector catalog |
 | CLI and TUI | [CLI-TUI-Detailed.en.md](CLI-TUI-Detailed.en.md) | Cobra commands, Bubble Tea TUI |
 | MCP | [MCP-Integration.en.md](MCP-Integration.en.md) | External tool import |
 
-## Architecture Diagrams
-
-Interactive HTML diagrams for browsers. They support light and dark themes and export to PNG, SVG, or PDF.
-
-| Diagram | File | Description |
-| --- | --- | --- |
-| Runtime architecture | [AgentNexus-Runtime-Architecture.html](AgentNexus-Runtime-Architecture.html) | CLI/TUI/desktop to agent, tools and storage |
-| Subsystems | [AgentNexus-Subsystems-Architecture.html](AgentNexus-Subsystems-Architecture.html) | Subsystem boundaries and dependency direction |
-| Memory dataflow | [AgentNexus-Memory-Dataflow.html](AgentNexus-Memory-Dataflow.html) | STM compaction to LTM extraction and eviction |
-| Governance and observability | [AgentNexus-Governance-Observability.html](AgentNexus-Governance-Observability.html) | 7 gates plus traces, alerts and health |
-| Wiki engine | [AgentNexus-Wiki-Engine.html](AgentNexus-Wiki-Engine.html) | Wiki component interaction and verification |
 
 ## API Routes
 
@@ -152,14 +131,12 @@ The server exposes the following routes (net/http, prefix `/api`):
 | Route Prefix | Implementation | Description |
 | --- | --- | --- |
 | `/api/session*`, `/api/chat*`, `/api/ws/agent` | `server.go`, `ws.go` | Sessions, chat, cancel/confirm, WebSocket |
-| `/api/kb` | `kb_routes.go` | Knowledge base management |
 | `/api/memory` | `server.go`, `routes_misc.go` | Memory management |
 | `/api/skills` | `skill_routes.go` | Skill management |
 | `/api/stats`, `/api/logs`, `/api/audit`, `/api/alerts` | `routes_misc.go` | Statistics, logs, audit, alerts |
 | `/api/config` | `server.go`, `config_extra.go` | Configuration and LLM provider management |
-| `/api/eval` | `eval_routes.go` | Evaluation tasks, suites and benchmarks |
+| `/api/eval` | `eval_routes.go` | Evaluation tasks and suites |
 | `/api/mcp` | `mcp_routes.go` | MCP status and tool management |
 | `/api/hooks` | `hook_routes.go` | Hook listing and trust management |
 | `/api/runtime` | `routes_misc.go` | Runtime status and shutdown |
-| `/api/wiki` | `wiki_routes.go` | Hybrid Wiki + RAG knowledge management |
 | `/api/session/{sid}/subagents` | `subagent_routes.go` | Subagent messages and cancellation |

@@ -23,17 +23,15 @@ nexus
 ├── health
 ├── alerts [-d N] [-s SEVERITY]
 ├── completion bash|zsh|fish|powershell
-├── kb        add | list | search | reconcile | prepare
-├── wiki      init | ingest | query | lint | stats | backfill | full-check | calibrate | review
 ├── memory    list | clear | project | pending | approve | reject | stats | reflect
 ├── logs      list | view
 ├── skill     list | get | validate | use | reset | status | init
 ├── hooks     list | journal | trust approve|revoke
 ├── mcp       status | tools | resources | prompts | retry | reload | enable | disable
-└── eval      tasks | validate | run | suites | suite-run | compare | reports | stats | rag |
+└── eval      tasks | validate | run | suites | suite-run | compare | reports | stats |
               agent | ci | trajectory | transcript | tool-selection | coherence | memory |
               component | code-bench | humaneval | swe-bench | fine-grained |
-              memory-bench | hallucination | calibrate | fg | task | suite | baseline | benchmark
+              hallucination | fg | task | suite | baseline
 ```
 
 `eval` 同时保留扁平入口（如 `eval baseline save`、`eval suite-run`）和嵌套入口（如 `eval suite baseline save`），两者调用同一套 `EvalService`。
@@ -120,9 +118,7 @@ nexus
 | `/compact [instructions]` | 压缩会话记忆 |
 | `/new` / `/sessions` / `/resume ID` | 新建、列出、恢复会话 |
 | `/skills` / `/skill ID` | 列出或选择技能 |
-| `/memory [list\|search\|short\|delete\|clear\|reflect]` | 记忆管理 |
-| `/kb [list\|search\|ingest]` | 知识库操作 |
-| `/wiki [list\|stats\|query\|lint\|reviews\|text]` | Wiki 操作 |
+| `/memory [list\|short\|delete\|clear\|reflect]` | 记忆管理 |
 | `/stats [days]` / `/logs` / `/trace ID` | 运行统计与 Trace |
 | `/health` / `/alerts [days]` / `/audit` | 健康检查、告警与审计 |
 | `/settings` / `/model` / `/providers` / `/persona` | 配置摘要与模型信息 |

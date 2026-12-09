@@ -101,11 +101,11 @@ Docker 后端使用 `--network none`、`--cap-drop ALL`、`no-new-privileges`、
 
 | 角色 | 默认可用工具 |
 | --- | --- |
-| explorer | `grep_search`、`web_search`、`web_fetch`、`kb_search`、`file_read`、`file_list`、`memory_search` |
+| explorer | `grep_search`、`web_search`、`web_fetch`、`file_read`、`file_list` |
 | executor | `shell_exec`、`file_read`、`file_list`、`file_write`、`grep_search` |
 
 调用方可通过 `allowed_tools` 覆盖默认列表；覆盖后不再按角色收窄，调用方需自行保证最小权限。子代理并发上限为 4。
 
 ## 相关测试
 
-`go/security/` 覆盖：路径穿越、文件工具越界、Shell 黑名单与原生沙箱、钩子信任、MCP 工具、记忆、RAG、注册表治理、Server 辅助函数。
+`go/security/` 覆盖：路径穿越、文件工具越界、Shell 黑名单与原生沙箱、钩子信任、MCP 工具、记忆、注册表治理、Server 辅助函数。

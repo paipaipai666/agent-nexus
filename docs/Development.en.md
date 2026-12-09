@@ -78,7 +78,6 @@ tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> s
 
 ## Known Issues
 
-- **Real model validation**: reranker weights and BEIR/RGB/MultiHop datasets still need a network-enabled validation run
 - **Windows sandbox**: Low Integrity does not guarantee read isolation; use Docker when strict isolation is required
 - **macOS sandbox**: `sandbox-exec` is deprecated; read isolation is not guaranteed
 - **TUI parity**: Bubble Tea is functionally equivalent but has no pixel-level snapshots
