@@ -135,12 +135,16 @@ type AuditEntry struct {
     Error         *string `json:"error"`
     Timestamp     float64 `json:"timestamp"`
     RiskLevel     string  `json:"risk_level"`
+    Status        string  `json:"status"`
+    Gate          string  `json:"gate"`
     SchemaValid   string  `json:"schema_validation"`
     HITLDecision  string  `json:"hitl_decision"`
 }
 ```
 
-`Params` 经过 `redactSensitive` 处理并截断到 300 字符。审计仅对 `AuditEnabled` 的工具生效，保存在 Registry 内存中；TUI 直接调用 `Registry.AuditLog()`，`GET /api/audit` 读取 `Runtime.Audit` 快照。
+`Status` 取值 `ok` / `blocked` / `error`；`Gate` 记录拦下调用或导致失败的关卡（`rbac` / `enabled` / `schema` / `rate_limit` / `hitl` / `timeout` / `panic`，成功时为空）。`SchemaValid` 只表示参数校验这一关：`passed`（执行到校验且通过）、`failed`（校验失败）、空串（更早的关卡已拦下，未校验）。
+
+`Params` 与 `ResultSummary` 都经过 `redactSensitive` 处理并截断到 300 字符。审计仅对 `AuditEnabled` 的工具生效，保存在 Registry 内存中；TUI 直接调用 `Registry.AuditLog()`，`GET /api/audit` 读取 `Runtime.Audit` 快照。
 
 ## 告警系统
 

@@ -45,6 +45,8 @@ type AuditEntry struct {
 	Error         *string `json:"error"`
 	Timestamp     float64 `json:"timestamp"`
 	RiskLevel     string  `json:"risk_level"`
+	Status        string  `json:"status"`
+	Gate          string  `json:"gate"`
 	SchemaValid   string  `json:"schema_validation"`
 	HITLDecision  string  `json:"hitl_decision"`
 }
@@ -190,6 +192,9 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 	start := time.Now()
 	hitlTriggered := false
 	hitlDecision := ""
+	status := "ok"
+	gate := ""
+	schemaValid := ""
 	var invokeErr error
 	var invokeResult any
 
@@ -214,7 +219,9 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 				HITLTriggered: hitlTriggered, Error: errorPtr,
 				Timestamp:    float64(time.Now().UnixNano()) / 1e9,
 				RiskLevel:    string(meta.RiskLevel),
-				SchemaValid:  map[bool]string{true: "passed", false: "failed"}[invokeErr == nil],
+				Status:       status,
+				Gate:         gate,
+				SchemaValid:  schemaValid,
 				HITLDecision: hitlDecision,
 			})
 			r.mu.Unlock()
@@ -222,27 +229,33 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 	}()
 
 	if !allowedAgent(meta, caller) {
+		status, gate = "error", "rbac"
 		invokeErr = fmt.Errorf("Agent '%s' is not allowed to call tool '%s' (allowed: %v)", caller, name, meta.AllowedAgents)
 		return nil, invokeErr
 	}
 	if !meta.Enabled {
+		status, gate = "error", "enabled"
 		invokeErr = fmt.Errorf("Tool '%s' is disabled", name)
 		return nil, invokeErr
 	}
+	schemaValid = "passed"
 	if len(meta.ParamSchema) > 0 {
 		if err := ValidateSchema(meta.ParamSchema, params); err != nil {
+			status, gate, schemaValid = "error", "schema", "failed"
 			invokeErr = err
 			return nil, err
 		}
 	}
 	if meta.RateLimitPerMin > 0 {
 		if err := r.checkRate(name, meta.RateLimitPerMin); err != nil {
+			status, gate = "error", "rate_limit"
 			invokeErr = err
 			return nil, err
 		}
 	}
 	if meta.RequireHITL {
 		hitlTriggered = true
+		status, gate = "blocked", "hitl"
 		if r.approver == nil {
 			hitlDecision = "no_channel"
 			return "[blocked] 该工具需要人工确认，但当前没有可用的确认通道", nil
@@ -261,14 +274,15 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 		timeout = 30 * time.Second
 	}
 	type outcome struct {
-		value any
-		err   error
+		value    any
+		err      error
+		panicked bool
 	}
 	channel := make(chan outcome, 1)
 	go func() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				channel <- outcome{err: fmt.Errorf("%v", recovered)}
+				channel <- outcome{err: fmt.Errorf("%v", recovered), panicked: true}
 			}
 		}()
 		value, err := entry.fn(params)
@@ -277,12 +291,17 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 	select {
 	case result := <-channel:
 		invokeErr = result.err
+		if result.panicked {
+			status, gate = "error", "panic"
+		}
 		if result.err != nil {
+			status = "error"
 			return nil, result.err
 		}
 		invokeResult = result.value
 		return result.value, nil
 	case <-time.After(timeout):
+		status, gate = "error", "timeout"
 		invokeErr = fmt.Errorf("Tool '%s' timed out after %ds", name, meta.TimeoutSec)
 		return nil, invokeErr
 	}

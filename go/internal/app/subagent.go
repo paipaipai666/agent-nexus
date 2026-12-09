@@ -39,7 +39,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 		params["run_id"] = session.CurrentRunID()
 		return runtime.runSubagent(workspace, params)
 	})
-	if !runtime.Config.SubagentCollaborationEnabled {
+	if !runtime.Settings().SubagentCollaborationEnabled {
 		return
 	}
 	startMeta := meta
@@ -211,9 +211,9 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 		}
 		r.mu.Unlock()
 	}
-	client := agent.NewLLMClient(r.Config)
+	client := agent.NewLLMClient(r.Settings())
 	childRegistry := tools.NewRegistry()
-	childToolkit := tools.NewToolkit(r.Config, parentWorkspace)
+	childToolkit := tools.NewToolkit(r.Settings(), parentWorkspace)
 	childToolkit.NonInteractive = true
 	if err := tools.RegisterCoreTools(childRegistry, childToolkit); err != nil {
 		setStatus("failed", "", err.Error())
@@ -233,14 +233,14 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 		setStatus("failed", "", err.Error())
 		return nil, err
 	}
-	child := agent.New(r.Config, client, childRegistry, parentWorkspace)
+	child := agent.New(r.Settings(), client, childRegistry, parentWorkspace)
 	child.Inbox = inbox
 	child.AgentID = "subagent_" + role
 	child.Hooks = r.Hooks
 	if r.Skills != nil {
 		child.SkillContext = r.Skills.Context("")
 	}
-	timeout := time.Duration(r.Config.SubagentTimeoutSec) * time.Second
+	timeout := time.Duration(r.Settings().SubagentTimeoutSec) * time.Second
 	if timeout <= 0 {
 		timeout = 300 * time.Second
 	}
@@ -361,7 +361,7 @@ func (r *Runtime) SubagentMessages(subagentID string) []map[string]any {
 }
 
 func registerChildSubagentTools(registry *tools.Registry, runtime *Runtime, subagentID string) {
-	if !runtime.Config.SubagentCollaborationEnabled {
+	if !runtime.Settings().SubagentCollaborationEnabled {
 		return
 	}
 	reportMeta := tools.ToolMeta{

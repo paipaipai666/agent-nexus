@@ -57,7 +57,7 @@ func (r *Runtime) ReflectMemory(days, maxMemories int) map[string]any {
 	if r.ReflectionLLM != nil {
 		response, completeErr = r.ReflectionLLM(prompt)
 	} else {
-		client := agent.NewLLMClient(r.Config)
+		client := agent.NewLLMClient(r.Settings())
 		response, completeErr = client.Complete(prompt)
 	}
 	err = completeErr

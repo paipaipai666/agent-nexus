@@ -127,11 +127,12 @@ AgentNexus 的可观测性围绕**七大观测对象**设计：目标、计划�
 | --- | --- |
 | `tool_name` / `caller` | 工具与调用者 |
 | `params` | 序列化参数（敏感键已脱敏，截断 300 字符） |
-| `result_summary` | 结果摘要（当前实现为空串） |
+| `result_summary` | 结果摘要（脱敏、截断 300 字符；调用失败时为空） |
 | `duration_ms` | 执行耗时 |
 | `hitl_triggered` / `hitl_decision` | 是否触发人工确认及结果（`user_allowed` / `user_denied` / `no_channel`） |
 | `error` | 错误文本指针 |
-| `risk_level` / `schema_validation` | 风险等级、参数校验结果 |
+| `status` / `gate` | `ok`/`blocked`/`error` 与拦下或失败的关卡（`rbac`/`enabled`/`schema`/`rate_limit`/`hitl`/`timeout`/`panic`） |
+| `risk_level` / `schema_validation` | 风险等级；`schema_validation` 仅表示参数校验（`passed`/`failed`/空串=未校验） |
 | `timestamp` | Unix 秒 |
 
 ### 读取路径

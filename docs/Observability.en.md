@@ -127,11 +127,12 @@ With no model configured, `llm` is `degraded`, the overall status degrades, and 
 | --- | --- |
 | `tool_name` / `caller` | Tool and caller |
 | `params` | Serialized parameters (sensitive keys redacted, truncated to 300 chars) |
-| `result_summary` | Result summary (currently an empty string) |
+| `result_summary` | Result summary (redacted, truncated to 300 chars; empty when the call failed) |
 | `duration_ms` | Execution time |
 | `hitl_triggered` / `hitl_decision` | Whether HITL fired and its result (`user_allowed` / `user_denied` / `no_channel`) |
 | `error` | Error text pointer |
-| `risk_level` / `schema_validation` | Risk level and schema validation result |
+| `status` / `gate` | `ok`/`blocked`/`error` and the gate that rejected or failed the call (`rbac`/`enabled`/`schema`/`rate_limit`/`hitl`/`timeout`/`panic`) |
+| `risk_level` / `schema_validation` | Risk level; `schema_validation` covers parameter validation only (`passed`/`failed`/empty when never checked) |
 | `timestamp` | Unix seconds |
 
 ### Read Paths

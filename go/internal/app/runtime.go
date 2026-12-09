@@ -47,6 +47,7 @@ type Session struct {
 	Toolkit        *tools.Toolkit
 	SelectedSkill  string
 	SkillRouter    func(string) string
+	runtime        *Runtime
 }
 
 type Runtime struct {
@@ -65,7 +66,8 @@ type Runtime struct {
 	ReflectionLLM func(prompt string) (string, error)
 	subagents     map[string]map[string]any
 	subagentSem   chan struct{}
-	configMu      sync.Mutex
+	configMu      sync.RWMutex
+	runGate       sync.RWMutex
 	confirmMu     sync.Mutex
 	confirmations map[string]*pendingConfirmation
 	ltm           *memory.LongTerm
@@ -192,6 +194,7 @@ func (r *Runtime) RestoreSession(sessionID, workspace string) (*Session, error) 
 }
 
 func (r *Runtime) initializeSession(session *Session) error {
+	session.runtime = r
 	version, err := store.NewVersionManager(r.MemoryStore, session.ID, session.Workspace, session.Profile)
 	if err != nil {
 		return err
@@ -202,18 +205,19 @@ func (r *Runtime) initializeSession(session *Session) error {
 		return err
 	}
 	session.Todo = todo
-	client := agent.NewLLMClient(r.Config)
+	cfg := r.Settings()
+	client := agent.NewLLMClient(cfg)
 	shortTerm := memory.NewShortTerm(50, 0, "")
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, cfg.MaxMemories, cfg.MemoryTTLDays)
 	if err != nil {
 		return err
 	}
-	session.Memory = memory.NewManager(r.Config, session.ID, session.Workspace, shortTerm, longTerm, client)
+	session.Memory = memory.NewManager(cfg, session.ID, session.Workspace, shortTerm, longTerm, client)
 	registry := tools.NewRegistry()
 	registry.SetApprover(func(summary string) bool {
 		return r.requestConfirmation(session, summary)
 	})
-	toolkit := tools.NewToolkit(r.Config, session.Workspace)
+	toolkit := tools.NewToolkit(cfg, session.Workspace)
 	toolkit.Todo = todo
 	toolkit.Memory = session.Memory
 	toolkit.NonInteractive = false
@@ -227,7 +231,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 		r.MCP.RegisterTools(registry)
 	}
 	registerSubagentTool(registry, r, session.Workspace, session)
-	instance := agent.New(r.Config, client, registry, session.Workspace)
+	instance := agent.New(cfg, client, registry, session.Workspace)
 	instance.Todo = todo
 	instance.Memory = session.Memory
 	instance.AgentID = "react_agent"
@@ -281,7 +285,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 	session.Agent = instance
 	session.Toolkit = toolkit
 	session.SkillRouter = func(question string) string {
-		if !r.Config.SkillAutoRoute || r.Skills == nil {
+		if !r.Settings().SkillAutoRoute || r.Skills == nil {
 			return ""
 		}
 		recommendations := r.Skills.Recommend(question, 2)
@@ -289,10 +293,10 @@ func (r *Runtime) initializeSession(session *Session) error {
 			return ""
 		}
 		topScore := skillScore(recommendations[0]["score"])
-		if topScore < r.Config.SkillAutoRouteMinScore {
+		if topScore < r.Settings().SkillAutoRouteMinScore {
 			return ""
 		}
-		if len(recommendations) > 1 && topScore-skillScore(recommendations[1]["score"]) < r.Config.SkillAutoRouteMargin {
+		if len(recommendations) > 1 && topScore-skillScore(recommendations[1]["score"]) < r.Settings().SkillAutoRouteMargin {
 			return ""
 		}
 		id, _ := recommendations[0]["id"].(string)
@@ -358,6 +362,10 @@ type TurnResult struct {
 type EventEmitter func(eventType string, payload map[string]any)
 
 func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID string, attachments []map[string]any, emit EventEmitter) TurnResult {
+	if s.runtime != nil {
+		s.runtime.runGate.RLock()
+		defer s.runtime.runGate.RUnlock()
+	}
 	vision := s.Agent != nil && s.Agent.Client != nil && s.Agent.Client.Caps.SupportsVision
 	images, attachmentPaths, attachmentNote, attachmentErr := prepareAttachments(attachments, vision)
 	if attachmentErr != nil {
@@ -646,7 +654,7 @@ func (r *Runtime) RecentSessions(limit, offset int, query string) ([]store.Sessi
 }
 
 func (r *Runtime) ModelName() string {
-	model, _, _, _ := r.Config.ActiveProfile()
+	model, _, _, _ := r.Settings().ActiveProfile()
 	return model
 }
 
@@ -696,21 +704,21 @@ func (r *Runtime) Health() (map[string]any, bool) {
 	memoryTotal := 0
 	_ = r.MemoryStore.DB.QueryRow("SELECT COUNT(*) FROM long_term_memories").Scan(&memoryTotal)
 	checks["memory"] = map[string]any{"status": "ok", "memory_count": memoryTotal}
-	free, total, usedPct := diskSpace(r.Config.TracesDir)
+	free, total, usedPct := diskSpace(r.Settings().TracesDir)
 	checks["disk_space"] = map[string]any{"status": "ok", "free_gb": free, "total_gb": total, "used_pct": usedPct}
-	if _, err := os.Stat(r.Config.TracesDir); err != nil {
-		checks["traces_dir"] = map[string]any{"status": "degraded", "path": r.Config.TracesDir}
+	if _, err := os.Stat(r.Settings().TracesDir); err != nil {
+		checks["traces_dir"] = map[string]any{"status": "degraded", "path": r.Settings().TracesDir}
 	} else {
-		checks["traces_dir"] = map[string]any{"status": "ok", "path": r.Config.TracesDir}
+		checks["traces_dir"] = map[string]any{"status": "ok", "path": r.Settings().TracesDir}
 	}
 	checks["mcp"] = r.mcpHealth()
-	checks["shell_sandbox"] = shellSandboxHealth(r.Config)
-	if _, err := os.Stat(r.Config.TracesDir); err != nil {
-		_ = os.MkdirAll(r.Config.TracesDir, 0o755)
-		healthFile := filepath.Join(r.Config.TracesDir, ".health_check")
+	checks["shell_sandbox"] = shellSandboxHealth(r.Settings())
+	if _, err := os.Stat(r.Settings().TracesDir); err != nil {
+		_ = os.MkdirAll(r.Settings().TracesDir, 0o755)
+		healthFile := filepath.Join(r.Settings().TracesDir, ".health_check")
 		if writeErr := os.WriteFile(healthFile, []byte("ok"), 0o644); writeErr == nil {
 			_ = os.Remove(healthFile)
-			checks["traces_dir"] = map[string]any{"status": "ok", "path": r.Config.TracesDir}
+			checks["traces_dir"] = map[string]any{"status": "ok", "path": r.Settings().TracesDir}
 		}
 	}
 	return map[string]any{
@@ -854,12 +862,13 @@ func (r *Runtime) ReloadClients() {
 		sessions = append(sessions, session)
 	}
 	r.mu.RUnlock()
+	cfg := r.Settings()
 	for _, session := range sessions {
 		if session.Agent == nil {
 			continue
 		}
-		session.Agent.Client = agent.NewLLMClient(r.Config)
-		session.Agent.Config = r.Config
+		session.Agent.Client = agent.NewLLMClient(cfg)
+		session.Agent.Config = cfg
 		session.ctxMax = session.Agent.Client.Caps.MaxContextTokens
 	}
 }
@@ -882,7 +891,8 @@ func (r *Runtime) LongTermMemory() (*memory.LongTerm, error) {
 	if r.ltm != nil {
 		return r.ltm, nil
 	}
-	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, r.Config.MaxMemories, r.Config.MemoryTTLDays)
+	settings := r.Settings()
+	longTerm, err := memory.NewLongTerm(r.MemoryStore.DB, settings.MaxMemories, settings.MemoryTTLDays)
 	if err != nil {
 		return nil, err
 	}
@@ -900,6 +910,8 @@ func (r *Runtime) FirstSession() *Session {
 }
 
 func (r *Runtime) Settings() *config.Config {
+	r.configMu.RLock()
+	defer r.configMu.RUnlock()
 	return r.Config
 }
 
@@ -923,11 +935,18 @@ func (r *Runtime) MemoryDB() *store.MemoryStore {
 	return r.MemoryStore
 }
 
-func (r *Runtime) ApplyConfig(cfg *config.Config) {
+var ErrSessionRunning = errors.New("session is running")
+
+func (r *Runtime) ApplyConfig(cfg *config.Config) error {
+	if !r.runGate.TryLock() {
+		return ErrSessionRunning
+	}
+	defer r.runGate.Unlock()
 	r.configMu.Lock()
 	r.Config = cfg
 	r.configMu.Unlock()
 	r.ReloadClients()
+	return nil
 }
 
 func (r *Runtime) CancelAllRuns() {

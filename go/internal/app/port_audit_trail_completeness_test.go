@@ -59,7 +59,7 @@ func TestRBACDenialLoggedPort(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("expected denial audit entry, got %+v", entries)
 	}
-	if entries[0].Error == nil || entries[0].Caller != "unauthorized" || entries[0].SchemaValid != "failed" {
+	if entries[0].Error == nil || entries[0].Caller != "unauthorized" || entries[0].Gate != "rbac" || entries[0].SchemaValid != "" {
 		t.Fatalf("denial audit entry %+v", entries[0])
 	}
 }

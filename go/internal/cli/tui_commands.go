@@ -116,12 +116,12 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		if len(args) > 0 {
 			days, _ = strconv.Atoi(args[0])
 		}
-		stats := observability.ComputeStats(m.runtime.Config.TracesDir, days)
+		stats := observability.ComputeStats(m.runtime.Settings().TracesDir, days)
 		return fmt.Sprintf("tasks=%v success=%.1f%% tokens=%v/%v tools=%v",
 			stats["total_tasks"], floatValue(stats["task_success_rate"])*100,
 			stats["total_input_tokens"], stats["total_output_tokens"], stats["tool_total_count"]), true
 	case "/logs":
-		spans := trace.ReadSpans(m.runtime.Config.TracesDir, 1)
+		spans := trace.ReadSpans(m.runtime.Settings().TracesDir, 1)
 		lines := []string{}
 		for index, span := range spans {
 			if index >= 20 {
@@ -137,7 +137,7 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		if len(args) == 0 {
 			return "usage: /trace TRACE_ID", true
 		}
-		spans := trace.ReadSpans(m.runtime.Config.TracesDir, 0)
+		spans := trace.ReadSpans(m.runtime.Settings().TracesDir, 0)
 		lines := []string{}
 		for _, span := range spans {
 			if span.TraceID == args[0] {
@@ -180,10 +180,10 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		return strings.Join(lines, "\n"), true
 	case "/settings":
 		return fmt.Sprintf("model=%s base=%s max_steps=%d",
-			m.runtime.ModelName(), m.runtime.Config.LLMBaseURL, m.runtime.Config.MaxAgentSteps), true
+			m.runtime.ModelName(), m.runtime.Settings().LLMBaseURL, m.runtime.Settings().MaxAgentSteps), true
 	case "/providers":
 		lines := []string{}
-		for _, provider := range m.runtime.Config.LLMProviders {
+		for _, provider := range m.runtime.Settings().LLMProviders {
 			lines = append(lines, provider.Name+" "+provider.BaseURL)
 		}
 		if len(lines) == 0 {
@@ -193,7 +193,7 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 	case "/model":
 		return "active model: " + m.runtime.ModelName(), true
 	case "/persona":
-		return fmt.Sprintf("%v", m.runtime.Config.Persona), true
+		return fmt.Sprintf("%v", m.runtime.Settings().Persona), true
 	case "/plugin":
 		return m.pluginCommand(), true
 	case "/eval":

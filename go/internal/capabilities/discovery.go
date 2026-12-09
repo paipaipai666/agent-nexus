@@ -48,8 +48,7 @@ var (
 )
 
 type Discovery struct {
-	Path       string
-	LegacyPath string
+	Path string
 }
 
 func NewDiscovery(model, baseURL, apiKey string, configuration map[string]any) *Discovery {
@@ -59,25 +58,12 @@ func NewDiscovery(model, baseURL, apiKey string, configuration map[string]any) *
 	digest := sha256.Sum256(identity)
 	home, _ := config.HomeDir()
 	directory := filepath.Join(home, "capability-cache")
-	legacyConfig := map[string]any{}
-	for key, value := range configuration {
-		if key != "unknown_features" {
-			legacyConfig[key] = value
-		}
-	}
-	legacyIdentity, _ := json.Marshal([]any{model, strings.TrimRight(baseURL, "/"), apiKey, legacyConfig})
-	legacyDigest := sha256.Sum256(legacyIdentity)
-	return &Discovery{
-		Path:       filepath.Join(directory, hex.EncodeToString(digest[:])+".json"),
-		LegacyPath: filepath.Join(directory, hex.EncodeToString(legacyDigest[:])+".json"),
-	}
+	return &Discovery{Path: filepath.Join(directory, hex.EncodeToString(digest[:])+".json")}
 }
 
 func NewDiscoveryAt(home, model, baseURL, apiKey string, configuration map[string]any) *Discovery {
 	discovery := NewDiscovery(model, baseURL, apiKey, configuration)
-	directory := filepath.Join(home, "capability-cache")
-	discovery.Path = filepath.Join(directory, filepath.Base(discovery.Path))
-	discovery.LegacyPath = filepath.Join(directory, filepath.Base(discovery.LegacyPath))
+	discovery.Path = filepath.Join(home, "capability-cache", filepath.Base(discovery.Path))
 	return discovery
 }
 
@@ -135,11 +121,7 @@ func (d *Discovery) currentLocked() Snapshot {
 }
 
 func (d *Discovery) read() *Snapshot {
-	path := d.Path
-	if _, err := os.Stat(path); err != nil {
-		path = d.LegacyPath
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(d.Path)
 	if err != nil {
 		return nil
 	}
@@ -147,8 +129,7 @@ func (d *Discovery) read() *Snapshot {
 	if json.Unmarshal(raw, &document) != nil {
 		return nil
 	}
-	version, versionOK := document["version"].(float64)
-	if !versionOK || (version != 1 && version != 2) {
+	if version, ok := document["version"].(float64); !ok || version != 2 {
 		return nil
 	}
 	rawResult, ok := document["result"].(map[string]any)
@@ -165,27 +146,6 @@ func (d *Discovery) read() *Snapshot {
 			return nil
 		}
 		result[key] = boolean
-	}
-	if version == 1 {
-		if len(result) != 3 {
-			return nil
-		}
-		expiry, ok := document["expires_at"].(float64)
-		if !ok || math.IsNaN(expiry) || math.IsInf(expiry, 0) {
-			return nil
-		}
-		confirmed := map[string]bool{}
-		for feature, supported := range result {
-			if supported {
-				confirmed[feature] = true
-			}
-		}
-		snapshot := &Snapshot{Result: confirmed}
-		if len(confirmed) == 0 {
-			snapshot.Result = nil
-		}
-		d.write(*snapshot)
-		return snapshot
 	}
 	retryAfter, ok := document["retry_after"].(float64)
 	if !ok || math.IsNaN(retryAfter) || math.IsInf(retryAfter, 0) || retryAfter < 0 {

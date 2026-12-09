@@ -51,7 +51,7 @@ Go 没有声明式替换机制。替换方式是改装配函数里的构造调�
 | 评估 | `app.NewRuntime` → `eval.NewService` |
 | 观测 | `agent.New` 内的 tracer 与 `tools.Registry` 审计 |
 
-服务读取统一走 `Runtime` 的访问器：`Settings`、`SkillService`、`MCPService`、`HookService`、`EvalService`、`MemoryDB`。配置更新只能走 `Runtime.ApplyConfig`，它替换配置快照并重建各会话的 LLM 客户端。
+服务读取统一走 `Runtime` 的访问器：`Settings`、`SkillService`、`MCPService`、`HookService`、`EvalService`、`MemoryDB`。配置更新只能走 `Runtime.ApplyConfig`：它持有运行时写锁、替换配置快照并重建各会话的 LLM 客户端。有任务正在执行时 `ApplyConfig` 返回 `ErrSessionRunning`，HTTP 层映射为 409 `run_in_progress`，配置文件也不会被改写。
 
 ## 不可用错误
 
