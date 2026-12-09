@@ -455,7 +455,7 @@ func TestManagerAppendAndTokenGrowthPort(t *testing.T) {
 func TestManagerOffloadLargeToolResultPort(t *testing.T) {
 	root := t.TempDir()
 	settings := config.Default()
-	settings.ChromaPersistDir = filepath.Join(root, "a", "b", "chroma")
+	settings.DataDir = filepath.Join(root, "a", "b")
 	settings.OffloadEnabled = true
 	settings.LargeResultThreshold = 1024
 	manager := NewManager(&settings, "sess-42", "", NewShortTerm(50, 0, ""), nil, nil)

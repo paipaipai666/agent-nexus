@@ -39,10 +39,8 @@ func ConfigPath() (string, error) {
 
 func DefaultPaths(dir string) map[string]string {
 	return map[string]string{
-		"chroma_persist_dir":  filepath.Join(dir, "chroma"),
-		"memory_db_path":      filepath.Join(dir, "memory.db"),
-		"traces_dir":          filepath.Join(dir, "traces"),
-		"rag_catalog_db_path": filepath.Join(dir, "rag_catalog.db"),
+		"memory_db_path": filepath.Join(dir, "memory.db"),
+		"traces_dir":     filepath.Join(dir, "traces"),
 	}
 }
 

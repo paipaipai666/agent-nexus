@@ -152,7 +152,7 @@ func toolTagPrefix(content string) string {
 func (m *Manager) offloadLargeResult(content string) string {
 	base := ""
 	if m.Settings != nil {
-		base = filepath.Dir(m.Settings.ChromaPersistDir)
+		base = m.Settings.DataDir
 	}
 	dir := filepath.Join(base, "offload")
 	_ = os.MkdirAll(dir, 0o755)

@@ -20,7 +20,7 @@ const Version = "0.2.18"
 var settableKeys = []string{
 	"active_model", "autocompact_buffer_tokens", "budget_complex_max_tokens",
 	"budget_exceed_strategy", "budget_high_value_max_tokens", "budget_simple_max_tokens",
-	"default_skill",
+	"data_dir", "default_skill",
 	"file_read_max_mb",
 	"judge_api_key", "judge_base_url", "judge_model", "judge_model_id",
 	"large_result_threshold", "llm_api_key", "llm_base_url", "llm_model_id",

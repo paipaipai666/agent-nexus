@@ -34,7 +34,7 @@ func (t *Toolkit) HistorySearch(params map[string]any) (any, error) {
 	if maxResults > 20 {
 		maxResults = 20
 	}
-	base := filepath.Dir(t.Config.ChromaPersistDir)
+	base := t.Config.DataDir
 	historyDir := filepath.Join(base, "history")
 	entries, err := os.ReadDir(historyDir)
 	if err != nil {

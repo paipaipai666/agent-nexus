@@ -49,9 +49,6 @@ func (c *Config) Validate() error {
 		{"max_agent_steps", c.MaxAgentSteps, 1, 200},
 		{"subagent_max_concurrent", c.SubagentMaxConcurrent, 1, 8},
 		{"subagent_timeout_sec", c.SubagentTimeoutSec, 1, 0},
-		{"rag_multi_query_count", c.RAGMultiQueryCount, 1, 5},
-		{"rag_context_window", c.RAGContextWindow, 0, 3},
-		{"rag_context_max_chunks", c.RAGContextMaxChunks, 1, 12},
 		{"max_memories", c.MaxMemories, 100, 100000},
 		{"memory_ttl_days", c.MemoryTTLDays, 7, 365},
 		{"trace_retention_days", c.TraceRetentionDays, 1, 365},
@@ -70,10 +67,6 @@ func (c *Config) Validate() error {
 		{"budget_simple_max_tokens", c.BudgetSimpleMaxTokens, 1000, 100000},
 		{"budget_complex_max_tokens", c.BudgetComplexMaxTokens, 5000, 500000},
 		{"budget_high_value_max_tokens", c.BudgetHighValueMaxTokens, 10000, 2000000},
-		{"wiki_review_sla_p1_days", c.WikiReviewSLAP1Days, 1, 90},
-		{"wiki_review_sla_p2_days", c.WikiReviewSLAP2Days, 1, 90},
-		{"wiki_review_sla_p3_days", c.WikiReviewSLAP3Days, 1, 180},
-		{"wiki_propagation_max_depth", c.WikiPropagationMaxDepth, 1, 10},
 	}
 	for _, bound := range bounds {
 		if bound.value < bound.min || (bound.max > 0 && bound.value > bound.max) {
@@ -89,12 +82,6 @@ func (c *Config) Validate() error {
 		{"skill_auto_route_min_score", c.SkillAutoRouteMinScore, 0.1, 100},
 		{"skill_auto_route_margin", c.SkillAutoRouteMargin, 0, 100},
 		{"skill_context_token_ratio", c.SkillContextTokenRatio, 0.001, 0.2},
-		{"wiki_calibration_retrigger_pct", c.WikiCalibrationRetriggerPct, 0.1, 2.0},
-		{"wiki_jaccard_direct_quote", c.WikiJaccardDirectQuote, 0, 1},
-		{"wiki_jaccard_paraphrase", c.WikiJaccardParaphrase, 0, 1},
-		{"wiki_cosine_paraphrase", c.WikiCosineParaphrase, 0, 1},
-		{"wiki_cosine_source", c.WikiCosineSource, 0, 1},
-		{"wiki_drift_threshold", c.WikiDriftThreshold, 0, 1},
 	}
 	for _, bound := range floatBounds {
 		if bound.value < bound.min || bound.value > bound.max {

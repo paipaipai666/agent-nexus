@@ -9,7 +9,6 @@ type ModulesConfig struct {
 	Agent         ModuleSelection `yaml:"agent" json:"agent"`
 	ShortTerm     ModuleSelection `yaml:"short_term" json:"short_term"`
 	LongTerm      ModuleSelection `yaml:"long_term" json:"long_term"`
-	Wiki          ModuleSelection `yaml:"wiki" json:"wiki"`
 	Evaluation    ModuleSelection `yaml:"evaluation" json:"evaluation"`
 	Observability ModuleSelection `yaml:"observability" json:"observability"`
 }
@@ -138,23 +137,9 @@ type Config struct {
 	HooksJournal        bool         `yaml:"hooks_journal" json:"hooks_journal"`
 	PluginsAllowCode    bool         `yaml:"plugins_allow_code" json:"plugins_allow_code"`
 
-	EnableContextualRetrieval bool   `yaml:"enable_contextual_retrieval" json:"enable_contextual_retrieval"`
-	EnableUserReaction        bool   `yaml:"enable_user_reaction" json:"enable_user_reaction"`
-	EnableQueryRewrite        bool   `yaml:"enable_query_rewrite" json:"enable_query_rewrite"`
-	EnableMultiQuery          bool   `yaml:"enable_multi_query" json:"enable_multi_query"`
-	EnableHyDE                bool   `yaml:"enable_hyde" json:"enable_hyde"`
-	HyDEQuestionOnly          bool   `yaml:"hyde_question_only" json:"hyde_question_only"`
-	EnableContextExpansion    bool   `yaml:"enable_context_expansion" json:"enable_context_expansion"`
-	RAGMultiQueryCount        int    `yaml:"rag_multi_query_count" json:"rag_multi_query_count"`
-	RAGContextWindow          int    `yaml:"rag_context_window" json:"rag_context_window"`
-	RAGContextMaxChunks       int    `yaml:"rag_context_max_chunks" json:"rag_context_max_chunks"`
-	EmbeddingModel            string `yaml:"embedding_model" json:"embedding_model"`
-	RerankerModel             string `yaml:"reranker_model" json:"reranker_model"`
-	ChromaPersistDir          string `yaml:"chroma_persist_dir" json:"chroma_persist_dir"`
-	RAGCatalogDBPath          string `yaml:"rag_catalog_db_path" json:"rag_catalog_db_path"`
-	RAGDefaultNamespace       string `yaml:"rag_default_namespace" json:"rag_default_namespace"`
-	RAGCollectionPrefix       string `yaml:"rag_collection_prefix" json:"rag_collection_prefix"`
+	EnableUserReaction bool `yaml:"enable_user_reaction" json:"enable_user_reaction"`
 
+	DataDir      string `yaml:"data_dir" json:"data_dir"`
 	MemoryDBPath string `yaml:"memory_db_path" json:"memory_db_path"`
 	TracesDir    string `yaml:"traces_dir" json:"traces_dir"`
 
@@ -205,19 +190,6 @@ type Config struct {
 	BudgetComplexMaxTokens   int    `yaml:"budget_complex_max_tokens" json:"budget_complex_max_tokens"`
 	BudgetHighValueMaxTokens int    `yaml:"budget_high_value_max_tokens" json:"budget_high_value_max_tokens"`
 	BudgetExceedStrategy     string `yaml:"budget_exceed_strategy" json:"budget_exceed_strategy"`
-
-	WikiEnabled                 bool    `yaml:"wiki_enabled" json:"wiki_enabled"`
-	WikiNamespace               string  `yaml:"wiki_namespace" json:"wiki_namespace"`
-	WikiReviewSLAP1Days         int     `yaml:"wiki_review_sla_p1_days" json:"wiki_review_sla_p1_days"`
-	WikiReviewSLAP2Days         int     `yaml:"wiki_review_sla_p2_days" json:"wiki_review_sla_p2_days"`
-	WikiReviewSLAP3Days         int     `yaml:"wiki_review_sla_p3_days" json:"wiki_review_sla_p3_days"`
-	WikiPropagationMaxDepth     int     `yaml:"wiki_propagation_max_depth" json:"wiki_propagation_max_depth"`
-	WikiCalibrationRetriggerPct float64 `yaml:"wiki_calibration_retrigger_pct" json:"wiki_calibration_retrigger_pct"`
-	WikiJaccardDirectQuote      float64 `yaml:"wiki_jaccard_direct_quote" json:"wiki_jaccard_direct_quote"`
-	WikiJaccardParaphrase       float64 `yaml:"wiki_jaccard_paraphrase" json:"wiki_jaccard_paraphrase"`
-	WikiCosineParaphrase        float64 `yaml:"wiki_cosine_paraphrase" json:"wiki_cosine_paraphrase"`
-	WikiCosineSource            float64 `yaml:"wiki_cosine_source" json:"wiki_cosine_source"`
-	WikiDriftThreshold          float64 `yaml:"wiki_drift_threshold" json:"wiki_drift_threshold"`
 
 	Capabilities map[string]any `yaml:"capabilities" json:"capabilities"`
 	Persona      PersonaConfig  `yaml:"persona" json:"persona"`

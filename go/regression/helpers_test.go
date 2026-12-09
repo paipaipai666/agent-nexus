@@ -95,8 +95,6 @@ func newTestConfig(t *testing.T, baseURL string, overrides map[string]any) *conf
 		"max_agent_steps":  4,
 		"skill_auto_route": false,
 		"hooks_enabled":    false,
-		"embedding_model":  "",
-		"reranker_model":   "",
 	}
 	for key, value := range overrides {
 		data[key] = value

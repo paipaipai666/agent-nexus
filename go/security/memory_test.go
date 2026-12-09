@@ -118,7 +118,7 @@ func TestManagerOffloadsOversizedToolResults(t *testing.T) {
 	settings := config.Default()
 	settings.LargeResultThreshold = 100
 	base := t.TempDir()
-	settings.ChromaPersistDir = filepath.Join(base, "chroma")
+	settings.DataDir = base
 	shortTerm := memory.NewShortTerm(10, 0, "")
 	manager := memory.NewManager(&settings, "session1", "", shortTerm, nil, nil)
 
