@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -103,12 +104,49 @@ func TestWindowsSandboxEnvironmentOverridesTemp(t *testing.T) {
 }
 
 func TestWindowsNativeSandboxTimeoutKillsTree(t *testing.T) {
-	result, err := runNative(`ping -n 30 127.0.0.1 >nul`, t.TempDir(), 1)
-	if err != nil {
-		t.Fatalf("sandbox: %v", err)
+	workDir := t.TempDir()
+	heartbeat := filepath.Join(workDir, "heartbeat.txt")
+	child := `for /l %i in (1,1,1000000000) do @(echo tick>"` + heartbeat + `")`
+	command := `cmd /c "` + child + `" & for /l %i in (1,1,1000000000) do @rem`
+
+	type outcome struct {
+		output  string
+		err     error
+		elapsed time.Duration
 	}
-	if !strings.Contains(result, "命令超时") {
-		t.Fatalf("result = %s", result)
+	results := make(chan outcome, 1)
+	go func() {
+		started := time.Now()
+		output, err := runNative(command, workDir, 1)
+		results <- outcome{output: output, err: err, elapsed: time.Since(started)}
+	}()
+
+	var result outcome
+	select {
+	case result = <-results:
+	case <-time.After(30 * time.Second):
+		t.Fatal("sandbox timeout path did not return")
+	}
+	if result.err != nil {
+		t.Fatalf("sandbox: %v", result.err)
+	}
+	if !strings.Contains(result.output, "命令超时") {
+		t.Fatalf("result = %s", result.output)
+	}
+	if result.elapsed > 10*time.Second {
+		t.Fatalf("timeout did not return promptly: %v", result.elapsed)
+	}
+	first, err := os.Stat(heartbeat)
+	if err != nil {
+		t.Fatalf("sandboxed child never ran: %v", err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	second, err := os.Stat(heartbeat)
+	if err != nil {
+		t.Fatalf("heartbeat after timeout: %v", err)
+	}
+	if second.ModTime().After(first.ModTime()) {
+		t.Fatal("sandboxed process tree kept running after timeout")
 	}
 }
 
