@@ -6,6 +6,8 @@ All notable changes to AgentNexus will be documented in this file.
 
 ### Bug Fixes
 
+- **Windows 原生沙箱超时路径可能永久阻塞** — `runNative` 在超时后终止 job object 并等待 `cmd.Wait()`；只要仍有进程存活并持有继承的 stdout/stderr 管道（例如 job 终止失败），等待就永不返回，工具调用会挂死，超时形同虚设。现在终止后只做 2 秒有界等待，随后直接返回超时消息，由 `defer CloseHandle(job)` 的 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 兜底清理存活进程。新增 `TestWindowsNativeSandboxTimeoutReturnsWhenJobTerminationFails` 覆盖该失败模式；同时把 `TestWindowsNativeSandboxTimeoutKillsTree` 的阻塞命令从 `ping`（受限令牌下拿不到 IP 驱动句柄、立即失败）换成无特权的 `cmd` 循环，并断言进程树在超时后确实停止工作。
+
 - **运行时装配资源清理与 MCP 上下文时效性** — ① `AppRuntime.build()` 失败时用 `ExitStack` 逆序关闭已启动的 MCP manager 与已创建的 MemoryManager（此前只关闭 module host，MCP 线程/子进程与记忆流水线会泄漏）；② MCP 上下文从构建期快照改为 prompt 构建时实时解析（新增 `ReActAgent.set_mcp_context_provider`），修复启用/重载 MCP server 后新会话仍注入旧 resource/prompt 上下文的问题；③ 构建期 `print("[SessionRestore] ...")` 改为 `logger.info`，库代码不再写 stdout；④ 会话工作区解析不再 `except Exception: pass`，异常向上传播，避免项目记忆静默绑定到构建期工作区。新增 `tests/unit/test_app_runtime_build_contracts.py`（7 用例）；全量单测 4706 通过（3 个 hook 用例因本机 cmd.exe AutoRun 指向不存在的 `D:\clink\clink.bat` 而失败，与本次改动无关），安全套件 226 通过 / 3 跳过
 
 ### Changed
