@@ -46,6 +46,9 @@ jobs:
         run: go -C go vet ./...
       - name: Test
         run: go -C go test ./... -count=1
+      - name: Verify removed stack stays removed
+        shell: bash
+        run: bash scripts/verify-removal.sh
       - name: Race
         if: runner.os == 'Linux'
         run: go -C go test -race ./... -count=1
