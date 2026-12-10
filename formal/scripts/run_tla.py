@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,81 +17,110 @@ JAR = ROOT / ".tools" / "tla2tools.jar"
 JAVA = shutil.which("java") or "java"
 
 PASS = "pass"
+SUCCESS = "Model checking completed. No error has been found."
+INVARIANT_VIOLATION = 12
+PROPERTY_VIOLATION = 13
 
 
 @dataclass(frozen=True)
 class Case:
     module: str
     cfg: str
-    expected: str
+    expected: str = PASS
+    liveness: bool = False
 
 
 CASES = (
-    Case("ReAct", "ReAct.cfg", PASS),
+    Case("ReAct", "ReAct.cfg"),
     Case("ReAct", "ReActAnswer.cfg", "DoneHasAnswer"),
-    Case("ReActPolicy", "ReActPolicy.cfg", PASS),
-    Case("ToolGovernance", "ToolGovernance.cfg", PASS),
-    Case("ConfirmChannel", "ConfirmChannel.cfg", PASS),
-    Case("Collaboration", "Collaboration.cfg", PASS),
-    Case("RunLifecycle", "RunLifecycle.cfg", PASS),
-    Case("RunLifecycle", "RunLifecycleFail.cfg", PASS),
-    Case("Submission", "Submission.cfg", PASS),
-    Case("StreamResume", "StreamResume.cfg", PASS),
-    Case("CircuitBreaker", "CircuitBreaker.cfg", PASS),
-    Case("CircuitBreaker", "CircuitBreakerProbe.cfg", PASS),
+    Case("ReActPolicy", "ReActPolicy.cfg"),
+    Case("ToolGovernance", "ToolGovernance.cfg"),
+    Case("ToolGovernance", "ToolGovernanceReplay.cfg", "NoDoubleExecute"),
+    Case("ConfirmChannel", "ConfirmChannel.cfg"),
+    Case("Collaboration", "Collaboration.cfg"),
+    Case("RunLifecycle", "RunLifecycle.cfg"),
+    Case("RunLifecycle", "RunLifecycleFail.cfg"),
+    Case("Submission", "Submission.cfg"),
+    Case("StreamResume", "StreamResume.cfg"),
+    Case("StreamResume", "StreamResumeStalled.cfg", "EventuallyDelivered", liveness=True),
+    Case("StreamResume", "StreamResumeTokenStalled.cfg", "EventuallyTokens", liveness=True),
+    Case("CircuitBreaker", "CircuitBreaker.cfg"),
+    Case("CircuitBreaker", "CircuitBreakerStalled.cfg", "EventuallyLeavesOpen", liveness=True),
+    Case("CircuitBreaker", "CircuitBreakerProbe.cfg"),
     Case("CircuitBreaker", "CircuitBreakerProbeRacy.cfg", "AtMostOneProbe"),
-    Case("Compaction", "Compaction.cfg", PASS),
-    Case("McpLifecycle", "McpLifecycle.cfg", PASS),
-    Case("McpLifecycle", "McpLifecycleReconnect.cfg", PASS),
-    Case("CapabilityProtocol", "CapabilityProtocol.cfg", PASS),
+    Case("Compaction", "Compaction.cfg"),
+    Case("McpLifecycle", "McpLifecycle.cfg"),
+    Case("McpLifecycle", "McpLifecycleReconnect.cfg"),
+    Case("CapabilityProtocol", "CapabilityProtocol.cfg"),
     Case("CapabilityProtocol", "CapabilityEvidence.cfg", "EvidenceMonotone"),
-    Case("WorkflowRuntime", "WorkflowRuntime.cfg", PASS),
-    Case("DesktopSupervision", "DesktopSupervision.cfg", PASS),
-    Case("Approvals", "Approvals.cfg", PASS),
-    Case("SubagentLifecycle", "SubagentLifecycle.cfg", PASS),
+    Case("WorkflowRuntime", "WorkflowRuntime.cfg"),
+    Case("DesktopSupervision", "DesktopSupervision.cfg"),
+    Case("DesktopSupervision", "DesktopSupervisionStalled.cfg", "EventuallySettled", liveness=True),
+    Case("Approvals", "Approvals.cfg"),
+    Case("SubagentLifecycle", "SubagentLifecycle.cfg"),
 )
 
 
 def run_case(case: Case, timeout: int = 240) -> tuple[bool, str, float]:
-    metadir = Path(tempfile.mkdtemp(prefix="tlc-"))
-    command = [
-        JAVA, "-cp", str(JAR), "tlc2.TLC",
-        "-config", case.cfg,
-        "-workers", "4",
-        "-metadir", str(metadir),
-        case.module + ".tla",
-    ]
-    started = time.time()
+    started = time.monotonic()
     try:
-        result = subprocess.run(
-            command,
-            cwd=TLA_DIR,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-        )
+        if case.liveness:
+            lines = (TLA_DIR / case.cfg).read_text(encoding="utf-8").splitlines()
+            directives = [line.split("\\*", 1)[0].split() for line in lines]
+            properties = [tokens[1:] for tokens in directives if tokens and tokens[0] in {"PROPERTY", "PROPERTIES"}]
+            if properties != [[case.expected]]:
+                return False, f"{case.cfg} must check only the property {case.expected}", time.monotonic() - started
+        with tempfile.TemporaryDirectory(prefix="tlc-") as metadir:
+            result = subprocess.run(
+                [JAVA, "-cp", str(JAR), "tlc2.TLC", "-config", case.cfg,
+                 "-workers", "4", "-metadir", metadir, case.module + ".tla"],
+                cwd=TLA_DIR,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+            )
     except subprocess.TimeoutExpired:
-        return False, "timeout", time.time() - started
-    finally:
-        shutil.rmtree(metadir, ignore_errors=True)
-    output = (result.stdout or "") + (result.stderr or "")
-    elapsed = time.time() - started
+        return False, f"TLC timed out after {timeout}s", time.monotonic() - started
+    except OSError as exc:
+        return False, str(exc), time.monotonic() - started
+    output = "\n".join((result.stdout or "", result.stderr or ""))
+    lines = set(output.splitlines())
+    elapsed = time.monotonic() - started
     if case.expected == PASS:
-        return "No error has been found" in output, output, elapsed
-    return case.expected in output and "violated" in output.lower(), output, elapsed
+        return result.returncode == 0 and SUCCESS in lines, output, elapsed
+    if case.liveness:
+        matched = result.returncode == PROPERTY_VIOLATION and "Error: Temporal properties were violated." in lines
+    else:
+        matched = (
+            (result.returncode == INVARIANT_VIOLATION and f"Error: Invariant {case.expected} is violated." in lines)
+            or (result.returncode == PROPERTY_VIOLATION and f"Error: Action property {case.expected} is violated." in lines)
+        )
+    return matched, output, elapsed
 
 
 def main() -> int:
-    if not JAR.exists():
+    actual = {path.name for path in TLA_DIR.glob("*.cfg") if path.is_file()}
+    registered = Counter(case.cfg for case in CASES)
+    problems = {
+        "Unregistered TLC configs": actual - registered.keys(),
+        "Missing TLC configs": registered.keys() - actual,
+        "Duplicate TLC configs": {name for name, count in registered.items() if count > 1},
+    }
+    if any(problems.values()):
+        for message, names in problems.items():
+            if names:
+                print(f"{message}: {', '.join(sorted(names))}", file=sys.stderr)
+        return 1
+    if not JAR.is_file():
         print(f"missing {JAR}; run formal/scripts/fetch_toolchain.py")
         return 1
     failures = 0
     for case in CASES:
         ok, output, elapsed = run_case(case)
         label = "PASS" if ok and case.expected == PASS else "EXPECTED" if ok else "FAIL"
-        print(f"[{label}] {case.module} / {case.cfg} ({elapsed:.1f}s)")
+        print(f"[{label}] {case.module} / {case.cfg} ({elapsed:.1f}s)", flush=True)
         if not ok:
             failures += 1
             tail = "\n".join(output.strip().splitlines()[-25:])

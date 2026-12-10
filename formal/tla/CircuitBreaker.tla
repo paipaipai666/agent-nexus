@@ -95,6 +95,6 @@ OpenHasReason == state = "open" => failures >= Threshold \/ opened_at > 0
 HalfOpenAfterBackoff == state = "half_open" => now - opened_at >= Recovery
 AtMostOneProbe == probes <= 1
 HalfOpenHasProbe == state = "half_open" => probes >= 1
-EventuallyLeavesOpen == <>(state # "open")
+EventuallyLeavesOpen == (state = "open") ~> (state # "open")
 
 ====

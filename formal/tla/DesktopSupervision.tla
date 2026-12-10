@@ -54,10 +54,9 @@ TypeOK ==
   /\ stopped \in BOOLEAN
   /\ started \in BOOLEAN
 
-SingleFlight == in_flight \/ ~in_flight
 HealthyNoFlight == healthy => ~in_flight
 StartedImpliesStopped == started => stopped
 NoStartWithoutStop == [][started' = TRUE => stopped']_started
-EventuallySettled == <>(healthy \/ ~in_flight)
+EventuallySettled == in_flight ~> ~in_flight
 
 ====
