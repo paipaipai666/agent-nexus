@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { MessageSquare, Search, Plus, FolderOpen, FolderPlus, X, ChevronDown, ChevronRight, Settings } from 'lucide-react'
 import { BorderBeam } from 'border-beam'
 import { api } from '../../services/api'
+import { isUnresolvedApproval } from '../../services/approvals'
 import { useSession } from '../session/SessionProvider'
 import { useProjects, selectProject, addProject, removeProject, pickAndAddProject, workspaceKey } from '../../services/projects'
 import { useTheme } from '../theme/ThemeProvider'
@@ -62,6 +63,7 @@ export default function Sidebar() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const { projects, selected } = useProjects()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const searching = query.trim().length > 0
 
   const isChatActive = location.pathname === '/' || location.pathname.startsWith('/chat/')
   const isSettingsActive = location.pathname === '/settings' || location.pathname.startsWith('/settings/')
@@ -103,7 +105,6 @@ export default function Sidebar() {
 
   const groups = useMemo<ProjectGroup[]>(() => {
     const byKey = new Map<string, RecentSession[]>()
-    const q = query.trim().toLowerCase()
     for (const s of recentSessions) {
       if (!s.workspace_path) continue
       const key = workspaceKey(s.workspace_path)
@@ -116,13 +117,13 @@ export default function Sidebar() {
       const key = workspaceKey(p)
       claimed.add(key)
       return { key, path: p, explicit: true, sessions: sortByRecency(byKey.get(key) ?? []) }
-    }).filter(group => !q || group.sessions.length > 0)
+    }).filter(group => !searching || group.sessions.length > 0)
     const orphans: ProjectGroup[] = [...byKey.entries()]
       .filter(([key]) => !claimed.has(key))
       .map(([key, list]) => ({ key, path: list[0].workspace_path, explicit: false, sessions: sortByRecency(list) }))
       .sort((a, b) => parseTime(b.sessions[0].last_message_at) - parseTime(a.sessions[0].last_message_at))
     return [...explicit, ...orphans]
-  }, [recentSessions, projects, query])
+  }, [recentSessions, projects, searching])
 
   const handleNewChat = () => {
     window.dispatchEvent(new Event('new-chat'))
@@ -303,7 +304,7 @@ export default function Sidebar() {
           <div className="space-y-1.5">
             {groups.map((group) => {
               const isSelected = selectedKey === group.key
-              const isCollapsed = !!collapsed[group.key]
+              const isCollapsed = !searching && !!collapsed[group.key]
               return (
                 <div key={group.key}>
                   {}
@@ -313,10 +314,12 @@ export default function Sidebar() {
                   >
                     <button
                       onClick={() => setCollapsed(c => ({ ...c, [group.key]: !c[group.key] }))}
+                      disabled={searching}
                       className="w-7 h-7 grid place-items-center shrink-0 transition-opacity -my-2"
                       style={{ color: 'var(--fg-faint)' }}
-                      title={isCollapsed ? '展开项目' : '折叠项目'}
-                      aria-label={isCollapsed ? '展开项目' : '折叠项目'}
+                      title={searching ? '搜索时展开匹配会话' : isCollapsed ? '展开项目' : '折叠项目'}
+                      aria-label={searching ? '搜索时展开匹配会话' : isCollapsed ? '展开项目' : '折叠项目'}
+                      aria-expanded={!isCollapsed}
                     >
                       {isCollapsed ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
                     </button>
@@ -393,13 +396,13 @@ export default function Sidebar() {
                                 />
                               )}
                               {}
-                              {sessions.get(session.session_id)?.pendingConfirm && (
+                              {isUnresolvedApproval(sessions.get(session.session_id)?.confirmRequest) && (
                                 <span
-                                  className="text-[12px] font-bold px-1.5 py-0.5 rounded-full shrink-0 animate-pulse"
-                                  style={{ background: 'var(--amber)', color: '#0a0b0d' }}
-                                  title="Waiting for tool confirmation"
+                                  className="text-[11px] font-medium shrink-0"
+                                  style={{ color: 'var(--amber)' }}
+                                  title="审批确认尚未完成"
                                 >
-                                  !
+                                  审批
                                 </span>
                               )}
                               {}

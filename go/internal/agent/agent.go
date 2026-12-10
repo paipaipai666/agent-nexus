@@ -49,8 +49,13 @@ type Agent struct {
 	ApprovePlan         func(plan string) string
 	ContextRecorder     func(step int, messages []domain.Message)
 	Images              []map[string]any
-	Inbox               <-chan string
+	Inbox               <-chan InboxMessage
 	memoryContext       string
+}
+
+type InboxMessage struct {
+	Content     string
+	Acknowledge func(int)
 }
 
 func New(cfg *config.Config, client *LLMClient, registry *tools.Registry, workspace string) *Agent {
@@ -174,8 +179,14 @@ func (a *Agent) onRound(ctx *react.Context, _ *react.Event) []react.Event {
 	if a.Inbox != nil {
 		for {
 			select {
-			case message := <-a.Inbox:
-				ctx.Messages = append(ctx.Messages, domain.Message{Role: "user", Content: "[子代理追加指令] " + message})
+			case message, ok := <-a.Inbox:
+				if !ok {
+					goto inboxDrained
+				}
+				ctx.Messages = append(ctx.Messages, domain.Message{Role: "user", Content: "[子代理追加指令] " + message.Content})
+				if message.Acknowledge != nil {
+					message.Acknowledge(ctx.Run.CurrentStep + 1)
+				}
 			default:
 				goto inboxDrained
 			}

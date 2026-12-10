@@ -72,6 +72,22 @@ describe('AgentWebSocket', () => {
 
       expect(handler).toHaveBeenCalledWith({})
     })
+
+    it('routes background child updates independently from the current chat turn', () => {
+      agentWs.connect('session-123')
+      const ws = getWs('session-123')
+      const onChild = vi.fn()
+      const onToken = vi.fn()
+      agentWs.on('subagent_event', onChild)
+      agentWs.on('token', onToken)
+      ws._receive({ type: 'run_started', run_id: 'new-run', seq: 0 })
+      const background = { type: 'subagent_event', kind: 'communication', run_id: 'previous-run', subagent_id: 'reader' }
+      ws._receive(background)
+      ws._receive({ type: 'token', run_id: 'previous-run', seq: 1, content: 'stale' })
+      ws._receive({ type: 'token', run_id: 'new-run', seq: 1, content: 'current' })
+      expect(onChild).toHaveBeenCalledExactlyOnceWith(background)
+      expect(onToken).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: 'current' }))
+    })
   })
 
   describe('disconnect', () => {

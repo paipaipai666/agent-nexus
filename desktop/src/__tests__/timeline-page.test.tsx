@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import TimelinePage from '../pages/TimelinePage'
@@ -48,6 +48,19 @@ describe('Agent timelines', () => {
     open('/chat/s1/timeline')
     await screen.findByText('parent tool {}')
     expect(events).toHaveBeenCalledWith('s1', 0, 'main')
+  })
+
+  it('opens a recorded step from a specific run without showing other runs', async () => {
+    events.mockResolvedValue(page([row(1, 'unrelated tool'), {
+      ...row(2, 'requested tool'), step_id: 0, event_type: 'tool_done',
+      payload: { name: 'requested tool', result: { patch: '@@ -1 +1 @@\n-old line\n+new line' } },
+    }]))
+    open('/chat/s1/timeline?run=run_2&event=2')
+    const step = await screen.findByRole('button', { name: /requested tool/ })
+    expect(step).toHaveAttribute('aria-pressed', 'true')
+    expect(within(await screen.findByRole('region', { name: '工具结果' })).getByText(/\+new line/)).toBeInTheDocument()
+    expect(screen.queryByText('unrelated tool {}')).not.toBeInTheDocument()
+    expect(events).toHaveBeenCalledWith('s1', 0, 'main', 'timeline', 'run_2')
   })
 
   it('loads the child context and returns to its conversation', async () => {

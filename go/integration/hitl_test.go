@@ -90,6 +90,11 @@ func TestWebSocketToolConfirmation(t *testing.T) {
 			if confirmationID == "" || runID == "" {
 				t.Fatalf("bad confirm request: %v", event)
 			}
+			deadline, _ := event["expires_at"].(float64)
+			remaining := time.Until(time.UnixMilli(int64(deadline)))
+			if remaining <= 0 || remaining > 120*time.Second || event["timeout_sec"] != float64(120) {
+				t.Error("approval should carry its future server deadline and relative timeout")
+			}
 			confirmed = true
 			if err := conn.WriteJSON(map[string]any{
 				"type": "confirm", "confirmation_id": confirmationID,

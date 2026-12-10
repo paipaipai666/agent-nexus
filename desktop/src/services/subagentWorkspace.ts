@@ -1,3 +1,5 @@
+import type { SubagentInfo } from './api'
+
 export type SubagentStatus = 'thinking' | 'tool_calling' | 'waiting' | 'cancelling' | 'interrupted' | 'completed' | 'failed'
 
 export const statusLabels: Record<SubagentStatus, string> = {
@@ -58,6 +60,15 @@ export type Communication = CommunicationBase & (
   | { kind: 'reply'; question_state: ''; question_id: number }
   | { kind: 'progress' | 'instruction' | 'result'; question_state: ''; question_id: null }
 )
+
+export function replyableQuestions(messages: Communication[], sessionId: string, agent: SubagentInfo | undefined) {
+  if (agent?.collaborative !== true || !agent.child_run_id || !isActive(agent.status) || agent.status === 'cancelling') return []
+  return messages.filter(message =>
+    message.kind === 'question' && message.question_state === 'open' && message.recipient === 'parent' && message.delivery !== 'rejected'
+    && message.session_id === sessionId && message.subagent_id === agent.subagent_id && message.child_run_id === agent.child_run_id
+    && (!agent.run_id || message.run_id === agent.run_id),
+  )
+}
 
 export function parseCommunication(value: unknown): Communication {
   const data = record(value)

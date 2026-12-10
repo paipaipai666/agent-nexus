@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Bot, GitBranch, MessageSquare, Send, Square } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api } from '../services/api'
 import { useSubagentWorkspace } from '../services/useSubagentWorkspace'
 import { useCollaborationStore } from '../services/collaborationStore'
-import { isActive, statusLabels, type Communication, type SubagentEvent } from '../services/subagentWorkspace'
+import { isActive, replyableQuestions, statusLabels, type Communication, type SubagentEvent } from '../services/subagentWorkspace'
 import { useSession } from '../components/session/SessionManager'
 import ToolCard from '../components/chat/ToolCard'
 
@@ -22,6 +22,7 @@ export default function SubagentPage() {
 
 function Workspace({ sessionId, subagentId }: { sessionId: string; subagentId: string }) {
   const navigate = useNavigate()
+  const { key: locationKey, search } = useLocation()
   const { setSessionId } = useSession()
   const { workspace, errors, loaded, enabled, reload } = useSubagentWorkspace(sessionId, subagentId)
   const [tab, setTab] = useState<Tab>('communication')
@@ -37,13 +38,36 @@ function Workspace({ sessionId, subagentId }: { sessionId: string; subagentId: s
   const follow = useRef(true)
   const [unread, setUnread] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
+  const openedQuestionLink = useRef<string | null>(null)
   const agent = workspace.agents.get(subagentId)
   const events = workspace.events.get(subagentId) ?? []
   const messages = workspace.messages.get(subagentId) ?? []
   const questions = messages.filter(m => m.kind === 'question' && m.question_state === 'open')
   const active = agent ? isActive(agent.status) : false
   const canSend = enabled && agent?.collaborative === true && active && agent.status !== 'cancelling' && Boolean(agent.child_run_id)
+  const allowedReplies = canSend ? replyableQuestions(questions, sessionId, agent) : []
+  const linkedQuestion = new URLSearchParams(search).get('question')
+  const linkedReplyId = allowedReplies.find(question => String(question.id) === linkedQuestion)?.id
+  const linkedReplyUnavailable = linkedQuestion !== null && loaded && !errors.metadata && !errors.communication && linkedReplyId === undefined
+  const replyUnavailable = replyTo !== null && !allowedReplies.some(question => question.id === replyTo)
   const [now, setNow] = useState(Date.now())
+
+  const openReply = useCallback((questionId: number) => {
+    setReplyTo(questionId)
+    setShowList(false)
+    setTab('communication')
+    composer.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (linkedReplyId === undefined || openedQuestionLink.current === locationKey) return
+    openedQuestionLink.current = locationKey
+    openReply(linkedReplyId)
+  }, [linkedReplyId, locationKey, openReply])
+
+  useEffect(() => {
+    if (replyTo !== null && tab === 'communication' && !showList && !replyUnavailable) composer.current?.focus()
+  }, [replyTo, tab, showList, replyUnavailable])
 
   useEffect(() => {
     void api.restoreSession(sessionId).catch(() => {})
@@ -62,8 +86,8 @@ function Workspace({ sessionId, subagentId }: { sessionId: string; subagentId: s
   }, [events.length, messages.length, tab])
 
   const send = async () => {
-    if (!canSend || !agent?.child_run_id || !draft.trim() || operation !== 'idle') return
-    const question = questions.some(m => m.id === replyTo) ? replyTo : null
+    if (!canSend || !agent?.child_run_id || !draft.trim() || operation !== 'idle' || replyUnavailable) return
+    const question = replyTo
     if (!request.current || request.current.content !== draft || request.current.question !== question) request.current = { id: crypto.randomUUID(), content: draft, question }
     setOperation('sending')
     setOperationError('')
@@ -129,7 +153,7 @@ function Workspace({ sessionId, subagentId }: { sessionId: string; subagentId: s
         </div>}
         {questions.length > 0 && <div className="px-5 py-3 border-b" style={{ borderColor: 'var(--border)', background: 'var(--accent-muted)' }}>
           <p className="text-xs font-semibold mb-2 flex items-center gap-2"><MessageSquare size={13} />待答问题 · {questions.length}</p>
-          {questions.map(question => <div key={question.id} className="flex items-start gap-3 py-1 text-sm"><p className="flex-1 whitespace-pre-wrap">{question.content}</p>{canSend && <button className="btn-ghost text-xs shrink-0" onClick={() => { setReplyTo(question.id); setTab('communication'); composer.current?.focus() }}>补充答复</button>}</div>)}
+          {questions.map(question => <div key={question.id} className="flex items-start gap-3 py-1 text-sm"><p className="flex-1 whitespace-pre-wrap">{question.content}</p>{allowedReplies.some(allowed => allowed.id === question.id) && <button className="btn-ghost text-xs shrink-0" onClick={() => openReply(question.id)}>补充答复</button>}</div>)}
         </div>}
         <div role="group" aria-label="详情视图" className="flex px-5 gap-5 border-b" style={{ borderColor: 'var(--border)' }}>
           {([{ id: 'communication', label: '通信记录' }, { id: 'execution', label: '执行过程' }, { id: 'results', label: '结果' }] satisfies { id: Tab; label: string }[]).map(item => <button key={item.id} aria-pressed={tab === item.id} onClick={() => { setTab(item.id); follow.current = true; setUnread(false) }} className="py-3 text-sm border-b-2" style={{ borderColor: tab === item.id ? 'var(--accent)' : 'transparent', color: tab === item.id ? 'var(--fg)' : 'var(--fg-secondary)' }}>{item.label}</button>)}
@@ -148,8 +172,10 @@ function Workspace({ sessionId, subagentId }: { sessionId: string; subagentId: s
         {unread && <button className="btn-ghost mx-auto my-2 text-xs" onClick={() => { follow.current = true; if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight; setUnread(false) }}>查看新内容 ↓</button>}
         {operationError && <p role="alert" className="px-5 py-2 text-xs" style={{ color: 'var(--red)' }}>{operationError}</p>}
         {tab === 'communication' && <form className="border-t p-4" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }} onSubmit={event => { event.preventDefault(); void send() }}>
-          {replyTo && questions.some(q => q.id === replyTo) && <div className="text-xs mb-2 flex justify-between"><span>答复问题 #{replyTo}</span><button type="button" onClick={() => setReplyTo(null)}>改为追加指令</button></div>}
-          <div className="flex items-end gap-3"><textarea ref={composer} aria-label="补充要求或答复" value={draft} onChange={event => setDraft(event.target.value)} maxLength={16000} rows={2} disabled={!canSend || operation === 'sending'} placeholder={canSend ? '补充要求，或选择待答问题后回复…' : '当前子任务无法接收新消息'} className="flex-1 min-w-0 resize-none rounded-lg border px-3 py-2 text-sm disabled:opacity-70" style={{ background: 'var(--surface-0)', borderColor: 'var(--border)' }} /><button type="submit" disabled={!canSend || !draft.trim() || operation !== 'idle'} className="px-3 py-2.5 rounded-lg text-xs flex items-center gap-2 disabled:opacity-40" style={{ background: 'var(--fg)', color: 'var(--surface-0)' }}><Send size={13} />{operation === 'sending' ? '发送中' : '发送'}</button></div>
+          {replyTo !== null && <div className="text-xs mb-2 flex justify-between gap-2"><span>答复问题 #{replyTo}</span><button type="button" onClick={() => setReplyTo(null)}>改为追加指令</button></div>}
+          {replyUnavailable && <p role="alert" className="text-xs mb-2">该问题已关闭或无法答复。草稿已保留，可选择改为追加指令。</p>}
+          {!replyUnavailable && linkedReplyUnavailable && <p role="status" className="text-xs mb-2">链接中的问题已关闭或无法答复。</p>}
+          <div className="flex items-end gap-3"><textarea ref={composer} aria-label="补充要求或答复" value={draft} onChange={event => setDraft(event.target.value)} maxLength={16000} rows={2} disabled={!canSend || operation === 'sending'} placeholder={canSend ? '补充要求，或选择待答问题后回复…' : '当前子任务无法接收新消息'} className="flex-1 min-w-0 resize-none rounded-lg border px-3 py-2 text-sm disabled:opacity-70" style={{ background: 'var(--surface-0)', borderColor: 'var(--border)' }} /><button type="submit" disabled={!canSend || !draft.trim() || operation !== 'idle' || replyUnavailable} className="px-3 py-2.5 rounded-lg text-xs flex items-center gap-2 disabled:opacity-40" style={{ background: 'var(--fg)', color: 'var(--surface-0)' }}><Send size={13} />{operation === 'sending' ? '发送中' : '发送'}</button></div>
           <p className="mt-2 text-[11px]" style={{ color: 'var(--fg-secondary)' }}>{canSend ? '消息保存后排队，代理在当前操作结束后读取。' : agent?.status === 'cancelling' ? '正在等待子任务退出，无法追加消息。' : active ? '此子任务未启用双向协作。' : '执行已结束，通信记录保留。'}</p>
         </form>}
       </section>

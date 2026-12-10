@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSession } from '../session/SessionManager'
 import { getChatDraft, saveChatDraft } from '../../services/chatDrafts'
+import { runTimelinePath } from '../../services/runEvidence'
 
 const reasons: Record<string, string> = {
   client_disconnected: '连接断开，任务已中断', server_shutdown: '后端关闭，任务已中断',
@@ -12,7 +13,8 @@ export default function RecoveryPanel() {
   const { sessionId, pendingSubmission, recovery, recoveryNotice, stopState, cancelRun, retrySubmission, refreshRecovery, retrySave } = useSession()
   const navigate = useNavigate()
   const [copyNotice, setCopyNotice] = useState<string | null>(null)
-  const needsRecovery = recovery && (recovery.status !== 'finished' || !recovery.persisted)
+  const needsRecovery = recovery && !recovery.execution_active && recovery.status !== 'running'
+    && (recovery.status !== 'finished' || !recovery.persisted)
   const refusedBeforeStart = pendingSubmission?.phase === 'rejected' && pendingSubmission.code === 'provider_not_configured'
   if (!pendingSubmission && !needsRecovery && !recoveryNotice) return null
 
@@ -50,17 +52,17 @@ export default function RecoveryPanel() {
         {pendingSubmission.attachments.map(file => <p key={file.path}>{file.name} · {file.path}</p>)}</details>
     </>}
     {needsRecovery && <>
-      <p role="status">{recovery.status === 'finished' ? '任务已完成，结果尚未保存' : reasons[recovery.reason] || recovery.reason || (recovery.status === 'empty_answer' ? '任务没有产生最终答案' : '任务执行失败')}</p>
+      <p role="status">{recovery.status === 'finished' ? '任务已完成，结果尚未保存' : reasons[recovery.reason] || recovery.reason || (recovery.status === 'empty_answer' ? '任务没有产生最终答案' : recovery.status === 'interrupted' ? '任务已中断' : '任务执行失败')}</p>
       <p>{recovery.persisted ? '会话结果已保存。' : '结果尚未保存，请保留副本。'}{recovery.journal.length ? ` 本轮记录了 ${recovery.journal.length} 项活动。` : ''}</p>
       {recovery.next_action && <p>{recovery.next_action}</p>}
-      {(recovery.status === 'interrupted' || recovery.status === 'failed') && <p>文件修改或外部操作可能已完成。继续前请核对时间线；会话撤销只恢复对话上下文。</p>}
+      {(recovery.status === 'interrupted' || recovery.status === 'failed') && recovery.started && <p>继续前请核对本次执行记录。会话撤销只恢复对话上下文，已完成的文件修改和外部操作仍然有效。</p>}
       <div className="flex flex-wrap gap-2">
         {!recovery.persisted && recovery.started && <button className="btn-ghost" onClick={retrySave}>重试保存结果</button>}
         <button className="btn-ghost" onClick={refreshRecovery}>查询任务状态</button>
         {(recovery.failure_code === 'provider_auth' || recovery.failure_code === 'provider_rate_limit') && <button className="btn-ghost" onClick={() => navigate('/settings')}>打开提供商设置</button>}
         <button className="btn-ghost" onClick={() => void copy(recovery.answer)}>复制结果</button>
         <button className="btn-ghost" onClick={exportResult}>导出恢复记录</button>
-        <button className="btn-ghost" onClick={() => navigate(`/chat/${sessionId}/timeline`)}>核对已执行步骤</button>
+        {recovery.started && <button className="btn-ghost" onClick={() => navigate(runTimelinePath(recovery.session_id, recovery.run_id))}>核对已执行步骤</button>}
         {!recovery.execution_active && <button className="btn-ghost" onClick={() => prepareDraft(`请先核对上一轮已完成的操作和文件修改，再从未完成的步骤继续，避免重复执行。原请求：${recovery.question}`)}>准备继续请求</button>}
       </div>
       <details><summary>查看恢复记录</summary><pre className="whitespace-pre-wrap break-words mt-2 max-h-48 overflow-auto">{[recovery.answer, recovery.detail, recovery.save_error, ...recovery.journal].filter(Boolean).join('\n')}</pre></details>

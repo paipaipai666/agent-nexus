@@ -83,7 +83,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 		}
 		deadline := time.Now().Add(time.Duration(timeout * float64(time.Second)))
 		for {
-			results := runtime.Subagents("")
+			results := runtime.Subagents(session.ID)
 			allDone := true
 			pendingQuestion := false
 			for _, record := range results {
@@ -137,7 +137,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 		if value, ok := params["question_id"].(float64); ok {
 			questionID = int(value)
 		}
-		if !runtime.sendSubagentMessageWithQuestion(subagentID, content, questionID) {
+		if !runtime.sendSubagentMessageWithQuestion(session.ID, subagentID, content, questionID) {
 			return nil, fmt.Errorf("subagent not found: %s", subagentID)
 		}
 		status := "queued"
@@ -196,25 +196,31 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	inbox := make(chan string, 16)
+	inbox := make(chan agent.InboxMessage, 16)
 	sessionID, _ := params["session_id"].(string)
 	runID, _ := params["run_id"].(string)
+	startedAt := time.Now().UTC()
 	record := map[string]any{
 		"id": subagentID, "name": name, "role": role, "task": task,
-		"session_id": sessionID, "run_id": runID,
-		"status": "running", "started_at": time.Now().UTC().Format(time.RFC3339),
+		"session_id": sessionID, "run_id": runID, "child_run_id": "child_" + randomRunID(),
+		"status": "running", "started_at": startedAt.Format(time.RFC3339), "updated_at": timestampSeconds(startedAt),
 		"messages": []map[string]any{}, "inbox": inbox,
-		"questions": []map[string]any{}, "answers": map[int]chan string{}, "next_question": 0,
-		"cancel": cancel,
+		"questions": []map[string]any{}, "answers": map[int]childQuestion{},
+		"cancel": cancel, "child_context": ctx, "collaborative": settings.SubagentCollaborationEnabled,
 	}
 	r.mu.Lock()
 	r.subagents[subagentID] = record
 	r.mu.Unlock()
 	finish := func(status, answer, errorText string) bool {
 		r.mu.Lock()
-		defer r.mu.Unlock()
-		return finishSubagent(record, status, answer, errorText)
+		finished := finishSubagent(record, status, answer, errorText)
+		r.mu.Unlock()
+		if finished {
+			r.publishSubagentFinish(sessionID, subagentID, answer)
+		}
+		return finished
 	}
+	r.publishSubagentState(sessionID, subagentID)
 	client := agent.NewLLMClient(settings)
 	childRegistry := tools.NewRegistry()
 	childToolkit := tools.NewToolkit(settings, parentWorkspace)
@@ -278,8 +284,16 @@ func (r *Runtime) Subagents(sessionID string) []map[string]any {
 		}
 		copy := map[string]any{}
 		for key, value := range record {
-			if key == "cancel" || key == "inbox" || key == "answers" || key == "next_question" || key == "session_id" || key == "run_id" {
+			if key == "cancel" || key == "inbox" || key == "answers" || key == "child_context" || key == "session_id" || key == "run_id" {
 				continue
+			}
+			if key == "questions" {
+				questions, _ := value.([]map[string]any)
+				cloned := make([]map[string]any, 0, len(questions))
+				for _, question := range questions {
+					cloned = append(cloned, cloneMap(question))
+				}
+				value = cloned
 			}
 			copy[key] = value
 		}
@@ -289,17 +303,31 @@ func (r *Runtime) Subagents(sessionID string) []map[string]any {
 }
 
 func (r *Runtime) CancelSubagent(subagentID string) (string, bool) {
+	return r.cancelSubagent("", subagentID)
+}
+
+func (r *Runtime) CancelSessionSubagent(sessionID, subagentID string) (string, bool) {
+	return r.cancelSubagent(sessionID, subagentID)
+}
+
+func (r *Runtime) cancelSubagent(sessionID, subagentID string) (string, bool) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	record := r.subagents[subagentID]
-	if record == nil {
+	if record == nil || (sessionID != "" && record["session_id"] != sessionID) {
+		r.mu.Unlock()
 		return "", false
 	}
 	cancel, _ := record["cancel"].(context.CancelFunc)
-	if finishSubagent(record, "cancelled", "", "") && cancel != nil {
-		cancel()
-	}
+	finished := finishSubagent(record, "cancelled", "", "")
 	status, _ := record["status"].(string)
+	owner, _ := record["session_id"].(string)
+	r.mu.Unlock()
+	if finished {
+		if cancel != nil {
+			cancel()
+		}
+		r.publishSubagentFinish(owner, subagentID, "")
+	}
 	return status, true
 }
 
@@ -310,7 +338,9 @@ func finishSubagent(record map[string]any, status, answer, errorText string) boo
 	record["status"] = status
 	record["answer"] = answer
 	record["error"] = errorText
-	record["finished_at"] = time.Now().UTC().Format(time.RFC3339)
+	finishedAt := time.Now().UTC()
+	record["finished_at"] = finishedAt.Format(time.RFC3339)
+	record["updated_at"] = timestampSeconds(finishedAt)
 	delete(record, "cancel")
 	return true
 }
@@ -339,22 +369,7 @@ func mcpContext(manager *mcp.Manager) string {
 }
 
 func (r *Runtime) SendSubagentMessage(subagentID, content string) bool {
-	r.mu.Lock()
-	record := r.subagents[subagentID]
-	if record == nil || record["status"] != "running" {
-		r.mu.Unlock()
-		return false
-	}
-	inbox, _ := record["inbox"].(chan string)
-	r.mu.Unlock()
-	r.appendSubagentMessage(subagentID, "user", content)
-	if inbox != nil {
-		select {
-		case inbox <- content:
-		default:
-		}
-	}
-	return true
+	return r.sendSubagentMessageWithQuestion("", subagentID, content, 0)
 }
 
 func (r *Runtime) SubagentMessages(subagentID string) []map[string]any {
@@ -441,89 +456,6 @@ func (r *Runtime) appendSubagentMessage(subagentID, role, content string, questi
 			qid = questionID[0]
 		}
 		_, _ = r.MemoryStore.RecordCollaborationMessage(sessionID, runID, subagentID, role, content, qid)
-	}
-}
-
-func (r *Runtime) askParent(subagentID, content string, timeout time.Duration) string {
-	r.mu.Lock()
-	record := r.subagents[subagentID]
-	if record == nil {
-		r.mu.Unlock()
-		return "[subagent_ask] 子代理上下文不存在。"
-	}
-	next, _ := record["next_question"].(int)
-	next++
-	record["next_question"] = next
-	answers, _ := record["answers"].(map[int]chan string)
-	if answers == nil {
-		answers = map[int]chan string{}
-		record["answers"] = answers
-	}
-	channel := make(chan string, 1)
-	answers[next] = channel
-	questions, _ := record["questions"].([]map[string]any)
-	questions = append(questions, map[string]any{
-		"question_id": next, "content": content, "status": "pending",
-		"created_at": time.Now().UTC().Format(time.RFC3339),
-	})
-	record["questions"] = questions
-	r.mu.Unlock()
-	r.appendSubagentMessage(subagentID, "question", content, next)
-	select {
-	case answer := <-channel:
-		r.mu.Lock()
-		if questions, ok := r.subagents[subagentID]["questions"].([]map[string]any); ok {
-			for index := range questions {
-				if questions[index]["question_id"] == next {
-					questions[index]["status"] = "answered"
-					questions[index]["answer"] = answer
-				}
-			}
-		}
-		r.mu.Unlock()
-		return "[subagent_ask] 主代理答复: " + answer
-	case <-time.After(timeout):
-		r.mu.Lock()
-		if questions, ok := r.subagents[subagentID]["questions"].([]map[string]any); ok {
-			for index := range questions {
-				if questions[index]["question_id"] == next {
-					questions[index]["status"] = "timeout"
-				}
-			}
-		}
-		r.mu.Unlock()
-		return "[subagent_ask] 等待主代理答复超时。"
-	}
-}
-
-func (r *Runtime) sendSubagentMessageWithQuestion(subagentID, content string, questionID int) bool {
-	if questionID <= 0 {
-		return r.SendSubagentMessage(subagentID, content)
-	}
-	r.mu.Lock()
-	record := r.subagents[subagentID]
-	if record == nil {
-		r.mu.Unlock()
-		return false
-	}
-	answers, _ := record["answers"].(map[int]chan string)
-	channel := answers[questionID]
-	r.mu.Unlock()
-	if channel == nil {
-		return false
-	}
-	select {
-	case channel <- content:
-		r.mu.Lock()
-		if current := r.subagents[subagentID]; current != nil {
-			if answerMap, ok := current["answers"].(map[int]chan string); ok {
-				delete(answerMap, questionID)
-			}
-		}
-		r.mu.Unlock()
-		r.appendSubagentMessage(subagentID, "answer", content, questionID)
-		return true
-	default:
-		return false
+		r.publishSubagentState(sessionID, subagentID)
 	}
 }

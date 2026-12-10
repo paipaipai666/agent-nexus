@@ -4,28 +4,28 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**A production-grade, local-first AI agent with FSM-driven safety, 574 Go tests and 291 desktop tests.**
+**Work with an AI agent in a local project folder. Ask questions about the project, assign tasks, and see what the agent does.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/paipaipai666/agent-nexus/ci.yml?branch=main&label=CI&logo=github)](https://github.com/paipaipai666/agent-nexus/actions)
 [![Tests](https://img.shields.io/badge/Tests-574%20Go%20%7C%20291%20desktop-00C853)](go/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/paipaipai666/agent-nexus)
 
-AgentNexus is a **ReAct (Thought→Action→Observe) single-agent** CLI tool. Memory and trace logs stay on your machine. Model requests go only to the provider you configure.
+AgentNexus has a desktop app and a terminal interface. Sessions, memory, and trace logs are stored on your machine. The model provider you connect processes your model requests.
 
-Unlike prompt-only agents, AgentNexus uses a **formal finite state machine** (6 states, 14 transition rules) to govern every reasoning loop — making agent behavior deterministic and auditable.
+## Quick Start
 
-```text
-User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
-       → Tool Gateway (7 Security Gates) → 19 Built-in Tools + MCP
-       → Local Storage: SQLite | JSONL
-```
+1. Choose the desktop package for your system from the [release downloads](https://github.com/paipaipai666/agent-nexus/releases). The package includes the local backend and starts it when you open the app.
+2. Connect a model using the setup prompt in the chat window. Have your provider's service URL, model ID, and API key if required ready.
+3. Open your project folder and ask the agent to explain its structure without changing any files.
+
+See the [first-run guide](docs/Getting-Started.en.md) for platform-specific packages and a sample task. To work from a terminal or build the app yourself, see the [terminal guide](docs/Getting-Started.en.md#terminal-interface-tui) and [desktop build instructions](docs/Getting-Started.en.md#build-the-desktop-app-from-source).
 
 ## Why AgentNexus?
 
 | Dimension | AgentNexus | Typical Agent Tools |
 | --- | --- | --- |
-| **Data Privacy** | 100% local — memory and traces on-device | Cloud-dependent, data leaves your machine |
+| **Data Storage** | Sessions, memory, and traces stored on-device | Cloud-dependent, data leaves your machine |
 | **Security Model** | 7-layer tool governance (RBAC, enabled, schema, rate limit, HITL, timeout, audit) | Basic or no tool-level security |
 | **Agent Control** | FSM-driven loop — 6 states, 14 deterministic transitions | Prompt-driven, unpredictable behavior |
 | **Code Sandbox** | tiered degradation: bubblewrap/Seatbelt/Low-IL → Docker → local | Single sandbox or none |
@@ -38,7 +38,7 @@ User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
 
 | Capability | Description |
 | --- | --- |
-| 🗣️ **Conversation & Tasks** | TUI interface with ReAct loop: plan→execute→observe |
+| 🗣️ **Conversation & Tasks** | Desktop and terminal chat for project questions and agent tasks |
 | 🧠 **Local Memory** | STM compression pyramid + LTM (SQLite, score-based eviction) |
 | 🔒 **Security Sandbox** | Workspace-scoped path checks and hard failures for out-of-bounds paths; shell chain: bubblewrap/Seatbelt/Low-IL → Docker → local fallback |
 | 🛡️ **Tool Audit** | 7 security gates (RBAC/Enabled/Schema/Rate-limit/HITL/Timeout/Audit) |
@@ -49,36 +49,10 @@ User → CLI/TUI/Desktop → ReAct Agent (FSM + 3-tier LLM Strategy)
 | 🔌 **MCP Integration** | Import external tools via stdio/HTTP with full governance; browser automation requires an external MCP server providing tools such as Playwright/CDP |
 | 🤖 **Sub-agent Delegation** | Agent-in-Agent isolated subtask execution |
 
-## Quick Start
-
-The backend, CLI and TUI are Go. The desktop app remains Electron/React.
+## Terminal Commands
 
 ```bash
-cd go
-go build -o nexus ./cmd/nexus
-
-# Initialize (interactive setup)
-./nexus init
-
-# Start chatting
-./nexus tui
-```
-
-Desktop development and packaging:
-
-```bash
-cd desktop
-npm ci
-npm run electron:dev   # development
-npm run build          # Go backend + Electron installer
-```
-
-Configure an OpenAI-compatible or Anthropic Messages provider during `nexus init`.
-
-### More Commands
-
-```bash
-nexus serve                      # Start HTTP/WebSocket API server for desktop GUI
+nexus serve                      # Run the HTTP/WebSocket API separately
 nexus stats --days 7             # View token cost & task metrics
 nexus health                     # Run system health checks
 nexus alerts --days 7            # View alert history

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { installMockWebSocket, stubExternalFonts } from './fixtures'
+import { installMockWebSocket, seedSelectedProject, stubExternalFonts } from './fixtures'
 
 const sessionId = 'recovery-browser'
 const outcome = {
@@ -11,6 +11,7 @@ const outcome = {
 
 async function start(page: Page) {
   await stubExternalFonts(page)
+  await seedSelectedProject(page, 'C:/project')
   installMockWebSocket(page)
   await page.route(url => url.hostname === '127.0.0.1' && url.port === '18765', async route => {
     const path = new URL(route.request().url()).pathname
@@ -88,6 +89,7 @@ test('未保存结果可导出并单独重试保存，刷新后仍有恢复记�
   await emit(page, { type: 'run_started', run_id: outcome.run_id, seq: 0 })
   await emit(page, { ...outcome, type: 'answer', content: outcome.answer, seq: 1 })
   await emit(page, { type: 'save_failed', run_id: outcome.run_id, persisted: false, save_error: 'disk full', seq: 2 })
+  await emit(page, { ...outcome, type: 'done', seq: 3 })
   await expect(page.getByText('任务已完成，结果尚未保存')).toBeVisible()
   const downloaded = page.waitForEvent('download')
   await page.getByRole('button', { name: '导出恢复记录' }).click()
@@ -101,6 +103,25 @@ test('未保存结果可导出并单独重试保存，刷新后仍有恢复记�
   await page.getByRole('button', { name: '重试保存结果' }).click()
   await expect(page.getByText('任务已完成，结果尚未保存')).not.toBeVisible()
   expect(await submissions(page)).toEqual([])
+})
+
+test('本次任务的文件写入可打开对应执行记录和改动', async ({ page }) => {
+  await start(page)
+  await page.route(url => url.pathname === `/api/session/${sessionId}/events`, route => {
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('run_id')).toBe(outcome.run_id)
+    const events = url.searchParams.get('after') === '0' ? [{
+      id: 42, run_id: outcome.run_id, seq: 2, ts: 1, step_id: 0, event_type: 'tool_done',
+      payload: { name: 'file_write', result: { status: 'ok', path: 'notes.md', changed: true, patch: '@@ -1 +1 @@\n-old note\n+new note' } },
+    }] : []
+    return route.fulfill({ json: { session_id: sessionId, events, count: events.length, last_id: events.length ? 42 : 0 } })
+  })
+  await emit(page, { type: 'run_started', run_id: outcome.run_id, seq: 0 })
+  await emit(page, { ...outcome, type: 'answer', content: outcome.answer, persisted: true, save_error: '', seq: 1 })
+  await emit(page, { ...outcome, type: 'done', persisted: true, save_error: '', seq: 3 })
+  await page.getByRole('region', { name: '本次任务结果' }).getByRole('link', { name: 'notes.md' }).click()
+  await expect(page).toHaveURL(`/chat/${sessionId}/timeline?run=${outcome.run_id}&event=42`)
+  await expect(page.getByRole('region', { name: '工具结果' })).toContainText('+new note')
 })
 
 test('审批等待回执，过期审批不能再执行', async ({ page }) => {

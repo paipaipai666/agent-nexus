@@ -134,7 +134,7 @@ func TestPortDefaultCapabilities(t *testing.T) {
 	}
 }
 
-func TestPortLLMClientRequiresBothProviderHalves(t *testing.T) {
+func TestPortLLMClientReadinessMatchesProviderAuthentication(t *testing.T) {
 	client := func(apiKey, baseURL string) *LLMClient {
 		return NewLLMClient(portCapabilityConfig(t, map[string]any{
 			"llm_model_id": "qwen", "llm_api_key": apiKey, "llm_base_url": baseURL,
@@ -143,8 +143,11 @@ func TestPortLLMClientRequiresBothProviderHalves(t *testing.T) {
 	if !client("sk-test", "http://127.0.0.1:11434/v1").IsConfigured() {
 		t.Fatal("configured client reported unconfigured")
 	}
-	if client("", "http://127.0.0.1:11434/v1").IsConfigured() {
-		t.Fatal("client without api key reported configured")
+	if !client("", "http://127.0.0.1:11434/v1").IsConfigured() {
+		t.Fatal("anonymous compatible model reported unconfigured")
+	}
+	if client("", "https://api.anthropic.com/v1").IsConfigured() {
+		t.Fatal("Anthropic client without api key reported configured")
 	}
 	if client("sk-test", "").IsConfigured() {
 		t.Fatal("client without base url reported configured")

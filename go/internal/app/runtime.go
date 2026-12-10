@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,29 +27,30 @@ import (
 )
 
 type Session struct {
-	ID             string
-	Workspace      string
-	Skill          string
-	Profile        string
-	Version        *store.VersionManager
-	Agent          *agent.Agent
-	Memory         *memory.Manager
-	Todo           *tools.TodoList
-	PlanMode       bool
-	ThinkingEffort *string
-	mu             sync.Mutex
-	running        bool
-	cancel         context.CancelFunc
-	lastRunID      string
-	lastUsage      map[string]any
-	ctxMax         int
-	emit           EventEmitter
-	lastRecovery   map[string]any
-	submissions    map[string]map[string]any
-	Toolkit        *tools.Toolkit
-	SelectedSkill  string
-	SkillRouter    func(string) string
-	runtime        *Runtime
+	ID                string
+	Workspace         string
+	Skill             string
+	Profile           string
+	Version           *store.VersionManager
+	subagentListeners map[chan map[string]any]struct{}
+	Agent             *agent.Agent
+	Memory            *memory.Manager
+	Todo              *tools.TodoList
+	PlanMode          bool
+	ThinkingEffort    *string
+	mu                sync.Mutex
+	running           bool
+	cancel            context.CancelFunc
+	lastRunID         string
+	lastUsage         map[string]any
+	ctxMax            int
+	emit              EventEmitter
+	lastRecovery      map[string]any
+	submissions       map[string]map[string]any
+	Toolkit           *tools.Toolkit
+	SelectedSkill     string
+	SkillRouter       func(string) string
+	runtime           *Runtime
 }
 
 type Runtime struct {
@@ -124,6 +127,10 @@ func (r *Runtime) Close() {
 }
 
 func (r *Runtime) CreateSession(skill, profile, workspace string) (*Session, error) {
+	return r.CreateSessionWithPlanMode(skill, profile, workspace, false)
+}
+
+func (r *Runtime) CreateSessionWithPlanMode(skill, profile, workspace string, planMode bool) (*Session, error) {
 	if workspace == "" {
 		cwd, err := os.Getwd()
 		if err != nil {
@@ -146,7 +153,7 @@ func (r *Runtime) CreateSession(skill, profile, workspace string) (*Session, err
 	if skill != "" && r.Skills != nil && r.Skills.Registry.Get(skill) == nil {
 		return nil, fmt.Errorf("Skill not found: %s", skill)
 	}
-	session := &Session{ID: sessionID, Workspace: workspace, Skill: skill, Profile: profile}
+	session := &Session{ID: sessionID, Workspace: workspace, Skill: skill, Profile: profile, PlanMode: planMode}
 	if err := r.initializeSession(session); err != nil {
 		return nil, err
 	}
@@ -611,19 +618,9 @@ func (s *Session) IsRunning() bool {
 }
 
 func randomRunID() string {
-	raw := make([]byte, 6)
-	f, err := os.Open("/dev/urandom")
-	if err == nil {
-		_, _ = f.Read(raw)
-		f.Close()
-	}
-	const alphabet = "0123456789abcdef"
-	out := make([]byte, len(raw)*2)
-	for index, value := range raw {
-		out[index*2] = alphabet[value>>4]
-		out[index*2+1] = alphabet[value&15]
-	}
-	return string(out)
+	var raw [12]byte
+	rand.Read(raw[:])
+	return hex.EncodeToString(raw[:])
 }
 
 func (r *Runtime) AuditSnapshot() []tools.AuditEntry {
@@ -694,8 +691,9 @@ func (r *Runtime) mcpHealth() map[string]any {
 func (r *Runtime) Health() (map[string]any, bool) {
 	status := "ok"
 	checks := map[string]any{}
-	model := r.ModelName()
-	if model == "" {
+	model, baseURL, apiKey, _ := r.Settings().ActiveProfile()
+	client := agent.LLMClient{Model: model, BaseURL: baseURL, APIKey: apiKey}
+	if !client.IsConfigured() {
 		status = "degraded"
 		checks["llm"] = map[string]any{"status": "degraded", "detail": "no model configured"}
 	} else {
@@ -938,10 +936,19 @@ func (r *Runtime) MemoryDB() *store.MemoryStore {
 var ErrSessionRunning = errors.New("session is running")
 
 func (r *Runtime) ApplyConfig(cfg *config.Config) error {
+	return r.ApplyConfigWithPersistence(cfg, nil)
+}
+
+func (r *Runtime) ApplyConfigWithPersistence(cfg *config.Config, persist func() error) error {
 	if !r.runGate.TryLock() {
 		return ErrSessionRunning
 	}
 	defer r.runGate.Unlock()
+	if persist != nil {
+		if err := persist(); err != nil {
+			return err
+		}
+	}
 	r.configMu.Lock()
 	r.Config = cfg
 	r.configMu.Unlock()

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -74,10 +75,12 @@ func TestCancelSubagentStatusSurvivesWorkerExit(t *testing.T) {
 }
 
 func TestSubagentQuestionAnswerRoundTrip(t *testing.T) {
-	runtime := &Runtime{subagents: map[string]map[string]any{}}
+	runtime := portAppRuntime(t, portMockLLM(t, "ready"), "mock")
+	session := portSession(t, runtime, t.TempDir())
 	runtime.subagents["sub_1"] = map[string]any{
+		"id": "sub_1", "session_id": session.ID, "run_id": "parent", "child_run_id": "child", "collaborative": true,
 		"status": "running", "questions": []map[string]any{},
-		"answers": map[int]chan string{}, "next_question": 0,
+		"answers": map[int]childQuestion{}, "child_context": context.Background(),
 		"messages": []map[string]any{},
 	}
 	done := make(chan string, 1)
@@ -85,16 +88,20 @@ func TestSubagentQuestionAnswerRoundTrip(t *testing.T) {
 		done <- runtime.askParent("sub_1", "which file?", 2*time.Second)
 	}()
 	deadline := time.Now().Add(time.Second)
+	var questionID int
 	for time.Now().Before(deadline) {
 		runtime.mu.RLock()
 		questions, _ := runtime.subagents["sub_1"]["questions"].([]map[string]any)
-		runtime.mu.RUnlock()
 		if len(questions) == 1 {
+			questionID, _ = questions[0]["question_id"].(int)
+		}
+		runtime.mu.RUnlock()
+		if questionID != 0 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if !runtime.sendSubagentMessageWithQuestion("sub_1", "main.go", 1) {
+	if questionID == 0 || !runtime.sendSubagentMessageWithQuestion(session.ID, "sub_1", "main.go", questionID) {
 		t.Fatal("answer was not delivered")
 	}
 	select {

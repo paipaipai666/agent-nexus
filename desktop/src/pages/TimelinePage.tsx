@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Brain, Wrench, MessageSquare, Flag, Play, AlertTriangle, Shield,
   Circle, GitBranch, Clock, Database, RefreshCw, ArrowLeft, Cpu,
@@ -98,7 +98,8 @@ function nodeDetail(e: TimelineEvent): string {
       return `${p.name} ${JSON.stringify(p.arguments || {})}`
     case 'tool_done':
       return join([
-        `${p.name} → ${p.result || ''}`,
+        p.name,
+        typeof p.result === 'string' ? p.result : '',
         p.duration_ms ? `${String(p.duration_ms)}ms` : '',
         p.risk_level ? `risk:${String(p.risk_level)}` : '',
       ])
@@ -124,10 +125,25 @@ function nodeDetail(e: TimelineEvent): string {
   }
 }
 
+function toolResultDetails(result: unknown): string {
+  if (typeof result === 'string') return result
+  if (result && typeof result === 'object') {
+    if ('patch' in result && typeof result.patch === 'string' && result.patch) return result.patch
+    if ('preview' in result && result.preview && typeof result.preview === 'object'
+      && 'text' in result.preview && typeof result.preview.text === 'string' && result.preview.text) return result.preview.text
+    if ('message' in result && typeof result.message === 'string') return result.message
+  }
+  return result == null ? '' : JSON.stringify(result, null, 2)
+}
+
 export default function TimelinePage() {
   const { sessionId, subagentId } = useParams<{ sessionId: string; subagentId: string }>()
   const agentId = subagentId || 'main'
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const runFilter = searchParams.get('run')
+  const targetEventId = runFilter ? searchParams.get('event') : null
+  const targetEventRef = useRef<HTMLButtonElement>(null)
   const [events, setEvents] = useState<TimelineEvent[]>([])
   const [selected, setSelected] = useState<TimelineEvent | null>(null)
   const [ctx, setCtx] = useState<Awaited<ReturnType<typeof api.getContextSnapshot>> | null>(null)
@@ -146,12 +162,17 @@ export default function TimelinePage() {
     async function load() {
       let delay = POLL_MS
       try {
-        const { events: rows, last_id, count } = await api.getSessionEvents(sid, cursor, agentId)
+        const { events: rows, last_id, count } = await (runFilter
+          ? api.getSessionEvents(sid, cursor, agentId, 'timeline', runFilter)
+          : api.getSessionEvents(sid, cursor, agentId))
         if (cancelled) return
-        setEvents(prev => [...prev, ...rows])
-        cursor = last_id
+        const scopedRows = runFilter ? rows.filter(event => event.run_id === runFilter) : rows
+        setEvents(prev => [...prev, ...scopedRows])
+        const target = scopedRows.find(event => String(event.id) === targetEventId)
+        if (target) setSelected(target)
+        if (count === 2000 && last_id > cursor) delay = 0
+        cursor = Math.max(cursor, last_id)
         setError('')
-        if (count === 2000) delay = 0
       } catch {
         if (cancelled) return
         setError('Unable to load timeline events. Retry with Reload.')
@@ -163,7 +184,13 @@ export default function TimelinePage() {
     }
     void load()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [sessionId, agentId, reload])
+  }, [sessionId, agentId, runFilter, targetEventId, reload])
+
+  useEffect(() => {
+    if (selected && String(selected.id) === targetEventId) {
+      targetEventRef.current?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [selected, targetEventId])
 
   useEffect(() => {
     setCtx(null)
@@ -183,10 +210,11 @@ export default function TimelinePage() {
 
   const name = events.find(e => e.event_type === 'run_started' && typeof e.payload.name === 'string')?.payload.name
   const title = subagentId ? `${typeof name === 'string' ? name : subagentId} Timeline` : 'Timeline'
+  const selectedToolResult = selected?.event_type === 'tool_done' ? toolResultDetails(selected.payload.result) : ''
 
   const visible = events.filter(e =>
-    e.event_type !== 'turn_journal'
-    || (String(e.payload.event) !== '' && !HIDDEN_JOURNAL[String(e.payload.event)])
+    (!runFilter || e.run_id === runFilter) && (e.event_type !== 'turn_journal'
+      || (String(e.payload.event) !== '' && !HIDDEN_JOURNAL[String(e.payload.event)]))
   )
   const runs = new Map<string, TimelineEvent[]>()
   for (const e of visible) {
@@ -222,6 +250,12 @@ export default function TimelinePage() {
           <span className="text-[10px] font-mono px-1.5 py-1 rounded" style={{ color: 'var(--fg-faint)', background: 'var(--surface-2)' }}>
             {subagentId ?? sessionId ?? 'no session'}
           </span>
+          {runFilter && <button className="btn-ghost text-xs" onClick={() => {
+            const next = new URLSearchParams(searchParams)
+            next.delete('run')
+            next.delete('event')
+            setSearchParams(next)
+          }}>查看全部运行</button>}
           <button
             onClick={() => setReload(value => value + 1)}
             className="p-1.5 rounded hover:opacity-70"
@@ -248,7 +282,7 @@ export default function TimelinePage() {
             <div className="flex flex-col items-center justify-center py-12 gap-3">
               <GitBranch size={32} style={{ color: 'var(--fg-faint)' }} />
               <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>
-                {subagentId ? 'No runtime events recorded for this subagent yet.' : 'No events recorded yet. Send a message in Chat first.'}
+                {runFilter ? '这次运行没有可用的执行记录。' : subagentId ? 'No runtime events recorded for this subagent yet.' : 'No events recorded yet. Send a message in Chat first.'}
               </p>
             </div>
           ) : (
@@ -276,6 +310,8 @@ export default function TimelinePage() {
                           </div>
                         )}
                         <button
+                          ref={String(e.id) === targetEventId ? targetEventRef : undefined}
+                          aria-pressed={isSel}
                           onClick={() => setSelected(isSel ? null : e)}
                           className="relative flex items-start gap-3 w-full text-left py-1.5 px-1 rounded"
                           style={isSel ? { background: 'var(--surface-3)' } : undefined}
@@ -314,6 +350,10 @@ export default function TimelinePage() {
           className="w-full md:w-[420px] max-h-[45%] md:max-h-none shrink-0 overflow-y-auto px-4 py-4"
           style={{ borderLeft: '1px solid var(--border)' }}
         >
+          {selectedToolResult && <section aria-label="工具结果" className="mb-4">
+            <h2 className="text-sm font-semibold mb-2">工具结果</h2>
+            <pre className="rounded p-2 whitespace-pre-wrap break-words text-xs" style={{ background: 'var(--surface-2)' }}>{selectedToolResult}</pre>
+          </section>}
           {ctx ? (
             <>
               <div className="flex items-center gap-2 mb-1">
@@ -341,7 +381,7 @@ export default function TimelinePage() {
                 ))}
               </div>
             </>
-          ) : (
+          ) : (!selectedToolResult || contextStatus !== 'idle') && (
             <div className="flex flex-col items-center justify-center h-full gap-2">
               <Database size={24} style={{ color: 'var(--fg-faint)' }} />
               <p className="text-xs text-center px-4" style={{ color: 'var(--fg-muted)' }}>

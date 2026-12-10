@@ -54,6 +54,10 @@ class WebSocketPool {
     conn.ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data)
+        if (data.type === 'subagent_event' && !data.seq) {
+          this.emit(sessionId, data.type, data)
+          return
+        }
         if ((data.type === 'run_started' || data.type === 'message_ack') && typeof data.run_id === 'string') {
           if (conn.runId !== data.run_id) {
             conn.lastEventSeq = 0

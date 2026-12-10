@@ -1,78 +1,69 @@
 > **[中文](Getting-Started.md) | [English](Getting-Started.en.md)**
 
-# 🚀 Getting Started
+# Getting Started
 
-## Installation
+## Install the desktop app
 
-Go 1.26 or newer is required.
+Open the Assets section of a version on the [releases page](https://github.com/paipaipai666/agent-nexus/releases) and choose the package for your system.
 
-```bash
-cd go
-go build -o nexus ./cmd/nexus
-```
+| System | Package |
+| --- | --- |
+| Windows x64 | Run the `.exe` installer. |
+| macOS | Open the `.dmg` and drag the app into Applications. Choose Apple silicon (arm64) or Intel (x64) to match your Mac. |
+| Linux x64 | Make the `.AppImage` executable and launch it, or install the `.deb` on a distribution that supports it. |
 
-Optional runtimes:
-- `bubblewrap` — Linux native sandbox
-- Docker — strong cross-platform isolation
-- `sandbox-exec` — macOS built-in sandbox
+The desktop app starts its bundled backend when you open it. If a package is unavailable for your system, you can [build the desktop app from source](#build-the-desktop-app-from-source).
 
-## Initialization
+## Connect a model
 
-```bash
-./nexus init
-```
+Open AgentNexus. If the chat window prompts you to configure a model, open the setup from that prompt. Have the provider's **service URL** and **model ID** ready, along with its **API key** if required. The service URL starts with `https://` or `http://`. If the connection fails, check the fields mentioned in the error and try again.
 
-Interactive input (all three are required):
-- **LLM API Key**
-- **Model ID** (for example `deepseek-v4-flash`)
-- **Base URL** (must start with `http://` or `https://`)
+Sessions, memory, and trace logs are stored on your machine. The model service you configure processes requests, which may contain your task description and project content the agent reads for the task.
 
-Config is written to `~/.agentnexus/config.yaml`.
+## Open a project and try your first task
 
-## Launch TUI
+Choose **打开项目文件夹** (Open project folder), select a project you know, and check the active workspace in the chat window. The **理解这个项目** (Understand this project) starter puts a read-only request in the composer for you to review or edit before sending.
 
-```bash
-./nexus tui
-```
+> Explain what this project does, outline its main modules, and point me to the files I should read first. Inspect the project without changing any files.
 
-Shortcuts: `Enter` send, `Ctrl+C`/`Ctrl+Q` quit (cancels a running turn first), `Ctrl+N` new session, `Ctrl+P` toggle plan mode, `Ctrl+E` cycle thinking effort, `Ctrl+L` clear display, `PgUp`/`PgDn`/`Home`/`End` scroll; while waiting for confirmation press `y` to approve, `n` or `Esc` to deny. A sidebar appears when the terminal is at least 110 columns wide.
+Review the agent's activity and final answer in the session, then ask follow-up questions as needed. If the agent asks for approval, review the proposed action before deciding.
 
-Resume a previous session:
+## Terminal interface (TUI)
+
+Building the command-line program from source requires Go 1.26 or newer. Run the command for your system from the repository root.
 
 ```bash
-./nexus --continue                    # Resume most recent TUI session
-./nexus --continue=<session_id>       # Resume a specific session
+go -C go build -o ../nexus ./cmd/nexus
 ```
 
-## Start API Server
+On Windows, run this command in PowerShell.
+
+```powershell
+go -C go build -o ../nexus.exe ./cmd/nexus
+```
+
+Run `nexus init` on first use and enter the API key, model ID, and service URL when prompted. The configuration is saved to `~/.agentnexus/config.yaml`. Add the binary to `PATH` or invoke it by its full path. Switch to the folder you want to work in and run `nexus tui`.
+
+Press `Enter` to send and `Ctrl+N` to start a new session. When the agent asks for approval, press `y` to approve or `n` or `Esc` to deny. Run `nexus --continue` to resume the most recent session in the current directory or `nexus --continue=<session_id>` to resume a specific session. See the [terminal guide](CLI-TUI-Detailed.en.md) for more shortcuts.
+
+## Build the desktop app from source
+
+Use Go 1.26 or newer and Node.js 22. From the repository root, open `desktop`, install dependencies, and build the app.
 
 ```bash
-./nexus serve                      # Default port 18765
-./nexus serve --port 3000          # Custom port
-./nexus serve --no-auth            # Disable WebSocket token auth
+cd desktop
+npm ci
+npm run build
 ```
 
-Starts the HTTP/WebSocket API server on `127.0.0.1:18765` for desktop GUI clients. When ready it prints a JSON line with the port and auth token to stdout.
+The installer goes into `desktop/release/`. To start the app in development mode, run `npm run electron:dev` from `desktop`. See the [development guide](Development.en.md).
 
+## Run the API server separately
 
-## Basic Workflow
+For development and integrations, run `nexus serve`. It listens on `127.0.0.1:18765` by default. Use `nexus serve --port 3000` to choose a port. Once ready, it prints the port and authentication token to standard output. See the [command reference](Commands.en.md).
 
-```bash
-./nexus tui                           # TUI chat
-./nexus stats --days 7                # View costs
-./nexus eval agent --days 1           # Evaluate Agent quality
-./nexus audit -n 10                   # Audit recent tool calls
-```
+## Next steps
 
-## View Configuration
-
-```bash
-./nexus config                        # List all config
-./nexus config --set max_agent_steps --value 10
-```
-
-## Next Steps
-
-- [⌨ Commands](Commands.en.md)
-- [⚙ Configuration](Configuration.en.md)
-- [🤖 Agent Engine](ReAct-Agent.en.md)
+- [Commands](Commands.en.md)
+- [Configuration](Configuration.en.md)
+- [Agent engine](ReAct-Agent.en.md)

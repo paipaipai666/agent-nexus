@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -14,16 +16,17 @@ import (
 )
 
 type Server struct {
-	Runtime    *app.Runtime
-	AuthToken  string
-	Port       int
-	Host       string
-	upgrader   websocket.Upgrader
-	wsMu       sync.Mutex
-	wsConns    map[*websocket.Conn]*sync.Mutex
-	shutdown   func()
-	modelMu    sync.Mutex
-	modelState map[string]map[string]any
+	Runtime       *app.Runtime
+	AuthToken     string
+	Port          int
+	Host          string
+	upgrader      websocket.Upgrader
+	wsMu          sync.Mutex
+	wsConns       map[*websocket.Conn]*sync.Mutex
+	shutdown      func()
+	modelMu       sync.Mutex
+	modelState    map[string]map[string]any
+	configWriteMu sync.Mutex
 }
 
 func New(runtime *app.Runtime, host string, port int, authToken string) *Server {
@@ -97,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/config/llm/providers", s.handleProviders)
 	mux.HandleFunc("PUT /api/config/llm/providers", s.handleUpdateProviders)
 	mux.HandleFunc("POST /api/config/llm/active", s.handleActiveProvider)
+	mux.HandleFunc("POST /api/config/llm/connect", s.handleConnectProvider)
 	mux.HandleFunc("GET /api/config/llm/capabilities", s.handleCapabilities)
 	mux.HandleFunc("PUT /api/config/persona", s.handlePersona)
 	mux.HandleFunc("GET /api/config/extensions", s.handleExtensions)
@@ -205,8 +209,12 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		Skill     *string `json:"skill"`
 		Profile   *string `json:"profile"`
 		Workspace *string `json:"workspace"`
+		PlanMode  bool    `json:"plan_mode"`
 	}
-	_ = decodeBody(r, &request)
+	if err := decodeBody(r, &request); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
 	skill := ""
 	profile := ""
 	workspace := ""
@@ -219,14 +227,14 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	if request.Workspace != nil {
 		workspace = *request.Workspace
 	}
-	session, err := s.Runtime.CreateSession(skill, profile, workspace)
+	session, err := s.Runtime.CreateSessionWithPlanMode(skill, profile, workspace, request.PlanMode)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_workspace", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_id": session.ID, "skill": session.Skill, "profile": session.Profile,
-		"workspace": session.Workspace,
+		"workspace": session.Workspace, "plan_mode": session.PlanModeEnabled(),
 	})
 }
 
@@ -485,7 +493,8 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sid")
 	after := int64(intQuery(r, "after", 0))
 	limit := intQuery(r, "limit", 2000)
-	events, err := s.Runtime.MemoryDB().ListEvents(sessionID, after, limit)
+	runID := r.URL.Query().Get("run_id")
+	events, err := s.Runtime.MemoryDB().ListRunEvents(sessionID, runID, after, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return

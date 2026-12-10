@@ -134,6 +134,22 @@ func createSession(t *testing.T, baseURL string) string {
 	return sessionID
 }
 
+func TestCreateSessionAcknowledgesInitialPlanMode(t *testing.T) {
+	server := newTestServer(t, newTestRuntime(t, nil))
+	sessionURL := server.URL + "/api/session"
+	status, body := doJSON(t, http.MethodPost, sessionURL, map[string]any{
+		"workspace": t.TempDir(), "plan_mode": true,
+	})
+	sessionID, _ := body["session_id"].(string)
+	if status != http.StatusOK || sessionID == "" || body["plan_mode"] != true {
+		t.Fatalf("expected acknowledged plan mode at creation, got %d %v", status, body)
+	}
+	status, body = doJSON(t, http.MethodGet, sessionURL+"/"+sessionID, nil)
+	if status != http.StatusOK || body["plan_mode"] != true {
+		t.Fatalf("expected the created session to be in plan mode, got %d %v", status, body)
+	}
+}
+
 func TestAliveEndpointWithoutProvider(t *testing.T) {
 	runtime := newTestRuntime(t, map[string]any{})
 	server := newTestServer(t, runtime)
@@ -219,6 +235,39 @@ func TestChatRequiresConfiguredProvider(t *testing.T) {
 	}
 	if message, _ := envelope["message"].(string); message == "" {
 		t.Fatalf("empty advice message: %v", envelope)
+	}
+}
+
+func TestWebSocketGeneratesDistinctMissingSubmissionIDs(t *testing.T) {
+	runtime := configuredRuntime(t, mockLLM(t, "pong"), "testing-model")
+	server := newTestServer(t, runtime)
+	ids := map[string]bool{}
+	for range 2 {
+		sessionID := createSession(t, server.URL)
+		wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/ws/agent/" + sessionID
+		conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		if err := conn.WriteJSON(map[string]any{"type": "send_message", "content": "ping"}); err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		var event map[string]any
+		if err := conn.ReadJSON(&event); err != nil {
+			t.Fatal(err)
+		}
+		id, _ := event["client_message_id"].(string)
+		if event["type"] != "message_ack" || id == "" || ids[id] {
+			t.Fatalf("expected a unique submission receipt, got %v", event)
+		}
+		ids[id] = true
+		for event["type"] != "done" {
+			if err := conn.ReadJSON(&event); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

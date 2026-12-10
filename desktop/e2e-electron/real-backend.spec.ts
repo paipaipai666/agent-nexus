@@ -69,6 +69,10 @@ test('real Electron renderer completes a turn against the real Go backend', asyn
   const binary = path.join(desktopRoot, 'backend', process.platform === 'win32' ? 'agentnexus.exe' : 'agentnexus')
   if (!fs.existsSync(binary)) throw new Error(`Go backend binary not found at ${binary}; run npm run build:backend`)
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentnexus-electron-real-'))
+  const profile = path.join(home, 'electron-profile')
+  const workspace = path.join(home, 'sample-project')
+  fs.mkdirSync(profile)
+  fs.mkdirSync(workspace)
   const stub = await startStub()
   const port = 18765
   try {
@@ -89,7 +93,11 @@ test('real Electron renderer completes a turn against the real Go backend', asyn
       AGENTNEXUS_LLM_MODEL_ID: 'stub-model',
     }
     delete env.VITE_DEV_SERVER_URL
-    app = await electron.launch({ args: ['.'], cwd: desktopRoot, env })
+    app = await electron.launch({ args: ['.', `--user-data-dir=${profile}`], cwd: desktopRoot, env })
+    expect(await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))).toBe(profile)
+    await app.evaluate(({ dialog }, selectedPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] })
+    }, workspace)
     app.process().stdout?.on('data', chunk => console.log(`[electron] ${String(chunk).trim()}`))
     app.process().stderr?.on('data', chunk => console.error(`[electron] ${String(chunk).trim()}`))
     const page = await app.firstWindow()
@@ -104,6 +112,8 @@ test('real Electron renderer completes a turn against the real Go backend', asyn
         return 0
       }
     }, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(200)
+    await page.getByRole('button', { name: '打开项目文件夹', exact: true }).click()
+    await expect(page.getByRole('button', { name: `更换项目文件夹 ${workspace}` })).toBeVisible()
     await input.fill('你好，做个自我介绍')
     await page.getByRole('button', { name: '发送消息', exact: true }).click()
     await expect(page.getByText(ANSWER, { exact: true })).toBeVisible({ timeout: 120_000 })

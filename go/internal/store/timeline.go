@@ -61,10 +61,23 @@ func (s *MemoryStore) RecordSnapshot(sessionID, runID string, stepID int, messag
 }
 
 func (s *MemoryStore) ListEvents(sessionID string, afterID int64, limit int) ([]TimelineEvent, error) {
-	rows, err := s.DB.Query(`SELECT id, run_id, seq, ts, event_type, step_id, payload
+	return s.listEvents(sessionID, "", afterID, limit)
+}
+
+func (s *MemoryStore) ListRunEvents(sessionID, runID string, afterID int64, limit int) ([]TimelineEvent, error) {
+	return s.listEvents(sessionID, runID, afterID, limit)
+}
+
+func (s *MemoryStore) listEvents(sessionID, runID string, afterID int64, limit int) ([]TimelineEvent, error) {
+	query := `SELECT id, run_id, seq, ts, event_type, step_id, payload
 		FROM session_events WHERE session_id = ? AND id > ?
-		AND event_type NOT IN ('submission_received', 'run_recovery')
-		ORDER BY id LIMIT ?`, sessionID, afterID, limit)
+		AND event_type NOT IN ('submission_received', 'run_recovery')`
+	args := []any{sessionID, afterID}
+	if runID != "" {
+		query += " AND run_id = ?"
+		args = append(args, runID)
+	}
+	rows, err := s.DB.Query(query+" ORDER BY id LIMIT ?", append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
