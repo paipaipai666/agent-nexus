@@ -294,6 +294,8 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Key '"+request.Key+"' is not settable")
 		return
 	}
+	s.configWriteMu.Lock()
+	defer s.configWriteMu.Unlock()
 	path, err := config.ConfigPath()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
@@ -309,12 +311,10 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 		writeReloadError(w, err)
 		return
 	}
-	if err := config.WriteYAML(path, data); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "key": request.Key})
 }
+
+var errConfigWrite = errors.New("could not persist config")
 
 func (s *Server) applyConfig(data map[string]any, path string) error {
 	dir := filepath.Dir(path)
@@ -325,12 +325,21 @@ func (s *Server) applyConfig(data map[string]any, path string) error {
 	if err := cfg.Finalize(dir); err != nil {
 		return err
 	}
-	return s.Runtime.ApplyConfig(cfg)
+	return s.Runtime.ApplyConfigWithPersistence(cfg, func() error {
+		if err := config.WriteYAML(path, data); err != nil {
+			return errConfigWrite
+		}
+		return nil
+	})
 }
 
 func writeReloadError(w http.ResponseWriter, err error) {
 	if errors.Is(err, app.ErrSessionRunning) {
 		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改配置")
+		return
+	}
+	if errors.Is(err, errConfigWrite) {
+		writeError(w, http.StatusInternalServerError, "config_save_failed", "无法保存配置，请检查配置目录后重试")
 		return
 	}
 	writeError(w, http.StatusBadRequest, "invalid_config", err.Error())
@@ -369,6 +378,8 @@ func (s *Server) handleUpdateProviders(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
+	s.configWriteMu.Lock()
+	defer s.configWriteMu.Unlock()
 	path, err := config.ConfigPath()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
@@ -403,10 +414,6 @@ func (s *Server) handleUpdateProviders(w http.ResponseWriter, r *http.Request) {
 		writeReloadError(w, err)
 		return
 	}
-	if err := config.WriteYAML(path, data); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "count": len(providers)})
 }
 
@@ -415,6 +422,8 @@ func (s *Server) handleActiveProvider(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	_ = decodeBody(r, &request)
+	s.configWriteMu.Lock()
+	defer s.configWriteMu.Unlock()
 	selector := strings.TrimSpace(request.Name)
 	providerName := selector
 	modelID := ""
@@ -454,16 +463,20 @@ func (s *Server) handleActiveProvider(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "provider or model not found")
 		return
 	}
-	path, _ := config.ConfigPath()
-	data, _ := config.LoadYAML(path)
+	path, err := config.ConfigPath()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	data, err := config.LoadYAML(path)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
 	data["active_provider"] = providerName
 	data["active_model"] = providerName + "/" + modelID
 	if err := s.applyConfig(data, path); err != nil {
 		writeReloadError(w, err)
-		return
-	}
-	if err := config.WriteYAML(path, data); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "active": request.Name, "model_id": modelID})
@@ -504,18 +517,24 @@ func (s *Server) handlePersona(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	path, _ := config.ConfigPath()
-	data, _ := config.LoadYAML(path)
+	s.configWriteMu.Lock()
+	defer s.configWriteMu.Unlock()
+	path, err := config.ConfigPath()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	data, err := config.LoadYAML(path)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
 	serialized, _ := json.Marshal(persona)
 	var payload map[string]any
 	_ = json.Unmarshal(serialized, &payload)
 	data["persona"] = payload
 	if err := s.applyConfig(data, path); err != nil {
 		writeReloadError(w, err)
-		return
-	}
-	if err := config.WriteYAML(path, data); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "persona": persona})

@@ -122,6 +122,16 @@ func TestPortCompletionFinishedPersistsAndEmits(t *testing.T) {
 	}
 }
 
+func TestPortCompletionAssignsDistinctIDsToUnkeyedRuns(t *testing.T) {
+	runtime := portAppRuntime(t, portMockLLM(t, "Work completed"), "port-completion")
+	session := portSession(t, runtime, t.TempDir())
+	first := session.RunTurn(context.Background(), "First task", "", "", nil, nil)
+	second := session.RunTurn(context.Background(), "Second task", "", "", nil, nil)
+	if first.Status != "finished" || second.Status != "finished" || first.RunID == "" || first.RunID == second.RunID {
+		t.Fatalf("expected distinct finished runs, got %s and %s", first.RunID, second.RunID)
+	}
+}
+
 func TestPortCompletionEmptyAnswer(t *testing.T) {
 	runtime := portAppRuntime(t, portMockLLM(t, ""), "port-empty")
 	session := portSession(t, runtime, t.TempDir())

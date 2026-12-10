@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../components/session/SessionProvider', () => ({
@@ -92,6 +92,27 @@ describe('Sidebar', () => {
     expect(screen.getByText('beta')).toBeInTheDocument()
     expect(screen.getByText('Alpha chat')).toBeInTheDocument()
     expect(screen.getByText('Beta chat')).toBeInTheDocument()
+  })
+
+  it('reveals search matches in a collapsed project without changing its normal collapse state', async () => {
+    vi.mocked(api.getRecentSessions).mockResolvedValue({
+      sessions: [sessionRow('s1', 'Match in Alpha', '/work/alpha')],
+      count: 1,
+    })
+    renderSidebar()
+    await screen.findByText('Match in Alpha')
+
+    fireEvent.click(screen.getByRole('button', { name: '折叠项目' }))
+    expect(screen.queryByText('Match in Alpha')).not.toBeInTheDocument()
+
+    const search = screen.getByRole('textbox', { name: '搜索会话内容' })
+    fireEvent.change(search, { target: { value: 'Match' } })
+    await waitFor(() => expect(api.getRecentSessions).toHaveBeenCalledWith(50, 'Match', 0))
+    expect(await screen.findByText('Match in Alpha')).toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.queryByText('Match in Alpha')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '展开项目' })).toBeInTheDocument()
   })
 
   it('shows add-project empty state when there are no projects or sessions', async () => {

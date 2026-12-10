@@ -243,8 +243,9 @@ describe('ChatPage attachments', () => {
   })
 
   it('carries attachments through lazy session creation on first send', async () => {
-    mockBridge()
-    apiOverrides.createSession = vi.fn().mockResolvedValue({ session_id: 's-new', workspace: null })
+    const workspace = 'C:/project'
+    mockBridge({ getProjects: vi.fn().mockResolvedValue({ projects: [workspace], lastProject: workspace }) })
+    apiOverrides.createSession = vi.fn().mockResolvedValue({ session_id: 's-new', workspace })
     const statFiles = window.electronAPI!.statFiles as any
     statFiles.mockResolvedValue([{ path: 'C:\\pics\\c.png', ok: true, size: 7 }])
     ;(window.electronAPI!.pickFiles as any).mockResolvedValue([{ path: 'C:\\pics\\c.png', name: 'c.png', size: 7 }])
@@ -257,7 +258,7 @@ describe('ChatPage attachments', () => {
     const ta = messageInput()
     await userEvent.type(ta, 'first q{Enter}')
 
-    await waitFor(() => expect(apiOverrides.createSession).toHaveBeenCalled())
+    await waitFor(() => expect(apiOverrides.createSession).toHaveBeenCalledWith(undefined, workspace, false))
     await waitFor(() => {
       const sends = sentPayloads().filter(p => p.type === 'send_message' && p.content === 'first q')
       expect(sends).toHaveLength(1)

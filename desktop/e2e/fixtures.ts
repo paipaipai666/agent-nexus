@@ -34,6 +34,12 @@ export function backendTimestamp(date: Date = new Date()) {
   return date.toISOString().slice(0, 19).replace('T', ' ')
 }
 
+export async function seedSelectedProject(page: Page, workspace: string) {
+  await page.addInitScript(path => {
+    localStorage.setItem('agentnexus.projects', JSON.stringify({ projects: [path], selected: path }))
+  }, workspace)
+}
+
 export async function mockApi(page: Page) {
   await page.route(backendContains('/alive'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"alive"}' })
@@ -203,6 +209,7 @@ export function installMockWebSocket(page: Page) {
 }
 
 type AgentNexusFixtures = {
+  selectedProject: string | null
   mocks: {
     api: Awaited<ReturnType<typeof mockApi>>
     ws: ReturnType<typeof installMockWebSocket>
@@ -210,8 +217,10 @@ type AgentNexusFixtures = {
 }
 
 export const test = base.extend<AgentNexusFixtures>({
-  mocks: async ({ page }, use) => {
+  selectedProject: [null, { option: true }],
+  mocks: async ({ page, selectedProject }, use) => {
     await stubExternalFonts(page)
+    if (selectedProject) await seedSelectedProject(page, selectedProject)
     const ws = installMockWebSocket(page)
     const api = await mockApi(page)
     const errors: string[] = []

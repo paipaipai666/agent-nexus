@@ -4,28 +4,28 @@
 
 <img src="desktop/public/agentnexus-logo.png" alt="AgentNexus" width="480" />
 
-**生产级、本地优先 AI Agent — FSM 驱动安全循环 + 574 个 Go 测试和 291 个桌面端测试。**
+**在本地项目中与 AI 代理协作。了解代码、交办任务，并查看代理的执行过程。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-00C853)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/paipaipai666/agent-nexus/ci.yml?branch=main&label=CI&logo=github)](https://github.com/paipaipai666/agent-nexus/actions)
 [![Tests](https://img.shields.io/badge/Tests-574%20Go%20%7C%20291%20desktop-00C853)](go/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](https://github.com/paipaipai666/agent-nexus)
 
-AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI 工具。记忆和 Trace 日志保存在本机。模型请求只发送到你配置的提供商。
+AgentNexus 提供桌面应用和终端界面。会话、记忆与执行日志保存在本机，模型请求由你连接的模型服务处理。
 
-与纯 Prompt 驱动的 Agent 不同，AgentNexus 使用**有限状态机**（6 个状态、14 条转移规则）管控每个推理循环 —— 让 Agent 行为可确定、可审计。
+## 快速开始
 
-```text
-用户 → CLI/TUI/桌面端 → ReAct Agent (FSM + 三级 LLM 策略)
-       → 工具网关 (7 道安全关卡) → 19 种内置工具 + MCP
-       → 本地存储: SQLite | JSONL
-```
+1. 从[发布页](https://github.com/paipaipai666/agent-nexus/releases)选择对应系统的桌面安装包。安装包内置本地后端，打开应用时会自动启动。
+2. 在聊天界面按提示连接模型。准备好模型服务地址、模型 ID，以及服务要求的 API 密钥。
+3. 打开项目文件夹，先请代理介绍项目结构，并在任务里明确要求不修改文件。
+
+[首次使用指南](docs/Getting-Started.md)列出了各系统的安装包类型和可直接发送的示例任务。也可以查看[终端界面](docs/Getting-Started.md#终端界面tui)和[从源码构建桌面端](docs/Getting-Started.md#从源码构建桌面端)。
 
 ## 为什么选择 AgentNexus？
 
 | 维度 | AgentNexus | 典型 Agent 工具 |
 | --- | --- | --- |
-| **数据隐私** | 100% 本地 — 记忆与 Trace 全部在设备上 | 依赖云端，数据离开本机 |
+| **数据存储** | 会话、记忆与执行日志保存在设备上 | 依赖云端，数据离开本机 |
 | **安全模型** | 7 层工具治理（RBAC、启用状态、Schema、限流、HITL、超时、审计） | 基础或无工具级安全 |
 | **Agent 控制** | FSM 驱动循环 — 6 状态、14 条确定性转移 | Prompt 驱动，行为不可预测 |
 | **代码沙箱** | 分级降级：bubblewrap/Seatbelt/Low-IL → Docker → 本地兜底 | 单一沙箱或无沙箱 |
@@ -38,7 +38,7 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 
 | 能力 | 说明 |
 | --- | --- |
-| 🗣️ **对话与任务执行** | TUI 交互界面，ReAct 循环自动规划→执行→观察 |
+| 🗣️ **对话与任务执行** | 在桌面或终端了解项目、交办任务 |
 | 🧠 **本地记忆** | 短期（STM 压缩金字塔）+ 长期（SQLite，评分驱逐） |
 | 🔒 **安全沙箱** | 工作区范围的路径检查，越界直接失败；Shell 链：bubblewrap/Seatbelt/Low-IL → Docker → 本地兜底 |
 | 🛡️ **工具审计** | 7 道关卡（RBAC/启用状态/Schema/限流/HITL/超时/审计） |
@@ -49,36 +49,10 @@ AgentNexus 是一个 **ReAct（Thought→Action→Observe）单智能体** CLI �
 | 🔌 **MCP 集成** | stdio/HTTP 导入外部工具，全量治理；浏览器自动化需接入提供 Playwright/CDP 等工具的外部 MCP 服务器 |
 | 🤖 **子代理委派** | Agent-in-Agent 隔离执行子任务 |
 
-## 快速开始
-
-后端、CLI 和 TUI 均为 Go。桌面端继续使用 Electron/React。
+## 终端命令
 
 ```bash
-cd go
-go build -o nexus ./cmd/nexus
-
-# 初始化（交互式配置）
-./nexus init
-
-# 开始对话
-./nexus tui
-```
-
-桌面端开发与打包：
-
-```bash
-cd desktop
-npm ci
-npm run electron:dev   # 开发模式
-npm run build          # Go 后端 + Electron 安装包
-```
-
-`nexus init` 时配置 OpenAI 兼容或 Anthropic Messages 提供商。
-
-### 更多命令
-
-```bash
-nexus serve                      # 启动 HTTP/WebSocket API 服务器（桌面端 GUI）
+nexus serve                      # 单独启动 HTTP/WebSocket API 服务
 nexus stats --days 7             # 查看 Token 成本和任务指标
 nexus health                     # 运行系统健康检查
 nexus alerts --days 7            # 查看告警历史

@@ -1,20 +1,17 @@
 package server
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sync"
 )
 
 func newRunID() string {
-	const alphabet = "0123456789abcdef"
-	out := make([]byte, 12)
-	now := uint64(0)
-	for index := range out {
-		now = now*6364136223846793005 + 1442695040888963407
-		out[index] = alphabet[(now>>33)&15]
-	}
-	return "run_" + string(out)
+	var raw [12]byte
+	rand.Read(raw[:])
+	return "run_" + hex.EncodeToString(raw[:])
 }
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +72,21 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	updates, unsubscribe := session.SubscribeSubagents()
+	defer unsubscribe()
+	for _, record := range s.Runtime.Subagents(sessionID) {
+		id, _ := record["id"].(string)
+		if state := s.Runtime.SubagentCollaborationState(sessionID, id); state != nil && !send(state) {
+			return
+		}
+	}
+	go func() {
+		for update := range updates {
+			if !send(update) {
+				return
+			}
+		}
+	}()
 
 	for {
 		var message map[string]any

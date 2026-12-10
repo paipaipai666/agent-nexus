@@ -1,27 +1,36 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { SETTINGS_NAV } from './nav'
 
-export default function SettingsNav() {
+export interface ChatLocation {
+  pathname: string
+  search: string
+  hash: string
+}
+
+export default function SettingsNav({ returnTo }: { returnTo: ChatLocation | null }) {
   const navigate = useNavigate()
+  const returnToChat = useCallback(() => {
+    navigate(returnTo ?? '/', { state: returnTo?.pathname === '/' ? { resumeChat: true } : undefined })
+  }, [navigate, returnTo])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey) return
       const target = e.target
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [role="dialog"]')) return
-      navigate('/')
+      returnToChat()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate])
+  }, [returnToChat])
 
   return (
     <div className="w-[232px] flex flex-col h-full shrink-0 overflow-y-auto py-3 px-2.5">
       {}
       <button
-        onClick={() => navigate('/')}
+        onClick={returnToChat}
         className="flex items-center gap-2 px-2.5 mb-2 rounded-lg transition-all"
         style={{
           height: 32,

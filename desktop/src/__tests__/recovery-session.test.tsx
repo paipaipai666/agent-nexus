@@ -75,6 +75,24 @@ it('retains the interrupted task outcome and unsaved answer through a remount', 
   expect(latest.recovery?.save_error).toBe('disk full')
 })
 
+it.each([
+  { completion: { persisted: false, save_error: 'disk full' }, persisted: false, saveError: 'disk full' },
+  { completion: {}, persisted: false, saveError: 'disk full' },
+  { completion: { persisted: true }, persisted: true, saveError: '' },
+])('uses the completion receipt to update saved status when present', async ({ completion, persisted, saveError }) => {
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue({ recovery: null })
+  render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  await act(async () => { Socket.instances[0].open() })
+  await act(async () => {
+    Socket.instances[0].receive({ type: 'run_started', run_id: 'finished-run', seq: 0 })
+    Socket.instances[0].receive({ type: 'answer', run_id: 'finished-run', session_id: 'pending-session', question: 'original prompt', status: 'finished', answer: 'retained output', content: 'retained output', persisted: false, save_error: 'disk full', seq: 1 })
+    Socket.instances[0].receive({ type: 'done', run_id: 'finished-run', seq: 2, ...completion })
+  })
+  expect(latest.recovery).toMatchObject({ persisted, save_error: saveError })
+  expect(latest.isRunning).toBe(false)
+})
+
 it('cancels an unsent prompt without waiting for a run id or sending after reconnect', async () => {
   render(<SessionManager><Probe /></SessionManager>)
   await act(async () => { screen.getByText('activate').click() })
@@ -92,10 +110,11 @@ it('keeps approval visible until its matching acknowledgement and exposes expiry
   await act(async () => { Socket.instances[0].open() })
   await act(async () => {
     Socket.instances[0].receive({ type: 'run_started', run_id: 'confirm-run', seq: 0 })
-    Socket.instances[0].receive({ type: 'confirm_request', run_id: 'confirm-run', confirmation_id: 'confirm-one', summary: 'write file', expires_at: Date.now() + 300000 })
+    Socket.instances[0].receive({ type: 'confirm_request', run_id: 'confirm-run', confirmation_id: 'confirm-one', summary: 'write file', timeout_sec: 120 })
   })
+  expect(latest.confirmRequest?.status).toBe('awaiting')
   await act(async () => { screen.getByText('approve').click() })
-  expect(latest.confirmRequest?.summary).toBe('write file')
+  expect(latest.confirmRequest).toMatchObject({ summary: 'write file', status: 'sending' })
   await act(async () => { Socket.instances[0].receive({ type: 'confirm_result', run_id: 'confirm-run', confirmation_id: 'confirm-one', status: 'accepted' }) })
   expect(latest.confirmRequest).toBe(null)
   await act(async () => {
@@ -103,6 +122,11 @@ it('keeps approval visible until its matching acknowledgement and exposes expiry
     Socket.instances[0].receive({ type: 'confirm_timeout', run_id: 'confirm-run', confirmation_id: 'confirm-two' })
   })
   expect(latest.getSessionState('pending-session')?.confirmRequest?.status).toBe('timed-out')
+  await act(async () => {
+    Socket.instances[0].receive({ type: 'confirm_request', run_id: 'confirm-run', confirmation_id: 'confirm-three', summary: 'third write', expires_at: Date.now() + 120000 })
+    Socket.instances[0].receive({ type: 'confirm_result', run_id: 'confirm-run', confirmation_id: 'confirm-three', status: 'rejected', approved: false })
+  })
+  expect(latest.confirmRequest).toBe(null)
 })
 
 it('keeps the original prompt when the provider is not configured', async () => {

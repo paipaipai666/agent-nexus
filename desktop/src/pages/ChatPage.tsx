@@ -21,9 +21,10 @@ import ToolGroup from '../components/chat/ToolGroup'
 import MessageBubble from '../components/chat/MessageBubble'
 import HudAction from '../components/chat/HudAction'
 import RecoveryPanel from '../components/chat/RecoveryPanel'
+import RunResultPanel from '../components/chat/RunResultPanel'
 import ProviderSetupCard from '../components/setup/ProviderSetupCard'
+import { PLAN_REVIEW_MARKER } from '../services/approvals'
 
-const PLAN_REVIEW_MARKER = '[PLAN_REVIEW]'
 
 interface Checkpoint { id: string; question: string; answer: string; is_head: boolean }
 let didAutoRestoreLastSession = false
@@ -180,7 +181,7 @@ const STARTERS = [
   {
     icon: BookOpen,
     label: '理解这个项目',
-    prompt: '请介绍这个项目的架构、主要模块，以及模块之间的关系。',
+    prompt: '请介绍这个项目的用途、主要模块和适合先阅读的文件。请只查看项目，不要修改文件。',
   },
   {
     icon: Bug,
@@ -207,10 +208,10 @@ export default function ChatPage() {
   const reducedMotion = usePrefersReducedMotion()
   const currentSessionIdRef = useRef<string | null>(null)
   const { selected: selectedProject } = useProjects()
-  const [pendingWorkspace, setPendingWorkspace] = useState<string | null>(null)
-  const draftKey = routeSessionId ? `session:${routeSessionId}` : `new:${workspaceKey(pendingWorkspace ?? selectedProject ?? '')}`
+  const draftKey = routeSessionId ? `session:${routeSessionId}` : `new:${workspaceKey(selectedProject ?? '')}`
   const { input, setInput, attachments, setAttachments } = useChatDraft(draftKey)
   const draftKeyRef = useRef(draftKey)
+  const previousDraftKey = useRef(draftKey)
   draftKeyRef.current = draftKey
   const sendGeneration = useRef(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -243,7 +244,6 @@ export default function ChatPage() {
 
   const [skills, setSkills] = useState<Array<{ id: string; display_name: string; description: string; enabled: boolean }>>([])
   const [mcpTools, setMcpTools] = useState<Array<{ server: string; tool: string; transport: string }>>([])
-  const [defaultWorkspace, setDefaultWorkspace] = useState<string | null>(null)
 
   const {
     sessionId, cwd, runtimeStatus: sessionRuntimeStatus, setSessionId: setGlobalSessionId, setRuntimeInfo, setCwd, setToolCount, setTodoCount,
@@ -252,14 +252,18 @@ export default function ChatPage() {
   } = useSession()
   const runtimeStatus = sessionId ? sessionRuntimeStatus : defaultRuntimeStatus
   const [llmReady, setLlmReady] = useState<boolean | null>(null)
+  const [connectedModel, setConnectedModel] = useState<string | null>(null)
+  const providerHealthRequest = useRef(0)
+  const providerMissing = llmReady === false || (llmReady !== true && pendingSubmission?.phase === 'rejected' && pendingSubmission.code === 'provider_not_configured')
   const refreshProviderHealth = useCallback(async () => {
+    const id = ++providerHealthRequest.current
     try {
       const health = await api.getHealth()
       const checks = (health as { checks?: Record<string, { status?: string }> }).checks
       const status = checks?.llm?.status
-      setLlmReady(typeof status === 'string' ? status === 'ok' : null)
+      if (id === providerHealthRequest.current) setLlmReady(typeof status === 'string' ? status === 'ok' : null)
     } catch {
-      setLlmReady(null)
+      if (id === providerHealthRequest.current) setLlmReady(null)
     }
   }, [])
   useEffect(() => { void refreshProviderHealth() }, [refreshProviderHealth, location.pathname])
@@ -287,6 +291,16 @@ export default function ChatPage() {
   }, [input, draftKey])
 
   useEffect(() => {
+    const previousKey = previousDraftKey.current
+    previousDraftKey.current = draftKey
+    if (previousKey === 'new:' && draftKey !== previousKey && draftKey.startsWith('new:')) {
+      const source = getChatDraft(previousKey)
+      const destination = getChatDraft(draftKey)
+      if ((source.text || source.attachments.length) && !destination.text && !destination.attachments.length) {
+        saveChatDraft(draftKey, source)
+        clearChatDraft(previousKey)
+      }
+    }
     sendGeneration.current++
     submitting.current = null
     setCreatingSession(false)
@@ -378,10 +392,7 @@ export default function ChatPage() {
     currentSessionIdRef.current = sid
     setGlobalSessionId(sid)
     api.getSession(sid).then((s) => {
-      setCwd(s.workspace ?? null)
-    }).catch(() => {})
-    api.getConfig().then((config: any) => {
-      if (config.cwd) setDefaultWorkspace(config.cwd)
+      if (currentSessionIdRef.current === sid) setCwd(s.workspace ?? null)
     }).catch(() => {})
     Promise.all([
       api.listMcpTools().catch(() => ({ tools: [] })),
@@ -392,13 +403,6 @@ export default function ChatPage() {
     api.getTodos(sid).then(d => setTodoCount(d.count || 0)).catch(() => {})
     fetchDynamicCommands()
   }, [fetchDynamicCommands])
-
-  useEffect(() => {
-    api.getConfig().then((c) => {
-      const cfgCwd = c?.cwd
-      if (typeof cfgCwd === 'string' && cfgCwd) setDefaultWorkspace(cfgCwd)
-    }).catch(() => {})
-  }, [])
 
   useEffect(() => {
     const isFirstMount = !didAutoRestoreLastSession
@@ -412,10 +416,7 @@ export default function ChatPage() {
       api.getVersionStatus(sid).then(setVersionStatus).catch(() => {})
       api.getVersionLog(sid, 5).then(d => setCheckpoints(d.checkpoints || [])).catch(() => {})
       api.getSession(sid).then((s) => {
-        setCwd(s.workspace ?? null)
-      }).catch(() => {})
-      api.getConfig().then((config: any) => {
-        if (config.cwd) setDefaultWorkspace(config.cwd)
+        if (currentSessionIdRef.current === sid) setCwd(s.workspace ?? null)
       }).catch(() => {})
       Promise.all([
         api.listMcpTools().catch(() => ({ tools: [] })),
@@ -449,9 +450,8 @@ export default function ChatPage() {
       resetForSessionSwitch()
       currentSessionIdRef.current = null
       setGlobalSessionId(null)
-      api.getConfig().then((config: any) => { if (config.cwd) setDefaultWorkspace(config.cwd) }).catch(() => {})
       fetchDynamicCommands()
-      if (isFirstMount) {
+      if (isFirstMount && !location.state?.resumeChat) {
         api.getRecentSessions(5).then((d) => {
           const last = d.sessions?.find((s) => s.preview)
           if (!cancelled && last && !currentSessionIdRef.current) {
@@ -485,7 +485,6 @@ export default function ChatPage() {
       currentSessionIdRef.current = null
       pendingFirstMessageRef.current = null
       setGlobalSessionId(null)
-      setPendingWorkspace(null)
     }
     window.addEventListener('new-chat', handleNewChat)
     return () => window.removeEventListener('new-chat', handleNewChat)
@@ -501,30 +500,40 @@ export default function ChatPage() {
   }, [sendMessage])
 
   const handleSendMessage = async (text: string, atts?: AttachmentRef[]) => {
+    if (providerMissing) {
+      setSendError('请先连接模型。消息尚未发送，草稿已保留。')
+      return
+    }
     const sourceKey = draftKey
     const sourceDraft = getChatDraft(sourceKey)
     const generation = sendGeneration.current
     const isCurrent = () => generation === sendGeneration.current && sourceKey === draftKeyRef.current
     if (!currentSessionIdRef.current) {
+      if (!selectedProject) {
+        setSendError('请先打开项目文件夹。消息尚未发送，草稿已保留。')
+        return
+      }
       setCreatingSession(true)
       try {
-        const { session_id } = await api.createSession(undefined, pendingWorkspace ?? selectedProject ?? null)
+        const planMode = planModeArm.get()
+        const { session_id, plan_mode } = await api.createSession(undefined, selectedProject, planMode)
         if (!isCurrent()) return
-        if (planModeArm.consume()) {
-          try { await api.setPlanMode(session_id, true) } catch {  }
+        if (planMode && plan_mode !== true) {
+          setSendError('计划模式未生效。消息尚未发送，草稿已保留，请重试。')
+          return
         }
         const armedEffort = thinkingEffortArm.consume()
         if (armedEffort !== null) {
           try { await api.setThinkingEffort(session_id, armedEffort) } catch {  }
         }
         if (!isCurrent()) return
+        if (planMode) planModeArm.consume()
         const remainingDraft = getChatDraft(sourceKey)
         if (remainingDraft !== sourceDraft) saveChatDraft(`session:${session_id}`, remainingDraft)
         clearChatDraft(sourceKey)
         pendingFirstMessageRef.current = { text, attachments: atts }
         currentSessionIdRef.current = session_id
         initNew(session_id)
-        setPendingWorkspace(null)
         navigate(`/chat/${session_id}`, { replace: true })
       } catch (error) {
         if (isCurrent()) setSendError(`创建会话失败：${errMsg(error) ?? '请重试'}。草稿已保留，可以再次发送。`)
@@ -540,11 +549,14 @@ export default function ChatPage() {
     }
   }
 
-  const chipWorkspace = cwd ?? pendingWorkspace ?? (sessionId ? null : selectedProject) ?? defaultWorkspace
+  const hasSession = Boolean(routeSessionId || sessionId)
+  const sessionWorkspace = !routeSessionId || routeSessionId === sessionId ? cwd : null
   const handleWorkspacePick = async () => {
-    if (sessionId) return
-    const picked = await pickAndAddProject(chipWorkspace)
-    if (picked) setPendingWorkspace(picked)
+    if (hasSession || creatingSession) return
+    const picked = await pickAndAddProject(selectedProject)
+    if (!picked?.trim()) return
+    setSendError(null)
+    inputRef.current?.focus()
   }
 
   const addSys = useCallback((c: string) => {
@@ -764,8 +776,6 @@ export default function ChatPage() {
     return c.cmd.startsWith(q) || c.desc.toLowerCase().includes(q)
   })
 
-  const providerMissing = llmReady === false || (pendingSubmission?.phase === 'rejected' && pendingSubmission.code === 'provider_not_configured')
-
   return (
     <div className="flex-1 flex overflow-hidden relative" style={{ background: 'var(--surface-0)' }}>
       {}
@@ -788,13 +798,17 @@ export default function ChatPage() {
               >
                 <span className="metal-heading">今天要完成什么？</span>
               </h1>
-              <p className="text-[15px] max-w-md mx-auto" style={{ color: 'var(--fg-muted)' }}>
-                选择项目，描述任务，从这里开始。
-              </p>
+              {!hasSession && !selectedProject && <button type="button" onClick={handleWorkspacePick} className="btn-primary inline-flex items-center gap-2 px-3 py-2">
+                <FolderOpen size={16} aria-hidden="true" />
+                打开项目文件夹
+              </button>}
+              {!hasSession && selectedProject && <p className="text-sm max-w-lg break-all mx-auto" style={{ color: 'var(--fg-secondary)' }}>
+                <span className="sr-only">当前工作区 </span>{selectedProject}
+              </p>}
             </div>
 
             {}
-            <div className="w-full max-w-2xl mt-10">
+            {(hasSession || selectedProject) && <div className="w-full max-w-2xl">
               <div className="grid grid-cols-2 gap-2.5">
                 {STARTERS.map(action => {
                   const Icon = action.icon
@@ -830,7 +844,7 @@ export default function ChatPage() {
                   )
                 })}
               </div>
-            </div>
+            </div>}
           </div>
         )}
         {(() => {
@@ -856,6 +870,7 @@ export default function ChatPage() {
             />
           ))
         })()}
+        <RunResultPanel sessionId={routeSessionId} />
         <div ref={messagesEndRef} />
       </div>
       {hasNewContent && <button type="button" className="absolute bottom-3 left-1/2 -translate-x-1/2 btn-primary text-sm"
@@ -909,7 +924,14 @@ export default function ChatPage() {
       {}
       <div className="px-6 pb-6 relative">
         <div className="max-w-[720px] mx-auto mb-2 space-y-2">
-          {providerMissing && <ProviderSetupCard onOpenSettings={() => navigate('/settings')} />}
+          {providerMissing && <ProviderSetupCard onOpenSettings={() => navigate('/settings')} onConnected={modelId => {
+            providerHealthRequest.current++
+            setLlmReady(true)
+            setConnectedModel(modelId)
+            setSendError(null)
+            inputRef.current?.focus()
+          }} />}
+          {!providerMissing && connectedModel && <p role="status" className="text-sm">模型已连接 · {connectedModel}</p>}
           <RecoveryPanel />
           {restoreState.kind === 'loading' && <p role="status">正在恢复会话…</p>}
           {restoreState.kind === 'failed' && <div role="alert" className="space-y-2 text-sm">
@@ -989,30 +1011,33 @@ export default function ChatPage() {
 
           {}
           <div className="flex items-center px-3 pt-2">
-            {sessionId ? (
+            {hasSession ? (
               <div
                 className="flex items-center gap-1.5 px-1.5 py-0.5"
                 style={{ color: 'var(--fg-muted)' }}
-                title={chipWorkspace ? `工作区：${chipWorkspace}（创建后不可更改）` : undefined}
+                title={sessionWorkspace ?? undefined}
               >
-                <FolderOpen size={12} style={{ color: 'var(--fg-faint)', flexShrink: 0 }} />
-                <span className="text-[11.5px] font-mono truncate max-w-[320px]">
-                  {chipWorkspace ?? '默认工作区'}
+                <FolderOpen size={12} style={{ color: 'var(--fg-faint)', flexShrink: 0 }} aria-hidden="true" />
+                <span className="text-xs truncate max-w-[320px]">
+                  {sessionWorkspace ?? '工作区路径暂不可用'}
                 </span>
               </div>
-            ) : (
+            ) : selectedProject ? (
               <button
+                type="button"
                 onClick={handleWorkspacePick}
+                disabled={creatingSession}
+                aria-label={`更换项目文件夹 ${selectedProject}`}
                 className="flex items-center gap-1.5 px-1.5 py-0.5 rounded transition-colors hover:bg-[var(--surface-2)]"
                 style={{ color: 'var(--fg-muted)' }}
-                title={chipWorkspace ? `工作区：${chipWorkspace}\n发送第一条消息前可更改` : '选择该会话的工作区文件夹'}
+                title={selectedProject}
               >
-                <FolderOpen size={11} style={{ color: 'var(--fg-faint)', flexShrink: 0 }} />
-                <span className="text-[10px] font-mono truncate max-w-[320px]">
-                      {chipWorkspace ?? '选择工作区…'}
+                <FolderOpen size={12} style={{ color: 'var(--fg-faint)', flexShrink: 0 }} aria-hidden="true" />
+                <span className="text-xs truncate max-w-[320px]">
+                  {selectedProject}
                 </span>
               </button>
-            )}
+            ) : <span className="px-1.5 py-0.5 text-xs" style={{ color: 'var(--fg-muted)' }}>尚未选择工作区</span>}
           </div>
 
           {}
@@ -1107,7 +1132,7 @@ export default function ChatPage() {
               }}
             />
             <ThinkEffortControl />
-            <PlanModeToggle />
+            <PlanModeToggle disabled={creatingSession} />
             {versionStatus?.head && (
               <span className="flex items-center gap-1 shrink-0">
                 <span className="w-1 h-1 rounded-full" style={{ background: 'var(--accent)' }} />

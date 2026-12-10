@@ -3,6 +3,8 @@ import { test, expect, backendTimestamp, type RecentSession } from './fixtures'
 const workspace = 'C:/project'
 
 test.describe('Sidebar session visibility', () => {
+  test.use({ selectedProject: workspace })
+
   test('shows session in sidebar immediately after first message', async ({ page, mocks }) => {
     const { api, ws } = mocks
 

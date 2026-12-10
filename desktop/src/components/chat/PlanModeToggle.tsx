@@ -13,7 +13,7 @@ const PLAN_MODE_OVERRIDE: SessionOverrideConfig<boolean, boolean> = {
   setServerValue: (sessionId, v) => api.setPlanMode(sessionId, v).then(d => d.plan_mode),
 }
 
-export default function PlanModeToggle() {
+export default function PlanModeToggle({ disabled = false }: { disabled?: boolean }) {
   const { sessionId } = useSession()
   const { value: enabled, busy, commit } = useSessionOverride(sessionId, PLAN_MODE_OVERRIDE)
 
@@ -24,7 +24,7 @@ export default function PlanModeToggle() {
   return (
     <button
       onClick={handleToggle}
-      disabled={busy}
+      disabled={busy || disabled}
       aria-pressed={enabled}
       className="flex items-center gap-1.5 h-7 px-3 rounded-full transition-colors hover:bg-[var(--surface-3)] disabled:opacity-40"
       style={{

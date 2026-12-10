@@ -813,8 +813,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         stepAnswerIds.current.set(sid, null)
         updateSession(sid, prev => {
           const next = commitStep(prev)
-          const recovery = prev.recovery && (!data.run_id || prev.recovery.run_id === data.run_id)
-            ? { ...prev.recovery, persisted: true, save_error: '', execution_active: data.execution_active === true } : prev.recovery
+          let recovery = prev.recovery
+          if (recovery && (!data.run_id || recovery.run_id === data.run_id)) {
+            const persisted = typeof data.persisted === 'boolean' ? data.persisted : recovery.persisted
+            const saveError = typeof data.save_error === 'string' && data.save_error ? data.save_error : recovery.save_error
+            recovery = { ...recovery, persisted, save_error: persisted ? '' : saveError, execution_active: data.execution_active === true }
+          }
           if (recovery) { try { saveRecoveryCopy(recovery) } catch { } }
           return {
             ...next,
@@ -874,22 +878,28 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       wsPool.on(sid, 'confirm_request', (data) => {
         const id = typeof data.confirmation_id === 'string' ? data.confirmation_id : ''
         const runId = typeof data.run_id === 'string' ? data.run_id : sessionsRef.current.get(sid)?.currentRunId ?? ''
-        const expiresAt = typeof data.expires_at === 'number' ? data.expires_at : Date.now()
+        const now = Date.now()
+        const legacyTimeout = typeof data.timeout_sec === 'number' && Number.isFinite(data.timeout_sec) ? Math.max(0, data.timeout_sec) * 1000 : 0
+        const expiresAt = typeof data.expires_at === 'number' && Number.isFinite(data.expires_at) ? data.expires_at : now + legacyTimeout
+        const awaiting = Boolean(id && runId && expiresAt > now)
         updateSession(sid, prev => ({
           ...prev,
-          confirmRequest: { summary: data.summary, id, runId, expiresAt, status: id && expiresAt > Date.now() ? 'awaiting' : 'timed-out' },
-          pendingConfirm: true,
+          confirmRequest: { summary: typeof data.summary === 'string' ? data.summary : '', id, runId, expiresAt, status: awaiting ? 'awaiting' : 'timed-out' },
+          pendingConfirm: awaiting,
         }))
         const previousTimer = confirmationTimers.current.get(sid)
         if (previousTimer) clearTimeout(previousTimer)
+        if (!awaiting) return
         confirmationTimers.current.set(sid, setTimeout(() => {
+          confirmationTimers.current.delete(sid)
           updateSession(sid, prev => prev.confirmRequest && prev.confirmRequest.id === id ? { ...prev, confirmRequest: { ...prev.confirmRequest, status: 'timed-out' }, pendingConfirm: false } : prev)
-        }, Math.max(0, expiresAt - Date.now())))
+        }, expiresAt - now))
       }),
       wsPool.on(sid, 'confirm_result', data => {
-        updateSession(sid, prev => prev.confirmRequest && prev.confirmRequest.id === data.confirmation_id ? {
-          ...prev, confirmRequest: data.status === 'accepted' ? null : { ...prev.confirmRequest, status: 'timed-out' },
-          pendingConfirm: false, recoveryNotice: data.status === 'accepted' ? null : data.message,
+        const resolved = data.status === 'accepted' || (data.status === 'rejected' && data.approved === false)
+        updateSession(sid, prev => prev.confirmRequest && prev.confirmRequest.id === data.confirmation_id && (!data.run_id || data.run_id === prev.confirmRequest.runId) ? {
+          ...prev, confirmRequest: resolved ? null : { ...prev.confirmRequest, status: 'timed-out' },
+          pendingConfirm: false, recoveryNotice: resolved ? null : data.message,
         } : prev)
       }),
       wsPool.on(sid, 'confirm_timeout', (data) => {

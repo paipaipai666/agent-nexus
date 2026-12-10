@@ -117,6 +117,37 @@ test('创建会话失败保留等待期间编辑的草稿，并显示可恢复�
   await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeEnabled()
 })
 
+test('计划模式未获后端确认时保留草稿，重试后只在计划模式下发送一次', async ({ page }) => {
+  let acknowledge = false
+  const requestedModes: unknown[] = []
+  await page.route('**/api/session', async route => {
+    const { plan_mode } = route.request().postDataJSON()
+    requestedModes.push(plan_mode)
+    await route.fulfill({ json: { session_id: 'planned-session', workspace: 'C:/project', plan_mode: acknowledge } })
+  })
+  const plan = page.getByRole('button', { name: 'plan', exact: true })
+  await plan.click()
+  await expect(plan).toHaveAttribute('aria-pressed', 'true')
+  const composer = page.getByRole('textbox', { name: '消息输入' })
+  const send = page.getByRole('button', { name: '发送消息', exact: true })
+  const submitted = () => page.evaluate(() => {
+    const messages: unknown = Reflect.get(window, '__mockWsSent')
+    return Array.isArray(messages) ? messages.filter(message => message.type === 'send_message') : []
+  })
+  await composer.fill('先列出需要核对的文件')
+  await send.click()
+  await expect(page.getByRole('alert')).toContainText('计划模式未生效')
+  await expect(composer).toHaveValue('先列出需要核对的文件')
+  await expect(plan).toHaveAttribute('aria-pressed', 'true')
+  expect(await submitted()).toEqual([])
+
+  acknowledge = true
+  await send.click()
+  await expect(page).toHaveURL(/\/chat\/planned-session$/)
+  await expect.poll(submitted).toEqual([expect.objectContaining({ content: '先列出需要核对的文件' })])
+  expect(requestedModes).toEqual([true, true])
+})
+
 test('创建会话成功后保留等待期间编辑的草稿，首条消息只发送一次', async ({ page }) => {
   let release: () => void = () => { throw new Error('创建请求尚未开始') }
   let started: () => void = () => { throw new Error('等待器尚未设置') }

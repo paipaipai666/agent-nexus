@@ -1,7 +1,8 @@
-import { type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
-import SettingsNav from './SettingsNav'
+import SettingsNav, { type ChatLocation } from './SettingsNav'
+import PendingWork from './PendingWork'
 import StatusBar from './StatusBar'
 import Titlebar from '../titlebar/Titlebar'
 import CommandPalette from '../palette/CommandPalette'
@@ -14,15 +15,22 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const location = useLocation()
+  const { pathname, search, hash } = location
+  const lastChatLocation = useRef<ChatLocation | null>(null)
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
-  const isChat = location.pathname === '/' || location.pathname.startsWith('/chat')
-  const isSettings = location.pathname === '/settings' || location.pathname.startsWith('/settings/')
+  const isChat = pathname === '/' || pathname.startsWith('/chat/')
+  const isSettings = pathname === '/settings' || pathname.startsWith('/settings/')
   const showSidebar = (isChat || isSettings) && !sidebarCollapsed
+
+  useEffect(() => {
+    if (isChat) lastChatLocation.current = { pathname, search, hash }
+  }, [isChat, pathname, search, hash])
 
   return (
     <div className="flex flex-col h-screen" style={{ background: 'var(--surface-0)' }}>
       <Titlebar />
       <BackendRecoveryBanner />
+      <PendingWork />
       <div className="flex flex-1 overflow-hidden">
         <div
           id="navigation-sidebar"
@@ -37,7 +45,7 @@ export default function AppShell({ children }: AppShellProps) {
           }}
         >
           {isChat && <Sidebar />}
-          {isSettings && <SettingsNav />}
+          {isSettings && <SettingsNav returnTo={lastChatLocation.current} />}
         </div>
         <main className="flex-1 flex flex-col overflow-hidden">
           {children}

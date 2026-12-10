@@ -6,10 +6,11 @@ import (
 )
 
 type pendingConfirmation struct {
-	ID      string
-	RunID   string
-	Summary string
-	Channel chan bool
+	ID        string
+	RunID     string
+	Summary   string
+	ExpiresAt time.Time
+	Channel   chan bool
 }
 
 var confirmationSequence struct {
@@ -47,8 +48,9 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 	if !hasEmitter {
 		return false
 	}
+	const timeout = 120 * time.Second
 	confirmation := &pendingConfirmation{
-		ID: nextConfirmationID(), RunID: runID, Summary: summary, Channel: make(chan bool, 1),
+		ID: nextConfirmationID(), RunID: runID, Summary: summary, ExpiresAt: time.Now().Add(timeout), Channel: make(chan bool, 1),
 	}
 	r.confirmMu.Lock()
 	r.confirmations[confirmation.ID] = confirmation
@@ -60,7 +62,7 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 	}()
 	session.EmitEvent("confirm_request", map[string]any{
 		"confirmation_id": confirmation.ID, "run_id": runID, "summary": summary,
-		"timeout_sec": 120,
+		"timeout_sec": int(timeout / time.Second), "expires_at": confirmation.ExpiresAt.UnixMilli(),
 	})
 	select {
 	case approved := <-confirmation.Channel:
@@ -69,7 +71,7 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 			"status": map[bool]string{true: "accepted", false: "rejected"}[approved],
 		})
 		return approved
-	case <-time.After(120 * time.Second):
+	case <-time.After(time.Until(confirmation.ExpiresAt)):
 		session.EmitEvent("confirm_timeout", map[string]any{
 			"confirmation_id": confirmation.ID, "run_id": runID,
 			"status": "timeout",
@@ -86,6 +88,9 @@ func (r *Runtime) ResolveConfirmation(confirmationID, runID string, approved boo
 			continue
 		}
 		if runID != "" && confirmation.RunID != runID {
+			continue
+		}
+		if !time.Now().Before(confirmation.ExpiresAt) {
 			continue
 		}
 		select {

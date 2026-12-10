@@ -128,7 +128,7 @@ func DetectCapabilities(cfg *config.Config, model, baseURL string) react.ModelCa
 }
 
 func (c *LLMClient) IsConfigured() bool {
-	return c.APIKey != "" && c.BaseURL != ""
+	return c.Model != "" && c.BaseURL != "" && (c.APIKey != "" || !llm.IsAnthropicWire(c.BaseURL))
 }
 
 func (c *LLMClient) Think(ctx context.Context, messages []domain.Message, tools []map[string]any, responseFormat map[string]any, thinking *bool, effort string, onToken llm.TokenFunc) Completion {

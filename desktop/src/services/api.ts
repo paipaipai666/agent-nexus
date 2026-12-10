@@ -177,10 +177,10 @@ export const api = {
   getSessionRecovery: (sessionId: string) => request<{ recovery: unknown }>(`/api/session/${encodeURIComponent(sessionId)}/recovery`),
   getSubmissionReceipt: (sessionId: string, id: string) => request<{ run_id: string; recovery: unknown }>(`/api/session/${encodeURIComponent(sessionId)}/submissions/${encodeURIComponent(id)}`),
   retryRunSave: (runId: string) => request<unknown>(`/api/chat/${encodeURIComponent(runId)}/retry-save`, { method: 'POST' }),
-  createSession: (skill?: string, workspace?: string | null) =>
-    request<{ session_id: string; workspace: string | null }>('/api/session', {
+  createSession: (skill?: string, workspace?: string | null, planMode?: boolean) =>
+    request<{ session_id: string; workspace: string | null; plan_mode?: boolean }>('/api/session', {
       method: 'POST',
-      body: JSON.stringify({ skill, workspace: workspace ?? null }),
+      body: JSON.stringify({ skill, workspace: workspace ?? null, plan_mode: planMode || undefined }),
     }),
 
   getSession: (sessionId: string) =>
@@ -233,9 +233,9 @@ export const api = {
   cancelSubagent: (sessionId: string, subagentId: string) =>
     request<{ accepted: boolean; subagent_id: string; subagent?: SubagentInfo | null }>(`/api/session/${sessionId}/subagents/${subagentId}/cancel`, { method: 'POST' }),
 
-  getSessionEvents: (sessionId: string, after = 0, agentId?: string, view: 'timeline' | 'trajectory' = 'timeline') =>
+  getSessionEvents: (sessionId: string, after = 0, agentId?: string, view: 'timeline' | 'trajectory' = 'timeline', runId?: string) =>
     request<{ session_id: string; events: TimelineEvent[]; last_id: number; count: number }>(
-      `/api/session/${sessionId}/events?after=${after}${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}${view === 'trajectory' ? '&view=trajectory' : ''}`
+      `/api/session/${encodeURIComponent(sessionId)}/events?after=${after}${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}${view === 'trajectory' ? '&view=trajectory' : ''}${runId ? `&run_id=${encodeURIComponent(runId)}` : ''}`
     ),
 
   deleteSessions: (sessionIds: string[]) =>
@@ -339,6 +339,11 @@ export const api = {
     request<{ status: string; active: string; model_id: string }>('/api/config/llm/active', {
       method: 'POST',
       body: JSON.stringify({ name }),
+    }),
+
+  connectLlmProvider: (input: { name: string; base_url: string; model_id: string; api_key: string }, signal: AbortSignal) =>
+    request<{ status: 'connected'; active_model: string; model_id: string }>('/api/config/llm/connect', {
+      method: 'POST', body: JSON.stringify(input), signal,
     }),
 
   discoverLlmModels: (base_url: string, api_key: string, provider?: string) =>
