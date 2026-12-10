@@ -117,7 +117,7 @@ TypeOK ==
   /\ next_seq \in Nat
   /\ tok_next \in Nat
   /\ current_run \in 1..MaxRuns
-  /\ other_events \in Nat
+  /\ other_events \in 0..MaxEvents
 
 SeqBound == Len(produced) <= MaxEvents
 TokSeqBound == Len(tok_produced) <= MaxEvents
@@ -129,8 +129,14 @@ SeqMonotone == next_seq = Len(produced) + 1
 TokSeqMonotone == tok_next = Len(tok_produced) + 1
 ResumeNoDuplicate == resume_from <= cursor
 ResumeTokenNoDuplicate == resume_token <= tok_cursor
-OtherIsolated == other_events <= MaxEvents
-EventuallyDelivered == <>(cursor = Len(produced))
-EventuallyTokens == <>(tok_cursor = Len(tok_produced))
+OtherIsolated ==
+  [][other_events' # other_events =>
+      UNCHANGED <<produced, cursor, delivered, connected, resume_from,
+                   tok_produced, tok_cursor, tok_delivered, resume_token,
+                   next_seq, tok_next, current_run>>]_vars
+EventuallyDelivered ==
+  (connected /\ cursor < Len(produced)) ~> (~connected \/ cursor = Len(produced))
+EventuallyTokens ==
+  (connected /\ tok_cursor < Len(tok_produced)) ~> (~connected \/ tok_cursor = Len(tok_produced))
 
 ====

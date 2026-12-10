@@ -169,6 +169,10 @@ func (c *LLMClient) Think(ctx context.Context, messages []domain.Message, tools 
 	}
 	var result llm.StreamResult
 	for attempt := 0; attempt < attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			c.LastError = err.Error()
+			return Completion{Error: c.LastError}
+		}
 		key := fmt.Sprintf("%s/%s", c.ProviderName(), c.Model)
 		if coolingDown(key) {
 			c.LastError = fmt.Sprintf("provider %s in cooldown after repeated failures", key)
@@ -190,6 +194,10 @@ func (c *LLMClient) Think(ctx context.Context, messages []domain.Message, tools 
 			OnToken:           onToken,
 		})
 		if err != nil {
+			if contextErr := ctx.Err(); contextErr != nil {
+				c.LastError = contextErr.Error()
+				return Completion{Error: c.LastError}
+			}
 			c.LastError = err.Error()
 			recordFailure(key)
 			if attempt < attempts-1 && isTransient(err) {

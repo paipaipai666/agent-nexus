@@ -212,10 +212,14 @@ func (m *bubbleModel) subagentCommand(args []string) string {
 		action = args[0]
 	}
 	if action == "cancel" && len(args) > 1 {
-		if m.runtime.CancelSubagent(args[1]) {
+		status, found := m.runtime.CancelSubagent(args[1])
+		if !found {
+			return "subagent not found"
+		}
+		if status == "cancelled" {
 			return "cancel requested"
 		}
-		return "subagent not found"
+		return "subagent already " + status
 	}
 	if action == "send" && len(args) > 2 {
 		if m.runtime.SendSubagentMessage(args[1], strings.Join(args[2:], " ")) {

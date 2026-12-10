@@ -92,13 +92,13 @@ func (s *Server) handleSubagentMessages(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleSubagentCancel(w http.ResponseWriter, r *http.Request) {
 	subagentID := r.PathValue("subagentID")
-	accepted := s.Runtime.CancelSubagent(subagentID)
-	if !accepted {
+	status, found := s.Runtime.CancelSubagent(subagentID)
+	if !found {
 		writeError(w, http.StatusNotFound, "not_found", "subagent not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"accepted": true, "subagent_id": subagentID,
-		"subagent": map[string]any{"subagent_id": subagentID, "status": "cancelled"},
+		"subagent": map[string]any{"subagent_id": subagentID, "status": status},
 	})
 }

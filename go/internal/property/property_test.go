@@ -500,7 +500,7 @@ func TestSubagentUnknownIdentityHasNoMessages(t *testing.T) {
 		if runtime.SendSubagentMessage(id, "hello") {
 			t.Fatalf("message accepted for unknown subagent %q", id)
 		}
-		if runtime.CancelSubagent(id) {
+		if status, found := runtime.CancelSubagent(id); found || status != "" {
 			t.Fatalf("cancel accepted for unknown subagent %q", id)
 		}
 	}

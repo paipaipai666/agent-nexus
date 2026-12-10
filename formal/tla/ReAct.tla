@@ -7,6 +7,16 @@ VARIABLES pc, queue, last_answer, aborted, halted
 
 vars == <<pc, queue, last_answer, aborted, halted>>
 
+States == {row[1] : row \in TransitionRows} \cup {row[3] : row \in TransitionRows}
+Events == {row[2] : row \in TransitionRows} \ {"NONE"}
+
+Transition(s, e) ==
+  LET matches == {row \in TransitionRows : row[1] = s /\ row[2] = e}
+  IN IF matches = {} THEN "UNDEFINED" ELSE (CHOOSE row \in matches : TRUE)[3]
+
+Domain(s) == {e \in Events : Transition(s, e) # "UNDEFINED"}
+HasUnconditional(s) == Transition(s, "NONE") # "UNDEFINED"
+
 Init ==
   /\ pc = "INIT"
   /\ queue = <<"START">>
