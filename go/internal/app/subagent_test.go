@@ -1,9 +1,77 @@
 package app
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
+
+func TestCancelSubagentPreservesTerminalResult(t *testing.T) {
+	for _, status := range []string{"completed", "failed"} {
+		t.Run(status, func(t *testing.T) {
+			const finishedAt = "2026-12-09T00:00:00Z"
+			runtime := &Runtime{subagents: map[string]map[string]any{
+				"sub_1": {"status": status, "finished_at": finishedAt, "answer": "result"},
+			}}
+			if got, found := runtime.CancelSubagent("sub_1"); !found || got != status {
+				t.Fatalf("cancel returned status %q, found %t", got, found)
+			}
+			record := runtime.Subagents("")[0]
+			if record["status"] != status || record["finished_at"] != finishedAt || record["answer"] != "result" {
+				t.Fatalf("cancel changed the terminal result: %v", record)
+			}
+		})
+	}
+}
+
+func TestCancelSubagentStatusSurvivesWorkerExit(t *testing.T) {
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	runtime := portAppRuntime(t, server.URL, "subagent-cancel")
+	workspace := t.TempDir()
+	done := make(chan error, 1)
+	go func() {
+		_, err := runtime.runSubagent(workspace, map[string]any{"task": "wait", "subagent_id": "sub_1"})
+		done <- err
+	}()
+	select {
+	case <-entered:
+		if status, found := runtime.CancelSubagent("sub_1"); !found || status != "cancelled" {
+			t.Fatalf("cancel returned status %q, found %t", status, found)
+		}
+	case err := <-done:
+		t.Fatalf("subagent exited before calling the provider: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("provider was not called")
+	}
+	cancelled := runtime.Subagents("")[0]
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("cancelled subagent returned success")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("subagent did not stop after cancellation")
+	}
+	record := runtime.Subagents("")[0]
+	if cancelled["status"] != "cancelled" || cancelled["finished_at"] == nil ||
+		record["status"] != "cancelled" || record["finished_at"] != cancelled["finished_at"] {
+		t.Fatalf("cancelled result changed: at cancellation %v, after exit %v", cancelled, record)
+	}
+}
 
 func TestSubagentQuestionAnswerRoundTrip(t *testing.T) {
 	runtime := &Runtime{subagents: map[string]map[string]any{}}

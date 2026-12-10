@@ -189,38 +189,42 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 	if subagentID == "" {
 		subagentID = "sub_" + randomRunID()
 	}
+	settings := r.Settings()
+	timeout := time.Duration(settings.SubagentTimeoutSec) * time.Second
+	if timeout <= 0 {
+		timeout = 300 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	inbox := make(chan string, 16)
-	r.mu.Lock()
 	sessionID, _ := params["session_id"].(string)
 	runID, _ := params["run_id"].(string)
-	r.subagents[subagentID] = map[string]any{
+	record := map[string]any{
 		"id": subagentID, "name": name, "role": role, "task": task,
 		"session_id": sessionID, "run_id": runID,
 		"status": "running", "started_at": time.Now().UTC().Format(time.RFC3339),
 		"messages": []map[string]any{}, "inbox": inbox,
 		"questions": []map[string]any{}, "answers": map[int]chan string{}, "next_question": 0,
+		"cancel": cancel,
 	}
+	r.mu.Lock()
+	r.subagents[subagentID] = record
 	r.mu.Unlock()
-	setStatus := func(status, answer, errorText string) {
+	finish := func(status, answer, errorText string) bool {
 		r.mu.Lock()
-		if record := r.subagents[subagentID]; record != nil {
-			record["status"] = status
-			record["answer"] = answer
-			record["error"] = errorText
-			record["finished_at"] = time.Now().UTC().Format(time.RFC3339)
-		}
-		r.mu.Unlock()
+		defer r.mu.Unlock()
+		return finishSubagent(record, status, answer, errorText)
 	}
-	client := agent.NewLLMClient(r.Settings())
+	client := agent.NewLLMClient(settings)
 	childRegistry := tools.NewRegistry()
-	childToolkit := tools.NewToolkit(r.Settings(), parentWorkspace)
+	childToolkit := tools.NewToolkit(settings, parentWorkspace)
 	childToolkit.NonInteractive = true
 	if err := tools.RegisterCoreTools(childRegistry, childToolkit); err != nil {
-		setStatus("failed", "", err.Error())
+		finish("failed", "", err.Error())
 		return nil, err
 	}
 	if err := tools.RegisterWebTools(childRegistry, childToolkit); err != nil {
-		setStatus("failed", "", err.Error())
+		finish("failed", "", err.Error())
 		return nil, err
 	}
 	if r.MCP != nil {
@@ -230,37 +234,28 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 	registerChildSubagentTools(childRegistry, r, subagentID)
 	if len(childRegistry.List()) == 0 {
 		err := fmt.Errorf("no allowed tools available for role %s", role)
-		setStatus("failed", "", err.Error())
+		finish("failed", "", err.Error())
 		return nil, err
 	}
-	child := agent.New(r.Settings(), client, childRegistry, parentWorkspace)
+	child := agent.New(settings, client, childRegistry, parentWorkspace)
 	child.Inbox = inbox
 	child.AgentID = "subagent_" + role
 	child.Hooks = r.Hooks
 	if r.Skills != nil {
 		child.SkillContext = r.Skills.Context("")
 	}
-	timeout := time.Duration(r.Settings().SubagentTimeoutSec) * time.Second
-	if timeout <= 0 {
-		timeout = 300 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	r.mu.Lock()
-	if record := r.subagents[subagentID]; record != nil {
-		record["cancel"] = cancel
-	}
-	r.mu.Unlock()
 	result, err := child.Run(ctx, task)
 	answer := ""
 	if result != nil && result.Answer != nil {
 		answer = *result.Answer
 	}
 	if err != nil {
-		setStatus("failed", answer, err.Error())
+		finish("failed", answer, err.Error())
 		return nil, err
 	}
-	setStatus("completed", answer, "")
+	if !finish("completed", answer, "") {
+		return nil, context.Canceled
+	}
 	payload := map[string]any{
 		"status": "completed", "subagent_id": subagentID, "name": name, "role": role,
 		"answer": answer, "steps": child.StepCount,
@@ -293,17 +288,30 @@ func (r *Runtime) Subagents(sessionID string) []map[string]any {
 	return out
 }
 
-func (r *Runtime) CancelSubagent(subagentID string) bool {
+func (r *Runtime) CancelSubagent(subagentID string) (string, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	record := r.subagents[subagentID]
 	if record == nil {
-		return false
+		return "", false
 	}
-	if cancel, ok := record["cancel"].(context.CancelFunc); ok {
+	cancel, _ := record["cancel"].(context.CancelFunc)
+	if finishSubagent(record, "cancelled", "", "") && cancel != nil {
 		cancel()
 	}
-	record["status"] = "cancelled"
+	status, _ := record["status"].(string)
+	return status, true
+}
+
+func finishSubagent(record map[string]any, status, answer, errorText string) bool {
+	if record["status"] != "running" {
+		return false
+	}
+	record["status"] = status
+	record["answer"] = answer
+	record["error"] = errorText
+	record["finished_at"] = time.Now().UTC().Format(time.RFC3339)
+	delete(record, "cancel")
 	return true
 }
 
