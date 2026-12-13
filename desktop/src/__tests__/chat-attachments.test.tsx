@@ -151,7 +151,7 @@ describe('ChatPage history', () => {
     expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'prior', 'warmup', 'draft'])
     expect(probe.messages[1].role).toBe('assistant')
     await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
-    expect(probe.messages.map(m => m.content)).toEqual(['first', 'warmup', 'prior', 'warmup', 'draft'])
+    await waitFor(() => expect(probe.messages.map(m => m.content)).toEqual(['first', 'warmup', 'prior', 'warmup', 'draft']))
     expect(probe.isRunning).toBe(true)
   }, 15000)
 
@@ -176,7 +176,7 @@ describe('ChatPage history', () => {
       { id: '6', role: 'assistant', content: 'same', ts },
     ], has_more: true, before_id: '3' })
     await userEvent.click(screen.getByRole('button', { name: '重试加载会话历史' }))
-    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'same', 'warmup', 'same'])
+    await waitFor(() => expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'same', 'warmup', 'same']))
     expect(screen.queryByText(/加载会话历史失败/)).toBeNull()
     expect(screen.getByRole('button', { name: '加载更早的消息' })).toBeInTheDocument()
     expect(apiOverrides.restoreSession).toHaveBeenCalledTimes(1)
