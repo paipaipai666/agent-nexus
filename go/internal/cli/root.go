@@ -15,7 +15,7 @@ import (
 	"agentnexus/internal/store"
 )
 
-const Version = "0.2.18"
+const Version = "0.2.19"
 
 var settableKeys = []string{
 	"active_model", "autocompact_buffer_tokens", "budget_complex_max_tokens",
