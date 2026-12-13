@@ -59,3 +59,20 @@ it('ignores late events from a previous run and reports transport errors separat
   expect(answers).toEqual(['current'])
   expect(connectionErrors).toEqual(['连接失败，正在尝试重新连接'])
 })
+
+it('delivers each sequenced event only once, including across a reconnect', () => {
+  const events: string[] = []
+  wsPool.connect('s')
+  wsPool.on('s', 'thinking', data => events.push(data.content))
+  const first = Socket.instances[0]
+  first.receive({ type: 'message_ack', run_id: 'r', seq: 0 })
+  first.receive({ type: 'thinking', run_id: 'r', content: 'one', seq: 4 })
+  first.drop()
+  vi.advanceTimersByTime(3000)
+  const second = Socket.instances[1]
+  second.receive({ type: 'thinking', run_id: 'r', content: 'duplicate', seq: 4 })
+  second.receive({ type: 'thinking', run_id: 'r', content: 'two', seq: 5 })
+  second.receive({ type: 'run_started', run_id: 'next', seq: 0 })
+  second.receive({ type: 'thinking', run_id: 'next', content: 'new', seq: 1 })
+  expect(events).toEqual(['one', 'two', 'new'])
+})

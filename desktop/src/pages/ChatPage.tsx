@@ -9,7 +9,7 @@ import ThinkEffortControl from '../components/chat/ThinkEffortControl'
 import { useProjects, pickAndAddProject, workspaceKey } from '../services/projects'
 import { useChatDraft, clearChatDraft, getChatDraft, saveChatDraft } from '../services/chatDrafts'
 import InlineNotice from '../components/InlineNotice'
-import { transformHistoryMessages } from '../utils/historyTransform'
+import { transformHistoryPage } from '../utils/historyTransform'
 import { usePrefersReducedMotion } from '../utils/effects'
 import { useSession, type Message } from '../components/session/SessionProvider'
 import { useTheme } from '../components/theme/ThemeProvider'
@@ -247,8 +247,8 @@ export default function ChatPage() {
 
   const {
     sessionId, cwd, runtimeStatus: sessionRuntimeStatus, setSessionId: setGlobalSessionId, setRuntimeInfo, setCwd, setToolCount, setTodoCount,
-    messages, setMessages, isRunning, pendingSubmission, stopState, confirmRequest,
-    sendMessage, cancelRun, confirmToolCall, queueMessage, animatedIds, incrementMsgCounter, resetForSessionSwitch, getLiveDisplayMessages,
+    messages, setMessages, historyBefore, applyHistoryPage, isRunning, pendingSubmission, stopState, confirmRequest,
+    sendMessage, cancelRun, confirmToolCall, queueMessage, animatedIds, incrementMsgCounter, resetForSessionSwitch, getLiveSessionState,
   } = useSession()
   const runtimeStatus = sessionId ? sessionRuntimeStatus : defaultRuntimeStatus
   const [llmReady, setLlmReady] = useState<boolean | null>(null)
@@ -323,43 +323,46 @@ export default function ChatPage() {
     }
   }, [])
 
-  const loadAndDisplayMessages = useCallback(async (options: { sessionId?: string; reload?: boolean } = {}) => {
-    const currentSid = options.sessionId || currentSessionIdRef.current
-    console.log('[loadAndDisplayMessages] sid:', currentSid)
-    if (currentSid && !options.reload) {
-      const cachedMessages = getLiveDisplayMessages(currentSid)
-      if (cachedMessages && cachedMessages.length > 0) {
-        console.log('[loadAndDisplayMessages] Using Map cache:', cachedMessages.length, 'messages')
-        for (const m of cachedMessages) animatedIds.add(m.id)
-        return
-      }
+  const historyRequest = useRef<AbortController | null>(null)
+  const historyAnchor = useRef<{ sid: string; top: number; height: number } | null>(null)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [historyError, setHistoryError] = useState<{ message: string; before?: string; reload?: boolean } | null>(null)
+  useLayoutEffect(() => {
+    setLoadingOlder(false)
+    setHistoryError(null)
+    return () => {
+      historyRequest.current?.abort()
+      historyAnchor.current = null
     }
-    try {
-      let stm: Array<{ role: string; content: string; ts?: number }>
-      try {
-        const hist = await api.listSessionHistory(0, currentSid || undefined)
-        stm = currentSid ? hist.messages ?? [] : hist.messages && hist.messages.length > 0 ? hist.messages : (await api.listShortMemories()).messages
-      } catch {
-        if (currentSid) throw new Error('会话历史暂时不可用，请重试。')
-        stm = (await api.listShortMemories()).messages
-      }
-      if (currentSid !== currentSessionIdRef.current) return
-      console.log('[loadAndDisplayMessages] Backend returned:', stm?.length, 'messages for sid:', currentSid)
-      if (!stm || stm.length === 0) {
-        if (currentSid && !options.reload) {
-          const existingMessages = getLiveDisplayMessages(currentSid)
-          if (existingMessages && existingMessages.length > 0) return
-        }
-        setMessages([])
-        return
-      }
+  }, [routeSessionId])
 
-      const transformed = transformHistoryMessages(stm)
-      console.log('[loadAndDisplayMessages] Transformed:', transformed.length, 'messages. Setting on active session.')
-      for (const m of transformed) animatedIds.add(m.id)
-      setMessages(transformed)
-    } catch (err) { if (currentSid === currentSessionIdRef.current) setActionNotice(`加载会话历史失败：${errMsg(err) ?? '请重试'}`) }
-  }, [])
+  const loadAndDisplayMessages = useCallback(async (options: { sessionId?: string; reload?: boolean; before?: string } = {}) => {
+    const sid = options.sessionId || currentSessionIdRef.current
+    if (!sid || sid !== currentSessionIdRef.current) return
+    historyRequest.current?.abort()
+    setLoadingOlder(Boolean(options.before))
+    setHistoryError(null)
+    if (!options.reload && !options.before && getLiveSessionState(sid)?.historyLoaded) return
+    const request = new AbortController()
+    historyRequest.current = request
+    try {
+      const page = await api.listSessionHistory(50, sid, options.before, request.signal)
+      if (request.signal.aborted || currentSessionIdRef.current !== sid) return
+      if (page.session_id && page.session_id !== sid) throw new Error('返回的历史记录属于其他会话。')
+      const rows = transformHistoryPage(page.messages ?? [])
+      const container = scrollContainerRef.current
+      if (options.before && container) {
+        historyAnchor.current = { sid, top: container.scrollTop, height: container.scrollHeight }
+      }
+      applyHistoryPage(sid, rows, page.has_more ? page.before_id : undefined, options.before, options.reload)
+    } catch (err) {
+      if (!request.signal.aborted && currentSessionIdRef.current === sid) {
+        setHistoryError({ message: `加载会话历史失败：${errMsg(err) ?? '请重试'}`, before: options.before, reload: options.reload })
+      }
+    } finally {
+      if (!request.signal.aborted) setLoadingOlder(false)
+    }
+  }, [getLiveSessionState, applyHistoryPage])
 
   useEffect(() => {
     let cancelled = false
@@ -391,6 +394,7 @@ export default function ChatPage() {
   const initNew = useCallback((sid: string) => {
     currentSessionIdRef.current = sid
     setGlobalSessionId(sid)
+    applyHistoryPage(sid, { messages: [] })
     api.getSession(sid).then((s) => {
       if (currentSessionIdRef.current === sid) setCwd(s.workspace ?? null)
     }).catch(() => {})
@@ -402,7 +406,7 @@ export default function ChatPage() {
     }).catch(() => {})
     api.getTodos(sid).then(d => setTodoCount(d.count || 0)).catch(() => {})
     fetchDynamicCommands()
-  }, [fetchDynamicCommands])
+  }, [fetchDynamicCommands, applyHistoryPage])
 
   useEffect(() => {
     const isFirstMount = !didAutoRestoreLastSession
@@ -464,7 +468,15 @@ export default function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSessionId, restoreAttempt])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const anchor = historyAnchor.current
+    const container = scrollContainerRef.current
+    if (anchor && container && anchor.sid === currentSessionIdRef.current) {
+      historyAnchor.current = null
+      pinnedToBottom.current = false
+      container.scrollTop = anchor.top + container.scrollHeight - anchor.height
+      return
+    }
     if (pinnedToBottom.current) scrollToBottom()
     else setHasNewContent(true)
   }, [messages, scrollToBottom])
@@ -677,7 +689,7 @@ export default function ChatPage() {
         setCheckpoints((await api.getVersionLog(sid!, 5)).checkpoints || [])
         await loadAndDisplayMessages({ sessionId: sid ?? undefined, reload: true })
       },
-      clearView: () => { if (sid) setMessages([]); setCommandNotice(null); animatedIds.clear() },
+      clearView: () => { historyRequest.current?.abort(); setLoadingOlder(false); setHistoryError(null); if (sid) setMessages([]); setCommandNotice(null); animatedIds.clear() },
     }
     ctx.defs = buildCommandDefs()
     const def = ctx.defs.find(d => d.cmd === cmd)
@@ -789,7 +801,15 @@ export default function ChatPage() {
           pinnedToBottom.current = container.scrollHeight - container.scrollTop - container.clientHeight < 64
           if (pinnedToBottom.current) setHasNewContent(false)
         }}>
-        {messages.length === 0 && (
+        {historyBefore && (
+          <div className="flex justify-center py-3">
+            <button type="button" className="btn-ghost text-sm" disabled={loadingOlder}
+              onClick={() => void loadAndDisplayMessages({ before: historyBefore })}>
+              {loadingOlder ? '加载中…' : '加载更早的消息'}
+            </button>
+          </div>
+        )}
+        {messages.length === 0 && !historyBefore && (
           <div className="flex flex-col items-center justify-center h-full gap-6 animate-empty-in px-6">
             <div className="text-center">
               <h1
@@ -940,6 +960,10 @@ export default function ChatPage() {
             <button className="btn-ghost" onClick={() => navigate('/')}>新建会话</button>
           </div>}
           {commandNotice && <div className="max-h-44 overflow-auto"><InlineNotice message={commandNotice.message} tone={commandNotice.tone} onDismiss={() => setCommandNotice(null)} /></div>}
+          {historyError && <div role="alert" className="flex items-center gap-2 text-sm">
+            <p>{historyError.message}</p>
+            {!historyError.before && <button className="btn-ghost" onClick={() => void loadAndDisplayMessages({ reload: historyError.reload })}>重试加载会话历史</button>}
+          </div>}
           <InlineNotice message={actionNotice} onDismiss={() => setActionNotice(null)} />
           <InlineNotice message={sendError} onDismiss={() => { setSendError(null); setLiteralMessage(false) }} />
           {literalMessage && <button type="button" className="btn-ghost text-sm" onClick={() => handleSend(true)}>作为普通消息发送</button>}

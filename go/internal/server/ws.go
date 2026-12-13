@@ -1,11 +1,15 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sync"
+	"time"
+
+	"agentnexus/internal/app"
 )
 
 func newRunID() string {
@@ -32,10 +36,14 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	run := r.URL.Query().Get("resumeRunId")
+	completion := session.ActiveCompletion(run)
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
 	writer := &sync.Mutex{}
 	s.wsMu.Lock()
 	s.wsConns[conn] = writer
@@ -50,24 +58,41 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	send := func(payload map[string]any) bool {
 		writer.Lock()
 		defer writer.Unlock()
-		return conn.WriteJSON(payload) == nil
+		if ctx.Err() != nil {
+			return false
+		}
+		if err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err == nil && conn.WriteJSON(payload) == nil {
+			return true
+		}
+		cancel()
+		conn.Close()
+		return false
 	}
 
-	if resume := intQuery(r, "resumeEventsFrom", 0); resume > 0 {
-		runID := r.URL.Query().Get("resumeRunId")
-		events, _ := s.Runtime.MemoryDB().ListEvents(sessionID, int64(resume), 2000)
+	cursor := int64(intQuery(r, "resumeEventsFrom", 0))
+	if run != "" && r.URL.Query().Has("resumeEventsFrom") {
+		cursor, ok = s.replayRun(sessionID, run, cursor, send)
+		if !ok {
+			return
+		}
+		if completion != nil {
+			go func() {
+				recovery := completion.Wait(ctx)
+				if recovery == nil || ctx.Err() != nil {
+					return
+				}
+				if _, ok := s.replayRun(sessionID, run, cursor, send); ok {
+					send(map[string]any{"type": "done", "run_id": run, "session_id": sessionID, "recovery": recovery})
+				}
+			}()
+		}
+	} else if cursor > 0 {
+		events, err := s.Runtime.MemoryDB().ListEvents(sessionID, cursor, 2000)
+		if err != nil {
+			return
+		}
 		for _, event := range events {
-			if runID != "" && event.RunID != runID {
-				continue
-			}
-			payload := map[string]any{
-				"type": event.EventType, "run_id": event.RunID, "session_id": sessionID,
-				"seq": event.Seq, "ts": event.TS,
-			}
-			for key, value := range event.Payload {
-				payload[key] = value
-			}
-			if !send(payload) {
+			if !send(app.ReplayFrame(sessionID, event)) {
 				return
 			}
 		}
@@ -88,12 +113,10 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	var lastSubmission string
 	for {
 		var message map[string]any
 		if err := conn.ReadJSON(&message); err != nil {
-			if session != nil {
-				session.CancelRun()
-			}
 			return
 		}
 		messageType, _ := message["type"].(string)
@@ -102,12 +125,16 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			send(map[string]any{"type": "pong"})
 		case "cancel":
 			runID, _ := message["run_id"].(string)
-			if runID != "" {
-				s.Runtime.CancelRun(runID)
-			} else {
-				session.CancelRun()
+			key, _ := message["client_message_id"].(string)
+			if runID == "" && key == "" {
+				key = lastSubmission
 			}
-			send(map[string]any{"type": "cancelled", "status": "cancelled", "run_id": runID})
+			id, matched := session.CancelMatchingRun(runID, key)
+			status := "not_running"
+			if matched {
+				status = "cancelled"
+			}
+			send(map[string]any{"type": "cancelled", "status": status, "run_id": id, "client_message_id": key, "matched": matched})
 		case "confirm":
 			confirmationID, _ := message["confirmation_id"].(string)
 			runID, _ := message["run_id"].(string)
@@ -133,54 +160,54 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			if clientMessageID == "" {
 				clientMessageID = newRunID()
 			}
-			if session.IsRunning() {
-				send(map[string]any{
-					"type": "submission_rejected", "client_message_id": clientMessageID,
-					"code": "busy", "message": "此会话仍在执行任务，请先停止任务或等待完成",
-					"action": "cancel_or_wait",
-				})
-				continue
-			}
-			claimedRunID, _, claimErr := session.ClaimSubmission(clientMessageID, content, attachments)
-			if claimErr != nil {
-				send(map[string]any{
-					"type": "submission_rejected", "client_message_id": clientMessageID,
-					"code": "submission_conflict", "message": "该提交 ID 已用于不同内容，请生成新的提交 ID",
-					"action": "new_submission_id",
-				})
-				continue
-			}
-			runID := claimedRunID
-			if runID == "" {
-				runID = newRunID()
-			}
-			send(map[string]any{
-				"type": "message_ack", "client_message_id": clientMessageID,
-				"run_id": runID, "seq": 0,
-			})
-			seq := 0
-			emit := func(eventType string, payload map[string]any) {
-				if eventType == "run_started" {
-					if !send(map[string]any{
-						"type": "run_started", "run_id": runID, "client_message_id": clientMessageID, "seq": 0,
-					}) {
-						return
+			lastSubmission = clientMessageID
+			admitted := make(chan struct{})
+			signal := sync.OnceFunc(func() { close(admitted) })
+			go func() {
+				defer signal()
+				emit := func(kind string, payload map[string]any) {
+					out := map[string]any{"type": kind, "session_id": sessionID}
+					for key, value := range payload {
+						if key != "type" {
+							out[key] = value
+						}
 					}
-					return
-				}
-				seq++
-				out := map[string]any{
-					"type": eventType, "run_id": runID, "session_id": sessionID, "seq": seq,
-				}
-				for key, value := range payload {
-					if key == "type" {
-						continue
+					send(out)
+					if kind == "message_ack" {
+						signal()
 					}
-					out[key] = value
 				}
-				send(out)
+				result := session.RunTurn(ctx, content, clientMessageID, "", attachments, emit)
+				if result.Code != "" {
+					action := "retry"
+					if result.Code == "busy" {
+						action = "cancel_or_wait"
+					} else if result.Code == "submission_conflict" {
+						action = "new_submission_id"
+					}
+					send(map[string]any{"type": "submission_rejected", "client_message_id": clientMessageID, "code": result.Code, "message": result.Error, "action": action})
+				}
+			}()
+			<-admitted
+		}
+	}
+}
+
+func (s *Server) replayRun(sid, run string, cursor int64, send func(map[string]any) bool) (int64, bool) {
+	const pageSize = 256
+	for {
+		events, err := s.Runtime.MemoryDB().ResumeEvents(sid, run, cursor, pageSize)
+		if err != nil {
+			return cursor, false
+		}
+		for _, event := range events {
+			if !send(app.ReplayFrame(sid, event)) {
+				return cursor, false
 			}
-			go session.RunTurn(r.Context(), content, clientMessageID, runID, attachments, emit)
+			cursor = event.Seq
+		}
+		if len(events) < pageSize {
+			return cursor, true
 		}
 	}
 }

@@ -107,10 +107,12 @@ describe('Sidebar', () => {
 
     const search = screen.getByRole('textbox', { name: '搜索会话内容' })
     fireEvent.change(search, { target: { value: 'Match' } })
-    await waitFor(() => expect(api.getRecentSessions).toHaveBeenCalledWith(50, 'Match', 0))
+    await waitFor(() => expect(api.getRecentSessions).toHaveBeenCalledWith(50, 'Match', 0, expect.any(AbortSignal)))
     expect(await screen.findByText('Match in Alpha')).toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: '' } })
+    const request = vi.mocked(api.getRecentSessions).mock.calls.find(args => args[1] === 'Match')
+    expect(request?.[3]?.aborted).toBe(true)
     expect(screen.queryByText('Match in Alpha')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '展开项目' })).toBeInTheDocument()
   })

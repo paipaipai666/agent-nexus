@@ -77,7 +77,15 @@ func (s *MemoryStore) listEvents(sessionID, runID string, afterID int64, limit i
 		query += " AND run_id = ?"
 		args = append(args, runID)
 	}
-	rows, err := s.DB.Query(query+" ORDER BY id LIMIT ?", append(args, limit)...)
+	return s.readEvents(query+" ORDER BY id LIMIT ?", append(args, limit)...)
+}
+func (s *MemoryStore) ResumeEvents(sessionID, runID string, after int64, limit int) ([]TimelineEvent, error) {
+	return s.readEvents(`SELECT id,run_id,seq,ts,event_type,step_id,payload FROM session_events
+ WHERE session_id=? AND run_id=? AND seq>? AND event_type NOT IN ('submission_received','run_recovery') ORDER BY seq LIMIT ?`, sessionID, runID, after, limit)
+}
+
+func (s *MemoryStore) readEvents(query string, args ...any) ([]TimelineEvent, error) {
+	rows, err := s.DB.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +136,34 @@ func (s *MemoryStore) LatestRunID(sessionID string) (string, error) {
 	return runID, err
 }
 
+func (s *MemoryStore) MatchSubmission(sid, key, question string, attachments []map[string]any) (string, error) {
+	stored, err := s.GetSubmission(sid, key)
+	if err != nil || stored == nil {
+		return "", err
+	}
+	if attachments == nil {
+		attachments = []map[string]any{}
+	}
+	if stored["question"] != question || !equalJSON(stored["attachments"], attachments) {
+		return "", ErrSubmissionConflict
+	}
+	return SubmissionRunID(sid, key), nil
+}
+
+func (s *MemoryStore) SessionRunRecovery(sid, id string) (map[string]any, error) {
+	var data []byte
+	err := s.DB.QueryRow("SELECT payload FROM session_events WHERE session_id=? AND run_id=? AND seq=-2 AND event_type='run_recovery'", sid, id).Scan(&data)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var recovery map[string]any
+	err = json.Unmarshal(data, &recovery)
+	return recovery, err
+}
+
 func (s *MemoryStore) ClaimSubmission(sessionID, clientMessageID, content string, attachments []any) (string, bool, error) {
 	runID := SubmissionRunID(sessionID, clientMessageID)
 	payload := map[string]any{
@@ -145,7 +181,13 @@ func (s *MemoryStore) ClaimSubmission(sessionID, clientMessageID, content string
 	if err != nil {
 		return "", false, err
 	}
-	affected, _ := result.RowsAffected()
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return "", false, err
+	}
+	if affected == 1 {
+		return runID, true, nil
+	}
 	var stored string
 	if err := s.DB.QueryRow(`SELECT payload FROM session_events WHERE session_id = ? AND run_id = ? AND seq = -1`,
 		sessionID, runID).Scan(&stored); err != nil {
@@ -155,7 +197,7 @@ func (s *MemoryStore) ClaimSubmission(sessionID, clientMessageID, content string
 	if err := json.Unmarshal([]byte(stored), &storedPayload); err != nil || !equalJSON(storedPayload, payload) {
 		return "", false, ErrSubmissionConflict
 	}
-	return runID, affected == 1, nil
+	return runID, false, nil
 }
 
 var ErrSubmissionConflict = submissionConflictError{}
@@ -213,8 +255,14 @@ func (s *MemoryStore) GetSubmission(sessionID, clientMessageID string) (map[stri
 
 func (s *MemoryStore) GetRunRecovery(runID string) map[string]any {
 	var payload string
-	err := s.DB.QueryRow(`SELECT payload FROM session_events
-		WHERE run_id = ? AND event_type = 'run_recovery' ORDER BY id DESC LIMIT 1`, runID).Scan(&payload)
+	err := s.DB.QueryRow(`WITH RECURSIVE sessions(sid) AS (
+  SELECT MIN(session_id) FROM session_events
+  UNION ALL
+  SELECT (SELECT MIN(session_id) FROM session_events WHERE session_id>sessions.sid) FROM sessions WHERE sid IS NOT NULL
+ )
+ SELECT e.payload FROM sessions CROSS JOIN session_events e
+ WHERE e.session_id=sessions.sid AND e.run_id=? AND e.seq=-2 AND e.event_type='run_recovery'
+ ORDER BY e.id DESC LIMIT 1`, runID).Scan(&payload)
 	if err != nil {
 		return nil
 	}
@@ -232,7 +280,8 @@ func (s *MemoryStore) LatestRunRecovery(sessionID string) map[string]any {
 	if err != nil || runID == "" {
 		return nil
 	}
-	return s.GetRunRecovery(runID)
+	recovery, _ := s.SessionRunRecovery(sessionID, runID)
+	return recovery
 }
 
 func (s *MemoryStore) LatestSnapshot(sessionID string) (map[string]any, error) {

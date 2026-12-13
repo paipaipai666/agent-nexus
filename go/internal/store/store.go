@@ -11,7 +11,8 @@ import (
 )
 
 type MemoryStore struct {
-	DB *sql.DB
+	DB     *sql.DB
+	search *sql.DB
 }
 
 func OpenMemory(path string) (*MemoryStore, error) {
@@ -23,6 +24,18 @@ func OpenMemory(path string) (*MemoryStore, error) {
 	if err := store.init(); err != nil {
 		db.Close()
 		return nil, err
+	}
+	if path != "" && !strings.Contains(path, ":memory:") && !strings.Contains(path, "mode=memory") {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		store.search, err = sql.Open("sqlite", path+sep+"_query_only=on&_pragma=busy_timeout(5000)")
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		store.search.SetMaxOpenConns(1)
 	}
 	return store, nil
 }
@@ -221,5 +234,11 @@ func setSchemaVersion(db *sql.DB, version int) error {
 }
 
 func (s *MemoryStore) Close() error {
+	if s.search != nil {
+		if err := s.search.Close(); err != nil {
+			s.DB.Close()
+			return err
+		}
+	}
 	return s.DB.Close()
 }

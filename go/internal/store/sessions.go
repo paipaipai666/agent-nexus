@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -40,6 +41,10 @@ func NormalizeWorkspace(path string) (string, error) {
 }
 
 func (s *MemoryStore) FindRecentSessions(workspace string, limit int, query string, offset int) ([]Session, error) {
+	return s.FindRecentSessionsContext(context.Background(), workspace, limit, query, offset)
+}
+
+func (s *MemoryStore) FindRecentSessionsContext(ctx context.Context, workspace string, limit int, query string, offset int) ([]Session, error) {
 	normalized, err := NormalizeWorkspace(workspace)
 	if err != nil {
 		return nil, err
@@ -54,85 +59,50 @@ func (s *MemoryStore) FindRecentSessions(workspace string, limit int, query stri
 	}
 	needle := strings.TrimSpace(query)
 	if needle != "" {
-		conditions = append(conditions, `(instr(lower(COALESCE(s.preview, '')), lower(?)) > 0
-			OR instr(lower(s.workspace_path), lower(?)) > 0
-			OR EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id = s.session_id AND instr(lower(m.content), lower(?)) > 0)
-			OR EXISTS (SELECT 1 FROM conversation_checkpoints c WHERE c.session_id = s.session_id AND (instr(lower(c.question), lower(?)) > 0 OR instr(lower(c.answer), lower(?)) > 0)))`)
+		foldASCII := strings.ContainsAny(needle, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+		match := func(field string) string {
+			if foldASCII {
+				return "instr(CAST(lower(" + field + ") AS BLOB), CAST(lower(?) AS BLOB)) > 0"
+			}
+			return "instr(CAST(" + field + " AS BLOB), CAST(? AS BLOB)) > 0"
+		}
+		conditions = append(conditions, "("+match("s.preview")+" OR "+match("s.workspace_path")+
+			" OR EXISTS (SELECT 1 FROM conversation_messages m WHERE m.session_id=s.session_id AND "+match("m.content")+")"+
+			" OR EXISTS (SELECT 1 FROM conversation_checkpoints c WHERE c.session_id=s.session_id AND ("+match("c.question")+" OR "+match("c.answer")+")))")
 		for i := 0; i < 5; i++ {
 			args = append(args, needle)
 		}
 	}
 	args = append(args, limit, offset)
-	rows, err := s.DB.Query(`SELECT s.session_id, s.created_at, s.updated_at, s.profile, s.preview, s.workspace_path
-		FROM conversation_sessions s WHERE `+strings.Join(conditions, " AND ")+`
-		ORDER BY s.updated_at DESC, s.created_at DESC, s.rowid DESC LIMIT ? OFFSET ?`, args...)
+	reader := s.search
+	if reader == nil {
+		reader = s.DB
+	}
+	rows, err := reader.QueryContext(ctx, `WITH page AS (
+ SELECT s.rowid AS rid,s.session_id,s.created_at,s.updated_at,s.profile,s.preview,s.workspace_path
+ FROM conversation_sessions s WHERE `+strings.Join(conditions, " AND ")+`
+ ORDER BY s.updated_at DESC,s.created_at DESC,s.rowid DESC LIMIT ? OFFSET ?)
+ SELECT p.session_id,p.created_at,p.updated_at,p.profile,p.workspace_path,
+ COALESCE(NULLIF(p.preview,''),NULLIF(cp.question,''),NULLIF(cp.answer,''),
+ (SELECT substr(m.content,1,100) FROM conversation_messages m WHERE m.session_id=p.session_id AND m.role='user' ORDER BY m.id DESC LIMIT 1),''),
+ CASE WHEN COALESCE(NULLIF(cp.question,''),NULLIF(cp.answer,'')) IS NOT NULL THEN COALESCE(cp.created_at,p.updated_at) ELSE p.updated_at END
+ FROM page p LEFT JOIN conversation_checkpoints cp ON cp.rowid=(
+ SELECT c.rowid FROM conversation_checkpoints c WHERE COALESCE(p.preview,'')='' AND c.session_id=p.session_id ORDER BY c.created_at DESC,c.rowid DESC LIMIT 1)
+ ORDER BY p.updated_at DESC,p.created_at DESC,p.rid DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	sessions := []Session{}
-	type pendingPreview struct {
-		preview, sessionID string
-	}
-	pending := []pendingPreview{}
-	needsPreview := []int{}
 	for rows.Next() {
-		var session Session
-		var profile sql.NullString
-		var preview sql.NullString
-		if err := rows.Scan(&session.SessionID, &session.CreatedAt, &session.UpdatedAt, &profile, &preview, &session.WorkspacePath); err != nil {
+		var item Session
+		if err := rows.Scan(&item.SessionID, &item.CreatedAt, &item.UpdatedAt, &item.Profile, &item.WorkspacePath, &item.Preview, &item.LastMessageAt); err != nil {
 			return nil, err
 		}
-		if profile.Valid {
-			session.Profile = &profile.String
-		}
-		session.Preview = preview.String
-		session.LastMessageAt = session.UpdatedAt
-		if session.Preview == "" {
-			needsPreview = append(needsPreview, len(sessions))
-		}
-		sessions = append(sessions, session)
+		item.Preview = truncatePreview(item.Preview, 100)
+		sessions = append(sessions, item)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
-	for _, index := range needsPreview {
-		session := &sessions[index]
-		var question, answer, createdAt sql.NullString
-		checkpointErr := s.DB.QueryRow(`SELECT question, answer, created_at FROM conversation_checkpoints
-			WHERE session_id = ? ORDER BY created_at DESC LIMIT 1`, session.SessionID).
-			Scan(&question, &answer, &createdAt)
-		if checkpointErr == nil {
-			candidate := question.String
-			if candidate == "" {
-				candidate = answer.String
-			}
-			if candidate != "" {
-				session.Preview = truncatePreview(candidate, 100)
-				if createdAt.Valid {
-					session.LastMessageAt = createdAt.String
-				}
-			}
-		}
-		if session.Preview == "" {
-			var content string
-			if err := s.DB.QueryRow(`SELECT content FROM conversation_messages
-				WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1`, session.SessionID).Scan(&content); err == nil {
-				if len([]rune(content)) > 100 {
-					content = string([]rune(content)[:100])
-				}
-				session.Preview = content
-			}
-		}
-		if session.Preview != "" {
-			pending = append(pending, pendingPreview{preview: session.Preview, sessionID: session.SessionID})
-		}
-	}
-	for _, item := range pending {
-		_, _ = s.DB.Exec("UPDATE conversation_sessions SET preview = ? WHERE session_id = ?", item.preview, item.sessionID)
-	}
-	return sessions, nil
+	return sessions, rows.Err()
 }
 
 func truncatePreview(text string, limit int) string {

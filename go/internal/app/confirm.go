@@ -44,6 +44,7 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 	}
 	session.mu.Lock()
 	hasEmitter := session.emit != nil
+	done := session.runDone
 	session.mu.Unlock()
 	if !hasEmitter {
 		return false
@@ -65,6 +66,8 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 		"timeout_sec": int(timeout / time.Second), "expires_at": confirmation.ExpiresAt.UnixMilli(),
 	})
 	select {
+	case <-done:
+		return false
 	case approved := <-confirmation.Channel:
 		session.EmitEvent("confirm_result", map[string]any{
 			"confirmation_id": confirmation.ID, "run_id": runID, "approved": approved,

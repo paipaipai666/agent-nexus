@@ -259,6 +259,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := session.RunTurn(r.Context(), request.Content, request.ClientMessageID, "", request.Attachments, nil)
+	if result.Code == "submission_conflict" || result.Code == "busy" {
+		writeError(w, http.StatusConflict, result.Code, result.Error)
+		return
+	}
 	if result.Error != "" && result.Status == "failed" {
 		writeError(w, http.StatusInternalServerError, "internal_error", result.Error)
 		return
@@ -372,14 +376,13 @@ func (s *Server) handleSubmissionReceipt(w http.ResponseWriter, r *http.Request)
 	}
 	runID, _ := stored["run_id"].(string)
 	question, _ := stored["question"].(string)
-	recovery := s.Runtime.RunRecovery(runID)
+	recovery, err := s.Runtime.MemoryDB().SessionRunRecovery(sessionID, runID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error", err.Error())
+		return
+	}
 	if recovery == nil {
-		recovery = map[string]any{
-			"run_id": runID, "session_id": sessionID, "question": question,
-			"status": "interrupted", "answer": "", "reason": "server_restarted", "detail": "",
-			"journal": []string{}, "persisted": false, "save_error": "", "started": false,
-			"execution_active": false, "failure_code": "", "next_action": "",
-		}
+		recovery = app.UnfinishedSubmission(sessionID, runID, question)
 	}
 	stored["recovery"] = recovery
 	writeJSON(w, http.StatusOK, stored)
@@ -391,16 +394,10 @@ func (s *Server) handleCancelSubmission(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "not_found", "Unknown session_id")
 		return
 	}
-	receipt := session.SubmissionReceipt(r.PathValue("clientMessageID"))
-	runID := ""
-	if receipt != nil {
-		runID, _ = receipt["run_id"].(string)
-	}
-	if runID != "" {
-		s.Runtime.CancelRun(runID)
-	}
+	key := r.PathValue("clientMessageID")
+	runID, matched := session.CancelMatchingRun("", key)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "requested", "run_id": runID, "client_message_id": r.PathValue("clientMessageID"),
+		"status": "requested", "run_id": runID, "client_message_id": key, "matched": matched,
 	})
 }
 
@@ -413,7 +410,7 @@ func (s *Server) handleRecentSessions(w http.ResponseWriter, r *http.Request) {
 	limit := intQuery(r, "limit", 5)
 	offset := intQuery(r, "offset", 0)
 	query := r.URL.Query().Get("query")
-	sessions, hasMore, err := s.Runtime.RecentSessions(limit, offset, query)
+	sessions, hasMore, err := s.Runtime.RecentSessionsContext(r.Context(), limit, offset, query)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return

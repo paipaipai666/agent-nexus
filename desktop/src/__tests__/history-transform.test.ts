@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { transformHistoryMessages } from '../utils/historyTransform'
+import { prependHistoryPage, transformHistoryMessages, transformHistoryPage } from '../utils/historyTransform'
 
 const T = 1789980000
 
@@ -7,6 +7,28 @@ const stm = (rows: Array<[string, string]>) =>
   rows.map(([role, content], i) => ({ role, content, ts: T + i }))
 
 describe('transformHistoryMessages', () => {
+  it('renders persisted assistant replies and converts SQLite timestamps from seconds', () => {
+    const messages = transformHistoryMessages([{ id: '9', role: 'assistant', content: 'answer', ts: T + 0.125 }])
+    expect(messages[0]).toMatchObject({ role: 'assistant', timestamp: new Date(T * 1000 + 125) })
+  })
+
+  it.each([
+    { ts: undefined, reply: 'same' },
+    { ts: T, reply: 'another' },
+    { ts: T - 60, reply: 'same' },
+  ])('does not coalesce a different history turn bearing the same question ($ts, $reply)', ({ ts, reply }) => {
+    const timestamp = new Date(T * 1000)
+    const current = { messages: [
+      { id: 'u-1', clientMessageId: 'submission', role: 'user' as const, content: 'question', timestamp },
+      { id: 'a-2', role: 'assistant' as const, content: 'same', timestamp },
+    ] }
+    const page = transformHistoryPage([
+      { id: '1', role: 'user', content: 'question', ts },
+      { id: '2', role: 'assistant', content: reply, ts },
+    ])
+    expect(prependHistoryPage(page, current, true).messages.map(m => m.id)).toEqual(['h-db-1', 'h-db-2', 'u-1', 'a-2'])
+  })
+
   it('maps a complete turn to the same shape the live path renders', () => {
     const out = transformHistoryMessages(stm([
       ['user', 'Do you like me?'],

@@ -40,7 +40,10 @@ type Session struct {
 	ThinkingEffort    *string
 	mu                sync.Mutex
 	running           bool
+	removed           bool
 	cancel            context.CancelFunc
+	runDone           <-chan struct{}
+	completion        *RunCompletion
 	lastRunID         string
 	lastUsage         map[string]any
 	ctxMax            int
@@ -54,6 +57,10 @@ type Session struct {
 }
 
 type Runtime struct {
+	closeOnce     sync.Once
+	lifecycle     sync.RWMutex
+	closed        bool
+	restoring     map[string]*sessionRestore
 	Config        *config.Config
 	MemoryStore   *store.MemoryStore
 	AuthToken     string
@@ -109,6 +116,16 @@ func NewRuntime(cfg *config.Config) (*Runtime, error) {
 }
 
 func (r *Runtime) Close() {
+	r.closeOnce.Do(r.close)
+}
+
+func (r *Runtime) close() {
+	r.lifecycle.Lock()
+	r.closed = true
+	r.lifecycle.Unlock()
+	r.CancelAllRuns()
+	r.runGate.Lock()
+	defer r.runGate.Unlock()
 	r.mu.Lock()
 	sessions := make([]*Session, 0, len(r.Sessions))
 	for _, session := range r.Sessions {
@@ -131,6 +148,11 @@ func (r *Runtime) CreateSession(skill, profile, workspace string) (*Session, err
 }
 
 func (r *Runtime) CreateSessionWithPlanMode(skill, profile, workspace string, planMode bool) (*Session, error) {
+	r.lifecycle.RLock()
+	defer r.lifecycle.RUnlock()
+	if r.closed {
+		return nil, errors.New("runtime is closed")
+	}
 	if workspace == "" {
 		cwd, err := os.Getwd()
 		if err != nil {
@@ -170,10 +192,47 @@ func (r *Runtime) GetSession(sessionID string) (*Session, bool) {
 	return session, ok
 }
 
+type sessionRestore struct {
+	ready   chan struct{}
+	session *Session
+	err     error
+}
+
 func (r *Runtime) RestoreSession(sessionID, workspace string) (*Session, error) {
-	if existing, ok := r.GetSession(sessionID); ok {
+	r.lifecycle.RLock()
+	defer r.lifecycle.RUnlock()
+	if r.closed {
+		return nil, errors.New("runtime is closed")
+	}
+	r.mu.Lock()
+	if existing := r.Sessions[sessionID]; existing != nil {
+		r.mu.Unlock()
 		return existing, nil
 	}
+	if pending := r.restoring[sessionID]; pending != nil {
+		r.mu.Unlock()
+		<-pending.ready
+		return pending.session, pending.err
+	}
+	pending := &sessionRestore{ready: make(chan struct{})}
+	if r.restoring == nil {
+		r.restoring = make(map[string]*sessionRestore)
+	}
+	r.restoring[sessionID] = pending
+	r.mu.Unlock()
+
+	pending.session, pending.err = r.loadSession(sessionID, workspace)
+	r.mu.Lock()
+	if pending.err == nil {
+		r.Sessions[sessionID] = pending.session
+	}
+	delete(r.restoring, sessionID)
+	close(pending.ready)
+	r.mu.Unlock()
+	return pending.session, pending.err
+}
+
+func (r *Runtime) loadSession(sessionID, workspace string) (*Session, error) {
 	exists, err := r.MemoryStore.SessionExists(sessionID)
 	if err != nil || !exists {
 		return nil, fmt.Errorf("session not found")
@@ -194,9 +253,6 @@ func (r *Runtime) RestoreSession(sessionID, workspace string) (*Session, error) 
 	if err := r.initializeSession(session); err != nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	r.Sessions[sessionID] = session
-	r.mu.Unlock()
 	return session, nil
 }
 
@@ -220,6 +276,15 @@ func (r *Runtime) initializeSession(session *Session) error {
 		return err
 	}
 	session.Memory = memory.NewManager(cfg, session.ID, session.Workspace, shortTerm, longTerm, client)
+	initialized := false
+	defer func() {
+		if !initialized {
+			session.Memory.Close()
+		}
+	}()
+	if err := session.restoreVisibleContext(); err != nil {
+		return err
+	}
 	registry := tools.NewRegistry()
 	registry.SetApprover(func(summary string) bool {
 		return r.requestConfirmation(session, summary)
@@ -314,6 +379,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 		return id
 	}
 	session.ctxMax = client.Caps.MaxContextTokens
+	initialized = true
 	return nil
 }
 
@@ -335,18 +401,23 @@ func (r *Runtime) DeleteSessions(ids []string) ([]string, []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, id := range ids {
+		if r.restoring[id] != nil {
+			skipped = append(skipped, id)
+			continue
+		}
 		session, ok := r.Sessions[id]
 		if !ok {
 			deleted = append(deleted, id)
 			continue
 		}
 		session.mu.Lock()
-		running := session.running
-		session.mu.Unlock()
-		if running {
+		if session.running {
+			session.mu.Unlock()
 			skipped = append(skipped, id)
 			continue
 		}
+		session.removed = true
+		session.mu.Unlock()
 		if session.Memory != nil {
 			session.Memory.Close()
 		}
@@ -357,6 +428,7 @@ func (r *Runtime) DeleteSessions(ids []string) ([]string, []string) {
 }
 
 type TurnResult struct {
+	Code    string
 	RunID   string
 	Answer  string
 	Error   string
@@ -373,84 +445,40 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 		s.runtime.runGate.RLock()
 		defer s.runtime.runGate.RUnlock()
 	}
-	vision := s.Agent != nil && s.Agent.Client != nil && s.Agent.Client.Caps.SupportsVision
-	images, attachmentPaths, attachmentNote, attachmentErr := prepareAttachments(attachments, vision)
-	if attachmentErr != nil {
-		return TurnResult{Status: "failed", Error: attachmentErr.Error()}
-	}
-	if clientMessageID != "" && runID == "" {
-		claimed, created, claimErr := s.ClaimSubmission(clientMessageID, question, attachments)
-		if claimErr != nil {
-			return TurnResult{Status: "failed", Error: "submission_conflict: 该提交 ID 已用于不同内容，请生成新的提交 ID"}
-		}
-		runID = claimed
-		if !created {
-			if receipt := s.SubmissionReceipt(clientMessageID); receipt != nil {
-				if recovery, ok := receipt["recovery"].(map[string]any); ok {
-					return turnResultFromRecovery(recovery)
-				}
-			}
-		}
-	}
-	s.mu.Lock()
-	if s.running {
-		s.mu.Unlock()
-		return TurnResult{Status: "busy", Error: "session is already running"}
-	}
-	s.running = true
-	if runID == "" {
-		runID = "run_" + randomRunID()
-	}
-	s.lastRunID = runID
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.running = false
-		s.cancel = nil
-		s.mu.Unlock()
-	}()
-
-	if emit != nil {
-		emit("run_started", map[string]any{
-			"run_id": runID, "client_message_id": clientMessageID, "seq": 0,
-		})
-	}
-	watermark, _ := s.Version.MaxMessageID()
-	_ = s.Version.AppendMessage("user", question)
-	_ = s.Version.Store.UpdateSessionPreview(s.ID, question)
-	if clientMessageID != "" {
-		s.mu.Lock()
-		if s.submissions == nil {
-			s.submissions = map[string]map[string]any{}
-		}
-		s.submissions[clientMessageID] = map[string]any{
-			"run_id": runID, "session_id": s.ID, "question": question,
-			"client_message_id": clientMessageID, "status": "running",
-			"received_at": time.Now().UTC().Format(time.RFC3339),
-		}
-		s.mu.Unlock()
-	}
-
 	cancelCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s.mu.Lock()
-	s.lastRunID = runID
-	s.cancel = cancel
-	s.mu.Unlock()
-
-	s.mu.Lock()
-	s.emit = emit
-	s.mu.Unlock()
+	admission, err := s.admitTurn(cancelCtx, cancel, question, clientMessageID, runID, attachments, emit)
+	if err != nil {
+		return rejection(err)
+	}
+	runID = admission.id
+	if admission.previous != nil {
+		if emit != nil {
+			emit("message_ack", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0, "recovery": admission.previous})
+			if admission.previous["execution_active"] != true {
+				emit("done", cloneMap(admission.previous))
+			}
+		}
+		return turnResultFromRecovery(admission.previous)
+	}
 	defer func() {
 		s.mu.Lock()
-		s.emit = nil
+		s.running, s.cancel, s.emit, s.runDone = false, nil, nil, nil
+		s.completion.recovery = s.lastRecovery
+		close(s.completion.ready)
+		s.completion = nil
 		s.mu.Unlock()
 	}()
-	seq := 0
-	persist := func(eventType string, payload map[string]any) {
-		seq++
-		_ = s.Version.Store.RecordEvent(s.ID, runID, int64(seq), eventType, payload, 0)
+	if emit != nil {
+		if clientMessageID != "" {
+			emit("message_ack", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
+		}
+		emit("run_started", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
 	}
+	images, attachmentPaths, attachmentNote := admission.images, admission.paths, admission.note
+	_ = s.Version.Store.UpdateSessionPreview(s.ID, question)
+	journal := s.Version.Store.NewRunJournal(s.ID, runID)
+	seq := 0
 	if s.Agent != nil && s.Skill == "" && s.SkillRouter != nil {
 		_ = s.SkillRouter(question)
 	}
@@ -458,6 +486,7 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 		s.Agent.Images = images
 		s.Agent.AttachmentNote = attachmentNote
 		defer func() {
+			s.Agent.OnEvent = nil
 			s.Agent.Images = nil
 			s.Agent.AttachmentNote = ""
 		}()
@@ -473,30 +502,34 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 			if name == "" {
 				return
 			}
+			seq++
 			persistName := name
+			persistPayload := payload
 			if name == "tool_call" || name == "tool_result" {
 				persistName = "tool_start"
 				if name == "tool_result" {
 					persistName = "tool_done"
 				}
-				persistPayload := cloneMap(payload)
+				persistPayload = cloneMap(payload)
 				if _, ok := persistPayload["name"]; !ok {
 					persistPayload["name"] = payload["tool_name"]
 				}
 				if _, ok := persistPayload["id"]; !ok {
 					persistPayload["id"] = payload["tool_call_id"]
 				}
-				persist(persistName, persistPayload)
-			} else {
-				persist(persistName, payload)
 			}
 			if emit != nil {
-				emit(name, payload)
+				frame := cloneMap(payload)
+				frame["run_id"] = runID
+				frame["seq"] = seq
+				emit(name, frame)
 			}
+			journal.Append(seq, persistName, event.StepID, persistPayload)
 		}
 	}
 
 	result, err := s.Agent.Run(cancelCtx, question)
+	journalErr := journal.Close()
 	answer := ""
 	if result != nil && result.Answer != nil {
 		answer = *result.Answer
@@ -512,13 +545,6 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 	} else if answer == "" {
 		status = "empty_answer"
 	}
-	if answer != "" {
-		_ = s.Version.AppendMessage("assistant", answer)
-	}
-	messages, _ := s.Version.AllMessages()
-	_, commitErr := s.Version.CommitWithWatermark(question, answer, len(messages), watermark)
-	persisted := commitErr == nil
-	_ = s.Version.UpdateStats(s.Agent.TotalUsage.InputTokens, s.Agent.TotalUsage.OutputTokens, s.Agent.StepCount)
 	failureCode := ""
 	nextAction := ""
 	if status == "failed" || status == "empty_answer" {
@@ -527,9 +553,14 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 	recovery := map[string]any{
 		"run_id": runID, "session_id": s.ID, "question": question, "answer": answer,
 		"status": status, "reason": "", "detail": errorText, "journal": []string{},
-		"persisted": persisted, "save_error": "", "started": true,
+		"persisted": true, "save_error": "", "started": true,
 		"execution_active": false, "failure_code": failureCode, "next_action": nextAction,
 	}
+	if journalErr != nil {
+		recovery["timeline_error"] = journalErr.Error()
+	}
+	s.saveTurn(recovery)
+	persisted, _ := recovery["persisted"].(bool)
 	s.mu.Lock()
 	s.lastRecovery = recovery
 	if clientMessageID != "" && s.submissions != nil {
@@ -539,7 +570,6 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 		}
 	}
 	s.mu.Unlock()
-	_ = s.Version.Store.RecordEvent(s.ID, runID, -2, "run_recovery", recovery, 0)
 	if emit != nil {
 		if answer != "" || errorText == "" {
 			answerPayload := cloneMap(recovery)
@@ -584,11 +614,14 @@ func (s *Session) LastRunID() string {
 }
 
 func (r *Runtime) CancelRun(runID string) bool {
+	if runID == "" {
+		return false
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, session := range r.Sessions {
-		if session.LastRunID() == runID {
-			return session.CancelRun()
+		if _, matched := session.CancelMatchingRun(runID, ""); matched {
+			return true
 		}
 	}
 	return false
@@ -597,11 +630,33 @@ func (r *Runtime) CancelRun(runID string) bool {
 func (s *Session) CancelRun() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.cancelLocked()
+}
+
+func (s *Session) cancelLocked() bool {
 	if !s.running || s.cancel == nil {
 		return false
 	}
 	s.cancel()
 	return true
+}
+
+func (s *Session) CancelMatchingRun(runID, clientMessageID string) (string, bool) {
+	if runID == "" && clientMessageID == "" {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if runID != "" && s.lastRunID != runID {
+		return "", false
+	}
+	if clientMessageID != "" && s.submissions[clientMessageID]["run_id"] != s.lastRunID {
+		return "", false
+	}
+	if !s.cancelLocked() {
+		return "", false
+	}
+	return s.lastRunID, true
 }
 
 func (s *Session) ContextMax() int {
@@ -639,7 +694,10 @@ func (r *Runtime) RecordAudit(entries []tools.AuditEntry) {
 }
 
 func (r *Runtime) RecentSessions(limit, offset int, query string) ([]store.Session, bool, error) {
-	sessions, err := r.MemoryStore.FindRecentSessions("*", limit+1, query, offset)
+	return r.RecentSessionsContext(context.Background(), limit, offset, query)
+}
+func (r *Runtime) RecentSessionsContext(ctx context.Context, limit, offset int, query string) ([]store.Session, bool, error) {
+	sessions, err := r.MemoryStore.FindRecentSessionsContext(ctx, "*", limit+1, query, offset)
 	if err != nil {
 		return nil, false, err
 	}

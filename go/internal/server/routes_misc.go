@@ -116,14 +116,23 @@ func (s *Server) handleMemoryShortHistory(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, map[string]any{"messages": []any{}, "count": 0})
 		return
 	}
-	limit := intQuery(r, "limit", 0)
-	messages, err := session.Version.GetMessages(limit)
+	var before int64
+	if raw := r.URL.Query().Get("before_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_before_id", "before_id must be a positive message id")
+			return
+		}
+		before = id
+	}
+	page, err := session.Version.HistoryPage(intQuery(r, "limit", 0), before)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"messages": messages, "count": len(messages), "session_id": session.ID,
+		"messages": page.Messages, "count": len(page.Messages), "session_id": session.ID,
+		"has_more": page.BeforeID != "", "before_id": page.BeforeID,
 	})
 }
 
@@ -570,17 +579,24 @@ func (s *Server) handleVersionLog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"checkpoints": checkpoints, "total": len(checkpoints)})
 }
 
-func (s *Server) handleVersionUndo(w http.ResponseWriter, r *http.Request) {
-	if session, ok := s.sessionFromQuery(r); ok && session.IsRunning() {
-		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
-		return
+func rejectBusyHistoryChange(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, app.ErrSessionRunning) {
+		return false
 	}
+	writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
+	return true
+}
+
+func (s *Server) handleVersionUndo(w http.ResponseWriter, r *http.Request) {
 	session, ok := s.sessionFromQuery(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
 		return
 	}
-	checkpoint, err := session.Version.Undo()
+	checkpoint, err := session.Undo()
+	if rejectBusyHistoryChange(w, err) {
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -589,21 +605,19 @@ func (s *Server) handleVersionUndo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_undo", "no checkpoint to undo")
 		return
 	}
-	s.restoreSessionMemory(session)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "undone", "checkpoint": checkpoint})
 }
 
 func (s *Server) handleVersionRedo(w http.ResponseWriter, r *http.Request) {
-	if session, ok := s.sessionFromQuery(r); ok && session.IsRunning() {
-		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
-		return
-	}
 	session, ok := s.sessionFromQuery(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
 		return
 	}
-	checkpoint, err := session.Version.Redo()
+	checkpoint, err := session.Redo()
+	if rejectBusyHistoryChange(w, err) {
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -612,44 +626,40 @@ func (s *Server) handleVersionRedo(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_redo", "no checkpoint to redo")
 		return
 	}
-	s.restoreSessionMemory(session)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "redone", "checkpoint": checkpoint})
 }
 
 func (s *Server) handleVersionReset(w http.ResponseWriter, r *http.Request) {
-	if session, ok := s.sessionFromQuery(r); ok && session.IsRunning() {
-		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
-		return
-	}
 	session, ok := s.sessionFromQuery(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
 		return
 	}
-	if err := session.Version.Reset(); err != nil {
+	err := session.ResetHistory()
+	if rejectBusyHistoryChange(w, err) {
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
-	session.Memory.ShortTerm.Clear()
 	writeJSON(w, http.StatusOK, map[string]any{"status": "reset"})
 }
 
 func (s *Server) handleVersionJump(w http.ResponseWriter, r *http.Request) {
-	if session, ok := s.sessionFromQuery(r); ok && session.IsRunning() {
-		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
-		return
-	}
 	session, ok := s.sessionFromQuery(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
 		return
 	}
-	checkpoint, err := session.Version.Jump(r.URL.Query().Get("cp_id"))
+	checkpoint, err := session.Jump(r.URL.Query().Get("cp_id"))
+	if rejectBusyHistoryChange(w, err) {
+		return
+	}
 	if err != nil || checkpoint == nil {
 		writeError(w, http.StatusNotFound, "not_found", "checkpoint not found")
 		return
 	}
-	s.restoreSessionMemory(session)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "restored", "checkpoint": checkpoint})
 }
 
@@ -687,16 +697,6 @@ func (s *Server) sessionByPath(r *http.Request) (*app.Session, bool) {
 		return nil, false
 	}
 	return session, true
-}
-
-func (s *Server) restoreSessionMemory(session *app.Session) {
-	if session == nil || session.Memory == nil {
-		return
-	}
-	snapshot, ok := session.Version.RestoreSnapshot(50)
-	if ok {
-		session.Memory.RestoreSnapshot(snapshot)
-	}
 }
 
 func intValue(value any) int {

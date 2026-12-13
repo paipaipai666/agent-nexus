@@ -19,6 +19,7 @@ export interface RunRecovery {
   journal: string[]
   persisted: boolean
   save_error: string
+  timeline_error?: string
   execution_active: boolean
   started: boolean
   failure_code: string
@@ -42,6 +43,7 @@ export function parseRecovery(value: unknown): RunRecovery {
     reason: typeof value.reason === 'string' ? value.reason : '', detail: typeof value.detail === 'string' ? value.detail : '',
     journal: Array.isArray(value.journal) ? value.journal.filter((entry): entry is string => typeof entry === 'string') : [],
     persisted: value.persisted, save_error: typeof value.save_error === 'string' ? value.save_error : '',
+    ...(typeof value.timeline_error === 'string' && value.timeline_error ? { timeline_error: value.timeline_error } : {}),
     execution_active: typeof value.execution_active === 'boolean' ? value.execution_active : status === 'running',
     started: value.started !== false,
     failure_code: typeof value.failure_code === 'string' ? value.failure_code : '',

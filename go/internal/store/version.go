@@ -1,10 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
+	"strconv"
 	"time"
 )
 
@@ -59,26 +62,43 @@ func (m *VersionManager) Commit(question, answer string, messageCount int) (stri
 }
 
 func (m *VersionManager) CommitWithWatermark(question, answer string, messageCount int, watermark int64) (string, error) {
+	return m.commit(question, answer, messageCount, watermark, nil)
+}
+
+type CompletedTurn struct {
+	RunID                            string
+	Recovery                         map[string]any
+	InputTokens, OutputTokens, Steps int
+}
+
+func (m *VersionManager) SaveTurn(question, answer string, turn CompletedTurn) error {
+	_, err := m.commit(question, answer, 0, 0, &turn)
+	return err
+}
+
+func (m *VersionManager) commit(question, answer string, messageCount int, watermark int64, turn *CompletedTurn) (string, error) {
 	raw := make([]byte, 4)
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
 	checkpointID := hex.EncodeToString(raw)
-	parent, err := m.head()
-	if err != nil {
-		return "", err
-	}
-	headCount, hasHeadCount := m.headMessageCount()
-	var parentValue any = nil
-	if parent != "" {
-		parentValue = parent
-	}
 	tx, err := m.Store.DB.Begin()
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
-	if hasHeadCount {
+	var parentValue sql.NullString
+	var head sql.NullInt64
+	err = tx.QueryRow(`SELECT s.head_checkpoint_id,c.message_count FROM conversation_sessions s LEFT JOIN conversation_checkpoints c ON c.id=s.head_checkpoint_id AND c.session_id=s.session_id WHERE s.session_id=?`, m.SessionID).Scan(&parentValue, &head)
+	if err != nil {
+		return "", err
+	}
+	headCount := int(head.Int64)
+	if turn != nil {
+		if err = m.trimAndAppend(tx, head, question, answer); err != nil {
+			return "", err
+		}
+	} else if head.Valid {
 		if watermark > 0 {
 			if _, err := tx.Exec(`DELETE FROM conversation_messages WHERE session_id = ?
 				AND id NOT IN (SELECT id FROM conversation_messages WHERE session_id = ? ORDER BY id LIMIT ?)
@@ -98,17 +118,31 @@ func (m *VersionManager) CommitWithWatermark(question, answer string, messageCou
 			}
 		}
 	}
+
+	if turn != nil || watermark > 0 {
+		if err = tx.QueryRow("SELECT COUNT(*) FROM conversation_messages WHERE session_id=?", m.SessionID).Scan(&messageCount); err != nil {
+			return "", err
+		}
+	}
 	if _, err := tx.Exec(`INSERT INTO conversation_checkpoints
 		(id, session_id, parent_id, stm_snapshot, question, answer, message_count)
 		VALUES (?, ?, ?, '', ?, ?, ?)`, checkpointID, m.SessionID, parentValue, question, answer, messageCount); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(`INSERT OR IGNORE INTO conversation_sessions (session_id, workspace_path, profile)
-		VALUES (?, ?, ?)`, m.SessionID, m.Workspace, m.Profile); err != nil {
-		return "", err
+
+	if turn != nil {
+		data, err := json.Marshal(turn.Recovery)
+		if err != nil {
+			return "", err
+		}
+		if _, err = tx.Exec(`INSERT INTO session_events(session_id,run_id,seq,ts,event_type,payload) VALUES(?,?,-2,?,'run_recovery',?) ON CONFLICT(session_id,run_id,seq) DO UPDATE SET payload=excluded.payload,ts=excluded.ts`, m.SessionID, turn.RunID, float64(time.Now().UnixNano())/1e9, string(data)); err != nil {
+			return "", err
+		}
+		if _, err = tx.Exec(`UPDATE conversation_sessions SET total_input_tokens=?,total_output_tokens=?,step_count=? WHERE session_id=?`, turn.InputTokens, turn.OutputTokens, turn.Steps, m.SessionID); err != nil {
+			return "", err
+		}
 	}
-	if _, err := tx.Exec("UPDATE conversation_sessions SET head_checkpoint_id = ?, updated_at = datetime('now') WHERE session_id = ?",
-		checkpointID, m.SessionID); err != nil {
+	if err := m.setHead(tx, checkpointID, question, answer); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec("DELETE FROM conversation_redo WHERE session_id = ?", m.SessionID); err != nil {
@@ -120,67 +154,99 @@ func (m *VersionManager) CommitWithWatermark(question, answer string, messageCou
 	return checkpointID, nil
 }
 
+func (m *VersionManager) trimAndAppend(tx *sql.Tx, head sql.NullInt64, question, answer string) error {
+	if head.Valid {
+		if _, err := tx.Exec(`DELETE FROM conversation_messages WHERE session_id=? AND id >= (SELECT id FROM conversation_messages WHERE session_id=? ORDER BY id LIMIT 1 OFFSET ?)`, m.SessionID, m.SessionID, head.Int64); err != nil {
+			return err
+		}
+	}
+	add := func(role, content string) error {
+		_, err := tx.Exec("INSERT INTO conversation_messages(session_id,role,content,ts) VALUES(?,?,?,?)", m.SessionID, role, content, float64(time.Now().UnixNano())/1e9)
+		return err
+	}
+	if err := add("user", question); err != nil {
+		return err
+	}
+	if answer != "" {
+		return add("assistant", answer)
+	}
+	return nil
+}
+
 func (m *VersionManager) AppendMessage(role, content string) error {
 	_, err := m.Store.DB.Exec(`INSERT INTO conversation_messages (session_id, role, content, ts)
 		VALUES (?, ?, ?, ?)`, m.SessionID, role, content, float64(time.Now().UnixNano())/1e9)
 	return err
 }
 
-func (m *VersionManager) GetMessages(limit int) ([]map[string]any, error) {
-	headCount, hasHeadCount := m.headMessageCount()
-	effective := limit
-	if hasHeadCount {
-		if effective <= 0 || effective > headCount {
-			effective = headCount
-		}
-	}
-	query := `SELECT role, content, ts FROM conversation_messages WHERE session_id = ? ORDER BY id`
-	args := []any{m.SessionID}
-	if hasHeadCount {
-		query = `SELECT role, content, ts FROM (
-			SELECT id, role, content, ts FROM conversation_messages
-			WHERE session_id = ? ORDER BY id LIMIT ?
-		) ORDER BY id DESC LIMIT ?`
-		args = []any{m.SessionID, headCount, effective}
-	} else if effective > 0 {
-		query = `SELECT role, content, ts FROM conversation_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`
-		args = append(args, effective)
-	}
-	rows, err := m.Store.DB.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	messages := []map[string]any{}
-	for rows.Next() {
-		var role, content string
-		var ts float64
-		if err := rows.Scan(&role, &content, &ts); err != nil {
-			return nil, err
-		}
-		messages = append(messages, map[string]any{"role": role, "content": content, "ts": ts})
-	}
-	if effective > 0 {
-		for left, right := 0, len(messages)-1; left < right; left, right = left+1, right-1 {
-			messages[left], messages[right] = messages[right], messages[left]
-		}
-	}
-	return messages, rows.Err()
+type MessagePage struct {
+	Messages []map[string]any
+	BeforeID string
 }
 
-func (m *VersionManager) headMessageCount() (int, bool) {
-	head, err := m.head()
-	if err != nil || head == "" {
-		return 0, false
+func (m *VersionManager) GetMessages(limit int) ([]map[string]any, error) {
+	page, err := m.HistoryPage(limit, 0)
+	return page.Messages, err
+}
+
+func (m *VersionManager) HistoryPage(limit int, beforeID int64) (MessagePage, error) {
+	page := MessagePage{Messages: []map[string]any{}}
+	tx, err := m.Store.DB.Begin()
+	if err != nil {
+		return page, err
 	}
+	defer tx.Rollback()
 	var count sql.NullInt64
-	if err := m.Store.DB.QueryRow(`SELECT message_count FROM conversation_checkpoints WHERE id = ?`, head).Scan(&count); err != nil {
-		return 0, false
+	err = tx.QueryRow(`SELECT c.message_count FROM conversation_sessions s
+ JOIN conversation_checkpoints c ON c.session_id=s.session_id AND c.id=s.head_checkpoint_id
+ WHERE s.session_id=?`, m.SessionID).Scan(&count)
+	if err != nil && err != sql.ErrNoRows {
+		return page, err
 	}
-	if !count.Valid {
-		return 0, false
+	if count.Valid {
+		var hidden int64
+		err = tx.QueryRow(`SELECT id FROM conversation_messages WHERE session_id=? ORDER BY id LIMIT 1 OFFSET ?`, m.SessionID, count.Int64).Scan(&hidden)
+		if err != nil && err != sql.ErrNoRows {
+			return page, err
+		}
+		if err == nil && (beforeID == 0 || hidden < beforeID) {
+			beforeID = hidden
+		}
 	}
-	return int(count.Int64), true
+	query := `SELECT id,role,content,ts FROM conversation_messages WHERE session_id=?`
+	args := []any{m.SessionID}
+	if beforeID > 0 {
+		query += " AND id<?"
+		args = append(args, beforeID)
+	}
+	if limit > 0 {
+		query += " ORDER BY id DESC LIMIT ?"
+		args = append(args, int64(limit)+1)
+	} else {
+		query += " ORDER BY id"
+	}
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if limit > 0 && len(page.Messages) == limit {
+			page.BeforeID = page.Messages[limit-1]["id"].(string)
+			break
+		}
+		var id int64
+		var role, content string
+		var ts float64
+		if err := rows.Scan(&id, &role, &content, &ts); err != nil {
+			return page, err
+		}
+		page.Messages = append(page.Messages, map[string]any{"id": strconv.FormatInt(id, 10), "role": role, "content": content, "ts": ts})
+	}
+	if limit > 0 {
+		slices.Reverse(page.Messages)
+	}
+	return page, rows.Err()
 }
 
 func (m *VersionManager) AllMessages() ([]map[string]any, error) {
@@ -313,7 +379,13 @@ func (m *VersionManager) redoIDs() ([]string, error) {
 	return ids, rows.Err()
 }
 
-func (m *VersionManager) replaceRedo(ids []string) error {
+func (m *VersionManager) setHead(tx *sql.Tx, id, question, answer string) error {
+	_, err := tx.Exec("UPDATE conversation_sessions SET head_checkpoint_id = ?, preview = ?, updated_at = datetime('now') WHERE session_id = ?",
+		id, truncatePreview(cmp.Or(question, answer), 100), m.SessionID)
+	return err
+}
+
+func (m *VersionManager) moveHead(target map[string]any, ids []string) error {
 	tx, err := m.Store.DB.Begin()
 	if err != nil {
 		return err
@@ -328,13 +400,12 @@ func (m *VersionManager) replaceRedo(ids []string) error {
 			return err
 		}
 	}
+	question, _ := target["question"].(string)
+	answer, _ := target["answer"].(string)
+	if err := m.setHead(tx, target["id"].(string), question, answer); err != nil {
+		return err
+	}
 	return tx.Commit()
-}
-
-func (m *VersionManager) setHead(id *string) error {
-	_, err := m.Store.DB.Exec("UPDATE conversation_sessions SET head_checkpoint_id = ?, updated_at = datetime('now') WHERE session_id = ?",
-		id, m.SessionID)
-	return err
 }
 
 func (m *VersionManager) Undo() (map[string]any, error) {
@@ -350,12 +421,12 @@ func (m *VersionManager) Undo() (map[string]any, error) {
 	if err != nil || parent == nil {
 		return nil, err
 	}
-	redo, _ := m.redoIDs()
-	redo = append(redo, current["id"].(string))
-	if err := m.replaceRedo(redo); err != nil {
+	redo, err := m.redoIDs()
+	if err != nil {
 		return nil, err
 	}
-	if err := m.setHead(&parentID); err != nil {
+	redo = append(redo, current["id"].(string))
+	if err := m.moveHead(parent, redo); err != nil {
 		return nil, err
 	}
 	return parent, nil
@@ -371,10 +442,7 @@ func (m *VersionManager) Redo() (map[string]any, error) {
 	if err != nil || checkpoint == nil {
 		return nil, err
 	}
-	if err := m.replaceRedo(redo[:len(redo)-1]); err != nil {
-		return nil, err
-	}
-	if err := m.setHead(&checkpointID); err != nil {
+	if err := m.moveHead(checkpoint, redo[:len(redo)-1]); err != nil {
 		return nil, err
 	}
 	return checkpoint, nil
@@ -385,7 +453,10 @@ func (m *VersionManager) Jump(checkpointID string) (map[string]any, error) {
 	if err != nil || target == nil || target["session_id"] != m.SessionID {
 		return nil, err
 	}
-	current, _ := m.currentHead()
+	current, err := m.currentHead()
+	if err != nil {
+		return nil, err
+	}
 	if current != nil && current["id"] == checkpointID {
 		return target, nil
 	}
@@ -400,31 +471,23 @@ func (m *VersionManager) Jump(checkpointID string) (map[string]any, error) {
 			break
 		}
 	}
-	redo, _ := m.redoIDs()
+	redo, err := m.redoIDs()
+	if err != nil {
+		return nil, err
+	}
 	if index >= 0 {
 		bypassed := []string{}
 		for _, checkpoint := range chain[:index] {
 			bypassed = append(bypassed, checkpoint["id"].(string))
 		}
-		if err := m.replaceRedo(append(redo, bypassed...)); err != nil {
-			return nil, err
-		}
+		redo = append(redo, bypassed...)
 	} else {
-		reachable := false
-		for _, id := range redo {
-			if id == checkpointID {
-				reachable = true
-				break
-			}
-		}
-		if !reachable {
+		if !slices.Contains(redo, checkpointID) {
 			return nil, nil
 		}
-		if err := m.replaceRedo(nil); err != nil {
-			return nil, err
-		}
+		redo = nil
 	}
-	if err := m.setHead(&checkpointID); err != nil {
+	if err := m.moveHead(target, redo); err != nil {
 		return nil, err
 	}
 	return target, nil
@@ -445,7 +508,7 @@ func (m *VersionManager) Reset() error {
 	if _, err := tx.Exec("DELETE FROM conversation_redo WHERE session_id = ?", m.SessionID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("UPDATE conversation_sessions SET head_checkpoint_id = NULL WHERE session_id = ?", m.SessionID); err != nil {
+	if _, err := tx.Exec("UPDATE conversation_sessions SET head_checkpoint_id = NULL, preview = '' WHERE session_id = ?", m.SessionID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -463,47 +526,24 @@ func (m *VersionManager) HeadMessageCount() (int, bool) {
 }
 
 func (m *VersionManager) RestoreSnapshot(maxMessages int) (string, bool) {
+	snapshot, err := m.VisibleSnapshot(maxMessages)
+	return snapshot, err == nil && snapshot != ""
+}
+
+func (m *VersionManager) VisibleSnapshot(limit int) (string, error) {
 	head, err := m.currentHead()
-	if err != nil || head == nil {
-		return "", false
-	}
-	if snapshot, ok := head["stm_snapshot"].(string); ok && snapshot != "" {
-		return snapshot, true
-	}
-	messageCount := 0
-	switch value := head["message_count"].(type) {
-	case int64:
-		messageCount = int(value)
-	case int:
-		messageCount = value
-	}
-	if messageCount <= 0 {
-		return "", false
-	}
-	limit := messageCount
-	if maxMessages > 0 && maxMessages < limit {
-		limit = maxMessages
-	}
-	rows, err := m.Store.DB.Query(`SELECT role, content, ts FROM conversation_messages
-		WHERE session_id = ? ORDER BY id LIMIT ?`, m.SessionID, limit)
 	if err != nil {
-		return "", false
+		return "", err
 	}
-	defer rows.Close()
-	messages := []map[string]any{}
-	for rows.Next() {
-		var role, content string
-		var ts float64
-		if err := rows.Scan(&role, &content, &ts); err != nil {
-			return "", false
-		}
-		messages = append(messages, map[string]any{"role": role, "content": content, "ts": ts})
+	if stored, ok := head["stm_snapshot"].(string); ok && stored != "" {
+		return stored, nil
+	}
+	messages, err := m.GetMessages(limit)
+	if err != nil || len(messages) == 0 {
+		return "", err
 	}
 	raw, err := json.Marshal(map[string]any{"messages": messages, "summary": ""})
-	if err != nil {
-		return "", false
-	}
-	return string(raw), true
+	return string(raw), err
 }
 
 func (m *VersionManager) MaxMessageID() (int64, error) {

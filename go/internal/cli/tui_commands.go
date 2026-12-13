@@ -87,22 +87,27 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		}
 		return fmt.Sprintf("%v", m.session.Recovery()), true
 	case "/undo":
-		checkpoint, err := m.session.Version.Undo()
-		if err != nil || checkpoint == nil {
+		checkpoint, err := m.session.Undo()
+		if err != nil {
+			return err.Error(), true
+		}
+		if checkpoint == nil {
 			return "no checkpoint to undo", true
 		}
 		return "undone: " + fmt.Sprint(checkpoint["id"]), true
 	case "/redo":
-		checkpoint, err := m.session.Version.Redo()
-		if err != nil || checkpoint == nil {
+		checkpoint, err := m.session.Redo()
+		if err != nil {
+			return err.Error(), true
+		}
+		if checkpoint == nil {
 			return "no checkpoint to redo", true
 		}
 		return "redone: " + fmt.Sprint(checkpoint["id"]), true
 	case "/reset":
-		if err := m.session.Version.Reset(); err != nil {
+		if err := m.session.ResetHistory(); err != nil {
 			return err.Error(), true
 		}
-		m.session.Memory.ShortTerm.Clear()
 		m.lines = nil
 		return "session history reset", true
 	case "/compact":

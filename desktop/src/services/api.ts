@@ -203,9 +203,9 @@ export const api = {
   getSessions: () =>
     request<{ sessions: Array<{ session_id: string; skill: string | null }> }>('/api/sessions'),
 
-  getRecentSessions: (limit = 5, query = '', offset = 0) =>
+  getRecentSessions: (limit = 5, query = '', offset = 0, signal?: AbortSignal) =>
     request<{ sessions: Array<{ session_id: string; created_at: string; updated_at: string; last_message_at: string; preview: string; profile: string | null; workspace_path: string }>; count: number; has_more?: boolean }>(
-      `/api/sessions/recent?limit=${limit}${query.trim() ? `&query=${encodeURIComponent(query.trim())}` : ''}${offset ? `&offset=${offset}` : ''}`
+      `/api/sessions/recent?limit=${limit}${query.trim() ? `&query=${encodeURIComponent(query.trim())}` : ''}${offset ? `&offset=${offset}` : ''}`, { signal }
     ),
 
   restoreSession: (sessionId: string) =>
@@ -286,8 +286,11 @@ export const api = {
   listShortMemories: () =>
     request<{ messages: Array<{ role: string; content: string }>; count: number }>('/api/memory/short'),
 
-  listSessionHistory: (limit = 0, sessionId?: string) =>
-    request<{ messages: Array<{ role: string; content: string; ts?: number }>; count: number; session_id?: string }>(`/api/memory/short/history?limit=${limit}${sessionId ? `&session_id=${sessionId}` : ''}`),
+  listSessionHistory: (limit = 0, sessionId?: string, beforeId?: string, signal?: AbortSignal) =>
+    request<{ messages: Array<{ id?: string; role: string; content: string; ts?: number }>; count: number; session_id?: string; has_more?: boolean; before_id?: string }>(
+      '/api/memory/short/history',
+      { query: { limit: String(limit), ...(sessionId && { session_id: sessionId }), ...(beforeId && { before_id: beforeId }) }, signal },
+    ),
 
   runReflection: (days = 7, maxMemories = 50) =>
     request<{ patterns_found: number; patterns_saved: number; memories_reviewed: number; error?: string; reason?: string }>(`/api/memory/reflect?days=${days}&max_memories=${maxMemories}`, { method: 'POST' }),

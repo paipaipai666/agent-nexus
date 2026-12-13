@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -303,12 +302,14 @@ func (m *Manager) execute(hook Loaded, event string, payload map[string]any) (Re
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr
-	if err := command.Start(); err != nil {
+	stop, release, err := startHookProcess(command)
+	if err != nil {
 		record.Outcome = "error"
 		record.Stderr = err.Error()
 		record.DurationMS = float64(time.Since(start).Milliseconds())
 		return record, false, "", nil
 	}
+	defer release()
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
 	select {
@@ -333,23 +334,16 @@ func (m *Manager) execute(hook Loaded, event string, payload map[string]any) (Re
 		}
 		return record, false, contextText, updated
 	case <-time.After(time.Duration(timeout * float64(time.Second))):
-		terminateProcess(command)
+		stop()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
 		record.Outcome = "timeout"
 		record.Stderr = "timeout after " + formatFloat(timeout) + "s"
 		record.DurationMS = float64(time.Since(start).Milliseconds())
 		return record, false, "", nil
 	}
-}
-
-func terminateProcess(command *exec.Cmd) {
-	if command == nil || command.Process == nil {
-		return
-	}
-	if runtime.GOOS == "windows" {
-		_ = exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(command.Process.Pid)).Run()
-		return
-	}
-	_ = command.Process.Kill()
 }
 
 func isInterceptable(event string) bool {

@@ -6,12 +6,14 @@ import { parseSubagentEvent, type SubagentStatus } from '../../services/subagent
 import { useCollaborationStore } from '../../services/collaborationStore'
 import { getChatDraft, saveChatDraft } from '../../services/chatDrafts'
 import { getPendingSubmission, savePendingSubmission, getRecoveryCopy, saveRecoveryCopy, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
+import { prependHistoryPage, type HistoryPage } from '../../utils/historyTransform'
 
 export interface Message {
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool'
   content: string
   runId?: string
+  clientMessageId?: string
   toolName?: string
   toolCallId?: string
   toolStatus?: 'running' | 'done' | 'error'
@@ -22,6 +24,7 @@ export interface Message {
   attachments?: AttachmentRef[]
   reaction?: { emoji: string; comment: string }
   timestamp: Date
+  timestampEstimated?: boolean
 }
 
 
@@ -52,6 +55,9 @@ interface ConfirmationRequest {
 interface SessionState {
   sessionId: string
   messages: Message[]
+  historyLoaded?: boolean
+  historyReaction?: Message['reaction']
+  historyBefore?: string
   step: { process: Message[]; answer: Message | null } | null
   isRunning: boolean
   currentRunId: string | null
@@ -133,6 +139,8 @@ export interface SessionManagerContextType {
   setTodoCount: (count: number) => void
 
   messages: Message[]
+  historyBefore?: string
+  applyHistoryPage: (sid: string, page: HistoryPage, next?: string, before?: string, reload?: boolean) => void
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>
   isRunning: boolean
   currentRunId: string | null
@@ -183,6 +191,7 @@ const SessionContext = createContext<SessionManagerContextType>({
 
   messages: [],
   setMessages: () => {},
+  applyHistoryPage: () => {},
   isRunning: false,
   currentRunId: null,
   confirmRequest: null,
@@ -241,6 +250,8 @@ export default function SessionManager({ children }: { children: ReactNode }) {
   const queueTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const confirmationTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const recoveryGenerations = useRef(new Map<string, number>())
+  const recoveredAnswers = useRef(new Map<string, string>())
+  const replayCompletions = useRef(new Map<string, string>())
 
 
   const updateSession = useCallback((sessionId: string, updater: (prev: SessionState) => SessionState) => {
@@ -335,11 +346,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     }, 15000))
   }, [clearSubmissionTimer, setPending])
 
-  const applyRecovery = useCallback((sid: string, recovery: RunRecovery, reconcile = false) => {
+  const applyRecovery = useCallback((sid: string, recovery: RunRecovery, reconcile = false, submissionId?: string) => {
     if (recovery.session_id !== sid) throw new Error('任务恢复信息属于其他会话')
-    let storageNotice: string | null = null
+    let storageNotice: string | null = recovery.timeline_error ? '事件记录不完整，断线回放可能缺少部分内容。' : null
     try { saveRecoveryCopy(recovery) } catch { storageNotice = '无法保存本地副本，请复制当前结果并检查磁盘空间。' }
     if (reconcile && !recovery.execution_active) {
+      if (recovery.answer) recoveredAnswers.current.set(sid, recovery.run_id)
       tokenBuffers.current.delete(sid)
       const frame = tokenFlushRefs.current.get(sid)
       if (frame) { cancelAnimationFrame(frame); tokenFlushRefs.current.delete(sid) }
@@ -348,7 +360,8 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     }
     updateSession(sid, prev => {
       let next = prev
-      if (reconcile && !recovery.execution_active) {
+      const fromDisk = submissionId && recovery.persisted && !prev.messages.some(m => m.clientMessageId === submissionId)
+      if (reconcile && !recovery.execution_active && !fromDisk) {
         next = commitStep(prev, { answerContent: recovery.answer || undefined })
         let lastUser = -1
         for (let index = next.messages.length - 1; index >= 0; index--) {
@@ -378,12 +391,14 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         const receipt = await api.getSubmissionReceipt(sid, pending.id)
         if ((recoveryGenerations.current.get(sid) ?? 0) !== generation || pendingSubmissions.current.get(sid)?.id !== pending.id) return
         const recovery = parseRecovery(receipt.recovery)
-        applyRecovery(sid, recovery, true)
+        applyRecovery(sid, recovery, true, pending.id)
         setPending(sid, null)
       } else {
         const result = await api.getSessionRecovery(sid)
         if ((recoveryGenerations.current.get(sid) ?? 0) !== generation || result.recovery == null) return
-        applyRecovery(sid, parseRecovery(result.recovery), true)
+        const recovery = parseRecovery(result.recovery)
+        const active = sessionsRef.current.get(sid)
+        applyRecovery(sid, recovery, !recovery.persisted || active?.currentRunId === recovery.run_id || !!active?.step)
       }
     } catch (error) {
       if ((recoveryGenerations.current.get(sid) ?? 0) !== generation) return
@@ -409,7 +424,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     updateSession(sid, prev => ({
       ...prev,
       step: null,
-      messages: [...prev.messages, { id: `u-${getSessionCounter(sid)}`, role: 'user', content: text, attachments, timestamp: new Date() }],
+      messages: [...prev.messages, { id: `u-${getSessionCounter(sid)}`, clientMessageId: pending.id, role: 'user', content: text, attachments, timestamp: new Date() }],
       isRunning: false,
       recovery: null,
       recoveryNotice: null,
@@ -570,11 +585,13 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       wsPool.on(sid, 'message_ack', data => {
         const pending = pendingSubmissions.current.get(sid)
         if (pending && data.client_message_id === pending.id && data.recovery) {
-          applyRecovery(sid, parseRecovery(data.recovery), true)
+          applyRecovery(sid, parseRecovery(data.recovery), true, pending.id)
           setPending(sid, null)
         }
       }),
-      wsPool.on(sid, 'cancelled', () => { void refreshSessionRecovery(sid) }),
+      wsPool.on(sid, 'cancelled', data => {
+        if (data.matched !== false && data.status !== 'not_running') void refreshSessionRecovery(sid)
+      }),
       wsPool.on(sid, 'thinking', (data) => {
         const thought = (data.content || '').trim()
         if (!thought) return
@@ -690,6 +707,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         })
       }),
       wsPool.on(sid, 'token', (data) => {
+        if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
         const conn = wsPool.getConnection(sid)
         if (conn) {
           if (typeof data.tok_seq === 'number' && data.tok_seq > 0 && data.tok_seq <= conn.lastCursor) return
@@ -741,6 +759,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         }
       }),
       wsPool.on(sid, 'answer', (data) => {
+        if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
         if (data.status && data.session_id) applyRecovery(sid, parseRecovery(data))
         const flushRef = tokenFlushRefs.current.get(sid)
         if (flushRef) { cancelAnimationFrame(flushRef); tokenFlushRefs.current.delete(sid) }
@@ -768,11 +787,11 @@ export default function SessionManager({ children }: { children: ReactNode }) {
             const finalAnswer = answer
               ? [{ ...answer, content: finalContent }]
               : finalContent
-                ? [{ id: `a-${getSessionCounter(sid)}`, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
+                ? [{ id: `a-${getSessionCounter(sid)}`, runId: data.run_id, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
                 : []
             messages = [...prev.messages, ...process, ...finalAnswer]
           } else if (finalContent) {
-            messages = [...prev.messages, { id: `a-${getSessionCounter(sid)}`, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
+            messages = [...prev.messages, { id: `a-${getSessionCounter(sid)}`, runId: data.run_id, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
           } else {
             messages = prev.messages
           }
@@ -809,6 +828,17 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         })
       }),
       wsPool.on(sid, 'done', (data) => {
+        if (data.recovery) {
+          const run = wsPool.getConnection(sid)?.runId
+          if (!run || data.run_id !== run || data.session_id !== sid || replayCompletions.current.get(sid) === run || pendingSubmissions.current.has(sid)) return
+          const recovery = parseRecovery(data.recovery)
+          if (recovery.session_id !== sid || recovery.run_id !== run || recovery.execution_active) return
+          replayCompletions.current.set(sid, run)
+          applyRecovery(sid, recovery, true)
+        } else {
+          flushTokenBuffer(sid)
+        }
+        recoveryGenerations.current.set(sid, (recoveryGenerations.current.get(sid) ?? 0) + 1)
         currentReasoningIds.current.set(sid, null)
         stepAnswerIds.current.set(sid, null)
         updateSession(sid, prev => {
@@ -1006,10 +1036,29 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       console.log('[setMessages] Session:', sid, 'msgs:', newMessages.length)
       currentReasoningIds.current.set(sid, null)
       stepAnswerIds.current.set(sid, null)
-      return { ...prev, messages: newMessages, step: null }
+      return {
+        ...prev, messages: newMessages, step: null,
+        ...(!newMessages.length && { historyBefore: undefined, historyReaction: undefined, historyLoaded: false }),
+      }
     })
   }, [updateSession])
 
+
+  const applyHistoryPage = useCallback((sid: string, page: HistoryPage, next?: string, before?: string, reload?: boolean) => {
+    updateSession(sid, prev => {
+      if (before && before !== prev.historyBefore) return prev
+      if (!before && !reload && prev.historyLoaded) return prev
+      if (reload && (prev.isRunning || prev.step)) return prev
+      const current = reload ? { messages: [] } : { messages: prev.messages, leadingReaction: prev.historyReaction }
+      const merged = prependHistoryPage(page, current, !before)
+      const animatedIds = new Set(prev.animatedIds)
+      for (const row of page.messages) animatedIds.add(row.id)
+      return {
+        ...prev, animatedIds, messages: merged.messages, historyLoaded: true, historyBefore: next,
+        historyReaction: next ? merged.leadingReaction : undefined,
+      }
+    })
+  }, [updateSession])
 
   const activeState = activeSessionId ? sessions.get(activeSessionId) : null
 
@@ -1029,6 +1078,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       setTodoCount: handleSetTodoCount,
       messages: activeState ? flattenState(activeState) : [],
       setMessages: handleSetMessages,
+      historyBefore: activeState?.historyBefore, applyHistoryPage,
       isRunning: activeState?.isRunning ?? false,
       currentRunId: activeState?.currentRunId ?? null,
       pendingSubmission: activeState?.pendingSubmission ?? null,

@@ -67,7 +67,8 @@ class WebSocketPool {
         } else if (data.run_id && conn.runId && data.run_id !== conn.runId) {
           return
         }
-        if (typeof data.seq === 'number' && data.seq > conn.lastEventSeq) {
+        if (typeof data.seq === 'number' && data.seq > 0) {
+          if (data.run_id === conn.runId && data.seq <= conn.lastEventSeq) return
           conn.lastEventSeq = data.seq
         }
         this.emit(sessionId, data.type, data)

@@ -5,10 +5,12 @@ package tools
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -186,6 +188,10 @@ func newRestrictedToken() (windows.Token, error) {
 	if admins != nil {
 		disabled = append(disabled, windows.SIDAndAttributes{Sid: admins})
 	}
+	restrictions, err := inheritedRestrictions(base)
+	if err != nil {
+		return 0, fmt.Errorf("read restricted SIDs: %w", err)
+	}
 	var restricted windows.Token
 	result, _, callErr := windowsCreateRestrictedToken.Call(
 		uintptr(base),
@@ -193,14 +199,16 @@ func newRestrictedToken() (windows.Token, error) {
 		uintptr(len(disabled)),
 		uintptr(unsafe.Pointer(&disabled[0])),
 		0, 0,
-		0, 0,
+		uintptr(len(restrictions)), uintptr(unsafe.Pointer(unsafe.SliceData(restrictions))),
 		uintptr(unsafe.Pointer(&restricted)),
 	)
+	runtime.KeepAlive(restrictions)
+	runtime.KeepAlive(disabled)
 	if result == 0 {
 		if callErr == nil {
 			return 0, fmt.Errorf("CreateRestrictedToken failed")
 		}
-		return 0, callErr
+		return 0, fmt.Errorf("CreateRestrictedToken: %w", callErr)
 	}
 	lowSID, err := windows.StringToSid("S-1-16-4096")
 	if err != nil {
@@ -252,4 +260,40 @@ func resumeWindowsProcess(handle windows.Handle) error {
 		return fmt.Errorf("resume sandbox process failed: 0x%x", status)
 	}
 	return nil
+}
+
+func inheritedRestrictions(token windows.Token) ([]windows.SIDAndAttributes, error) {
+	var size uint32
+	err := windows.GetTokenInformation(token, windows.TokenRestrictedSids, nil, 0, &size)
+	if err == nil || size == 0 {
+		return nil, fmt.Errorf("missing restricted SID information: %v", err)
+	}
+	if err != windows.ERROR_INSUFFICIENT_BUFFER {
+		return nil, err
+	}
+	raw := make([]byte, size)
+	if err := windows.GetTokenInformation(token, windows.TokenRestrictedSids, &raw[0], size, &size); err != nil {
+		return nil, err
+	}
+	return restrictedSIDList(raw[:size])
+}
+
+func restrictedSIDList(raw []byte) ([]windows.SIDAndAttributes, error) {
+	if len(raw) < 4 {
+		return nil, fmt.Errorf("missing restricted SID count")
+	}
+	count := binary.LittleEndian.Uint32(raw)
+	if count == 0 {
+		return nil, nil
+	}
+	const start = int(unsafe.Offsetof(windows.Tokengroups{}.Groups))
+	const itemSize = int(unsafe.Sizeof(windows.SIDAndAttributes{}))
+	if len(raw) < start || count > uint32((len(raw)-start)/itemSize) {
+		return nil, fmt.Errorf("truncated restricted SID list")
+	}
+	groups := unsafe.Slice((*windows.SIDAndAttributes)(unsafe.Pointer(&raw[start])), count)
+	for i := range groups {
+		groups[i].Attributes = 0
+	}
+	return groups, nil
 }

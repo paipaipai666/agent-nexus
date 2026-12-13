@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"strings"
+
+	"agentnexus/internal/store"
 )
 
 func failureAdvice(detail string) (string, string) {
@@ -21,6 +23,26 @@ func failureAdvice(detail string) (string, string) {
 	}
 }
 
+func ReplayFrame(sid string, event store.TimelineEvent) map[string]any {
+	frame := cloneMap(event.Payload)
+	kind := event.EventType
+	if kind == "tool_start" || kind == "tool_done" {
+		if kind == "tool_start" {
+			kind = "tool_call"
+		} else {
+			kind = "tool_result"
+		}
+		if frame["tool_name"] == nil {
+			frame["tool_name"] = frame["name"]
+		}
+		if frame["tool_call_id"] == nil {
+			frame["tool_call_id"] = frame["id"]
+		}
+	}
+	frame["type"], frame["run_id"], frame["session_id"], frame["seq"], frame["ts"] = kind, event.RunID, sid, event.Seq, event.TS
+	return frame
+}
+
 func (s *Session) Recovery() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -31,7 +53,7 @@ func (s *Session) Recovery() map[string]any {
 	for key, value := range s.lastRecovery {
 		copy[key] = value
 	}
-	copy["execution_active"] = s.running
+	copy["execution_active"] = s.running && copy["status"] == "running"
 	return copy
 }
 
@@ -49,33 +71,87 @@ func (s *Session) SubmissionReceipt(clientMessageID string) map[string]any {
 	return copy
 }
 
+func (s *Session) saveTurn(rec map[string]any) {
+	id, _ := rec["run_id"].(string)
+	question, _ := rec["question"].(string)
+	answer, _ := rec["answer"].(string)
+	rec["persisted"], rec["save_error"] = true, ""
+	err := s.Version.SaveTurn(question, answer, store.CompletedTurn{RunID: id, Recovery: rec, InputTokens: s.Agent.TotalUsage.InputTokens, OutputTokens: s.Agent.TotalUsage.OutputTokens, Steps: s.Agent.StepCount})
+	if err != nil {
+		rec["persisted"], rec["save_error"] = false, err.Error()
+		if journalErr := s.Version.Store.RecordEvent(s.ID, id, -2, "run_recovery", rec, 0); journalErr != nil {
+			rec["save_error"] = errors.Join(err, journalErr).Error()
+		}
+	}
+}
+
 func (s *Session) RetrySave() (map[string]any, error) {
 	s.mu.Lock()
-	recovery := map[string]any{}
-	for key, value := range s.lastRecovery {
-		recovery[key] = value
+	defer s.mu.Unlock()
+	if s.running {
+		return nil, errBusy
 	}
-	s.mu.Unlock()
-	if len(recovery) == 0 {
+	if len(s.lastRecovery) == 0 {
 		return nil, errors.New("run_not_found")
 	}
-	if persisted, _ := recovery["persisted"].(bool); persisted {
-		return recovery, nil
+	rec := cloneMap(s.lastRecovery)
+	if rec["persisted"] != true {
+		s.saveTurn(rec)
+		s.lastRecovery = rec
+		for _, receipt := range s.submissions {
+			if receipt["run_id"] == rec["run_id"] {
+				receipt["recovery"] = rec
+			}
+		}
 	}
-	question, _ := recovery["question"].(string)
-	answer, _ := recovery["answer"].(string)
-	messages, _ := s.Version.AllMessages()
-	if _, err := s.Version.Commit(question, answer, len(messages)); err != nil {
-		recovery["persisted"] = false
-		recovery["save_error"] = err.Error()
-	} else {
-		recovery["persisted"] = true
-		recovery["save_error"] = ""
+	return cloneMap(rec), nil
+}
+
+func (s *Session) restoreVisibleContext() error {
+	data, err := s.Version.VisibleSnapshot(50)
+	if err != nil {
+		return err
 	}
+	if data == "" {
+		s.Memory.ShortTerm.Clear()
+		return nil
+	}
+	if !s.Memory.RestoreSnapshot(data) {
+		return errors.New("invalid session snapshot")
+	}
+	return nil
+}
+
+func (s *Session) moveHead(move func() (map[string]any, error)) (map[string]any, error) {
 	s.mu.Lock()
-	s.lastRecovery = recovery
-	s.mu.Unlock()
-	return recovery, nil
+	defer s.mu.Unlock()
+	if s.running {
+		return nil, ErrSessionRunning
+	}
+	cp, err := move()
+	if err != nil || cp == nil {
+		return cp, err
+	}
+	return cp, s.restoreVisibleContext()
+}
+
+func (s *Session) Undo() (map[string]any, error) { return s.moveHead(s.Version.Undo) }
+func (s *Session) Redo() (map[string]any, error) { return s.moveHead(s.Version.Redo) }
+func (s *Session) Jump(id string) (map[string]any, error) {
+	return s.moveHead(func() (map[string]any, error) { return s.Version.Jump(id) })
+}
+
+func (s *Session) ResetHistory() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		return ErrSessionRunning
+	}
+	if err := s.Version.Reset(); err != nil {
+		return err
+	}
+	s.Memory.ShortTerm.Clear()
+	return nil
 }
 
 func (s *Session) TokenSnapshot() map[string]any {

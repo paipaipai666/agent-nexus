@@ -57,6 +57,7 @@ export default function Sidebar() {
   const queryRef = useRef(query)
   queryRef.current = query
   const requestId = useRef(0)
+  const recentRequest = useRef<AbortController | null>(null)
   const loadedCount = useRef(0)
   const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<SidebarError | null>(null)
@@ -71,7 +72,7 @@ export default function Sidebar() {
   useEffect(() => {
     requestId.current++
     const timer = window.setTimeout(() => void loadRecentSessions(), query ? 200 : 0)
-    return () => { window.clearTimeout(timer); requestId.current++ }
+    return () => { window.clearTimeout(timer); requestId.current++; recentRequest.current?.abort() }
   }, [query])
 
   useEffect(() => {
@@ -85,12 +86,15 @@ export default function Sidebar() {
   }, [])
 
   const loadRecentSessions = async (append = false) => {
+    recentRequest.current?.abort()
+    const controller = new AbortController()
+    recentRequest.current = controller
     const id = ++requestId.current
     const offset = append ? loadedCount.current : 0
     setLoading(true)
     setError(previous => previous?.kind === 'delete' ? previous : null)
     try {
-      const response = await api.getRecentSessions(50, queryRef.current, offset)
+      const response = await api.getRecentSessions(50, queryRef.current, offset, controller.signal)
       if (id !== requestId.current) return
       const incoming = response.sessions.filter(s => s.preview && s.preview.trim())
       loadedCount.current = offset + response.sessions.length

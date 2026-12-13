@@ -35,13 +35,8 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 		t.Fatalf("workspace file = %q err=%v", data, err)
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	outside := filepath.Join(home, "agentnexus-sandbox-outside.txt")
-	_ = os.Remove(outside)
-	defer os.Remove(outside)
+	home := t.TempDir()
+	outside := filepath.Join(home, "outside.txt")
 	blocked, err := runNative(`echo outside>"`+outside+`"`, workDir, 30)
 	if err != nil {
 		t.Fatalf("sandbox: %v", err)
@@ -53,28 +48,23 @@ func TestWindowsNativeSandboxRunsAndBlocksOutsideWrite(t *testing.T) {
 		t.Fatalf("outside file exists: %v", err)
 	}
 
-	secret := filepath.Join(home, "agentnexus-sandbox-secret.txt")
-	if err := os.WriteFile(secret, []byte("secret\n"), 0o644); err != nil {
-		t.Logf("skipping read isolation check: %v", err)
-	} else {
-		defer os.Remove(secret)
-		icacls, _ := exec.LookPath("icacls")
-		user, userErr := currentUserSID()
-		if icacls == "" || userErr != nil {
-			t.Logf("skipping read isolation check: icacls or user SID unavailable")
-		} else if output, err := exec.Command(icacls, secret, "/inheritance:r", "/grant:r", "*"+user+":(F)").CombinedOutput(); err != nil {
-			t.Logf("skipping read isolation check: %s %v", output, err)
-		} else {
-			acl, _ := exec.Command(icacls, secret).CombinedOutput()
-			t.Logf("read fixture SID=%s ACL=%s", user, acl)
-			readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
-			if err != nil {
-				t.Fatalf("sandbox: %v", err)
-			}
-			if strings.Contains(readBlocked, "secret") || strings.Contains(readBlocked, "exit_code: 0") {
-				t.Fatalf("outside read succeeded: %s", readBlocked)
-			}
-		}
+	secret := filepath.Join(home, "private.txt")
+	if err := os.WriteFile(secret, []byte("private-fixture\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	user, err := currentUserSID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("icacls", secret, "/inheritance:r", "/grant:r", "*"+user+":(F)").Run(); err != nil {
+		t.Fatal("protect read fixture", err)
+	}
+	readBlocked, err := runNative(`type "`+secret+`"`, workDir, 30)
+	if err != nil {
+		t.Fatalf("sandbox: %v", err)
+	}
+	if strings.Contains(readBlocked, "private-fixture") || strings.Contains(readBlocked, "exit_code: 0") {
+		t.Fatal("outside read succeeded")
 	}
 }
 

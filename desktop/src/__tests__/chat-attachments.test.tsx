@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act, waitFor, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom'
 import { useEffect } from 'react'
 
 class MockWebSocket {
@@ -105,6 +105,8 @@ async function renderChat(path: string, probe: ProbeState) {
           <Route path="/chat/:sessionId" element={<ChatPage />} />
         </Routes>
         <Probe />
+        <Link to="/chat/history-a">open a</Link>
+        <Link to="/chat/history-b">open b</Link>
       </MemoryRouter>
     </smMod.default>,
   )
@@ -126,6 +128,236 @@ afterEach(() => {
   cleanup()
   delete window.electronAPI
   vi.unstubAllGlobals()
+})
+
+describe('ChatPage history', () => {
+  it('prepends a delayed first page without dropping a live step, a repeated question or the cursor', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'live', restored: true })
+    let finish!: (page: unknown) => void
+    apiOverrides.listSessionHistory = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ messages: [{ id: '1', role: 'user', content: 'first' }] })
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/live', probe)
+    await waitFor(() => expect(apiOverrides.listSessionHistory).toHaveBeenCalled())
+    await userEvent.click(screen.getByTestId('send-warmup'))
+    await act(async () => {
+      lastWs()._receive({ type: 'run_started', run_id: 'current' })
+      lastWs()._receive({ type: 'token', run_id: 'current', content: 'draft' })
+      finish({ messages: [
+        { id: '2', role: 'user', content: 'warmup', ts: 1700000000 },
+        { id: '3', role: 'assistant', content: 'prior', ts: 1700000001 },
+      ], has_more: true, before_id: '2' })
+    })
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'prior', 'warmup', 'draft'])
+    expect(probe.messages[1].role).toBe('assistant')
+    await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+    expect(probe.messages.map(m => m.content)).toEqual(['first', 'warmup', 'prior', 'warmup', 'draft'])
+    expect(probe.isRunning).toBe(true)
+  }, 15000)
+
+  it('retries the first page, merging just the already persisted live turn even for identical prompts and answers', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'overlap', restored: true })
+    const history = vi.fn().mockRejectedValueOnce(new Error('offline'))
+    apiOverrides.listSessionHistory = history
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/overlap', probe)
+    await screen.findByText(/加载会话历史失败/)
+    await userEvent.click(screen.getByTestId('send-warmup'))
+    await act(async () => {
+      lastWs()._receive({ type: 'run_started', run_id: 'current' })
+      lastWs()._receive({ type: 'answer', run_id: 'current', content: 'same' })
+      lastWs()._receive({ type: 'done', run_id: 'current', persisted: true })
+    })
+    const ts = Date.now() / 1000
+    history.mockResolvedValueOnce({ messages: [
+      { id: '3', role: 'user', content: 'warmup', ts: ts - 100 },
+      { id: '4', role: 'assistant', content: 'same', ts: ts - 100 },
+      { id: '5', role: 'user', content: 'warmup', ts },
+      { id: '6', role: 'assistant', content: 'same', ts },
+    ], has_more: true, before_id: '3' })
+    await userEvent.click(screen.getByRole('button', { name: '重试加载会话历史' }))
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'same', 'warmup', 'same'])
+    expect(screen.queryByText(/加载会话历史失败/)).toBeNull()
+    expect(screen.getByRole('button', { name: '加载更早的消息' })).toBeInTheDocument()
+    expect(apiOverrides.restoreSession).toHaveBeenCalledTimes(1)
+  }, 15000)
+
+  it('applies a reaction to the correct earlier user across multiple pages and keeps tool order', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'reaction', restored: true })
+    apiOverrides.listSessionHistory = vi.fn()
+      .mockResolvedValueOnce({ messages: [
+        { id: '4', role: 'tool', content: 'Action: express_reaction[{"reaction":"like"}]' },
+        { id: '5', role: 'assistant', content: 'answer' },
+        { id: '6', role: 'user', content: 'next' },
+      ], has_more: true, before_id: '4' })
+      .mockResolvedValueOnce({ messages: [
+        { id: '3', role: 'tool', content: 'Action: read[{}]\nObservation: second' },
+      ], has_more: true, before_id: '3' })
+      .mockResolvedValueOnce({ messages: [
+        { id: '1', role: 'user', content: 'older' },
+        { id: '2', role: 'tool', content: 'Action: read[{}]\nObservation: first' },
+      ] })
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/reaction', probe)
+    await userEvent.click(await screen.findByRole('button', { name: '加载更早的消息' }))
+    await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+    expect(probe.messages.map(m => m.content)).toEqual(['older', 'first', 'second', 'answer', 'next'])
+    expect(probe.messages[0]).toMatchObject({ reaction: { emoji: '👍' } })
+    expect(probe.messages[4]).not.toHaveProperty('reaction')
+  }, 15000)
+
+  it('refetches an interrupted first page when switching back to a session with a local message', async () => {
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    let finish!: (page: unknown) => void
+    const history = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ messages: [{ id: '1', role: 'user', content: 'session b' }] })
+      .mockResolvedValueOnce({ messages: [{ id: '2', role: 'user', content: 'session a' }] })
+    apiOverrides.listSessionHistory = history
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/history-a', probe)
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByTestId('send-warmup'))
+    await userEvent.click(screen.getByText('open b'))
+    await screen.findByText('session b')
+    expect(history.mock.calls[0][3].aborted).toBe(true)
+    await act(async () => finish({ messages: [{ id: '3', role: 'user', content: 'stale' }] }))
+    expect(probe.messages.map(m => m.content)).toEqual(['session b'])
+    await userEvent.click(screen.getByText('open a'))
+    await waitFor(() => expect(probe.messages.map(m => m.content)).toEqual(['session a', 'warmup']))
+    expect(history).toHaveBeenCalledTimes(3)
+  }, 15000)
+
+  it('uses the checkpoint page when a restored submission receipt arrives before history', async () => {
+    localStorage.setItem('agentnexus.pending.receipt', JSON.stringify({ id: 'p', text: 'q', delivery: 'sent', attachments: [] }))
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'receipt', restored: true })
+    let finish!: (page: unknown) => void
+    apiOverrides.listSessionHistory = vi.fn(() => new Promise(resolve => { finish = resolve }))
+    apiOverrides.getSubmissionReceipt = vi.fn().mockResolvedValue({ recovery: {
+      run_id: 'r', session_id: 'receipt', question: 'q', answer: 'saved', status: 'finished', persisted: true,
+    } })
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/receipt', probe)
+    await waitFor(() => expect(apiOverrides.getSubmissionReceipt).toHaveBeenCalledWith('receipt', 'p'))
+    await act(async () => finish({ messages: [
+      { id: '1', role: 'user', content: 'q' }, { id: '2', role: 'assistant', content: 'saved' },
+    ] }))
+    expect(probe.messages.map(m => m.content)).toEqual(['q', 'saved'])
+    expect(localStorage.getItem('agentnexus.pending.receipt')).toBeNull()
+  }, 15000)
+
+  it('leaves a live run alone when a prior cancellation did not match', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'unmatched', restored: true })
+    apiOverrides.getSessionRecovery = vi.fn().mockResolvedValueOnce({ recovery: null }).mockResolvedValue({ recovery: {
+      session_id: 'unmatched', run_id: 'previous', question: 'q', answer: 'stale', status: 'finished', persisted: true,
+    } })
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/unmatched', probe)
+    await waitFor(() => expect(apiOverrides.getSessionRecovery).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      lastWs()._receive({ type: 'run_started', run_id: 'current' })
+      lastWs()._receive({ type: 'cancelled', status: 'not_running', matched: false })
+    })
+    expect(probe.isRunning).toBe(true)
+    expect(apiOverrides.getSessionRecovery).toHaveBeenCalledTimes(1)
+  }, 15000)
+
+  it('uses only the matching resume completion, overrides the partial draft once and ignores stale recovery', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'resume', restored: true })
+    let resolveStatus!: (status: unknown) => void
+    const status = vi.fn().mockResolvedValueOnce({ recovery: null })
+      .mockImplementationOnce(() => new Promise(resolve => { resolveStatus = resolve }))
+    apiOverrides.getSessionRecovery = status
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/resume', probe)
+    await waitFor(() => expect(status).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByTestId('send-warmup'))
+    const recovery = {
+      run_id: 'active', session_id: 'resume', question: 'warmup', answer: 'complete',
+      status: 'finished', persisted: true, execution_active: false, timeline_error: 'incomplete',
+    }
+    const done = { type: 'done', session_id: 'resume', run_id: 'active', recovery }
+    await act(async () => {
+      lastWs()._receive({ type: 'run_started', run_id: 'active' })
+      lastWs()._receive({ type: 'token', run_id: 'active', seq: 1, content: 'partial' })
+      lastWs().onopen?.(new Event('open'))
+      lastWs()._receive({ ...done, recovery: { ...recovery, run_id: 'other' } })
+      lastWs()._receive({ ...done, recovery: { ...recovery, session_id: 'other' } })
+    })
+    expect(probe.isRunning).toBe(true)
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'partial'])
+    await act(async () => {
+      lastWs()._receive({ type: 'token', run_id: 'active', seq: 2, content: ' buffered' })
+      lastWs()._receive(done)
+      lastWs()._receive(done)
+      resolveStatus({ recovery: { ...recovery, answer: '', status: 'running', execution_active: true, persisted: false } })
+    })
+    expect(probe.isRunning).toBe(false)
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'complete'])
+    expect(screen.getByText(/事件记录不完整/)).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('agentnexus.recovery.resume')!)).toMatchObject(recovery)
+  }, 15000)
+
+  it('does not append a second assistant when terminal recovery precedes the replay tail', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'tail', restored: true })
+    const recovery = {
+      run_id: 'active', session_id: 'tail', question: 'warmup', answer: 'full answer',
+      status: 'finished', persisted: true, execution_active: false,
+    }
+    const status = vi.fn().mockResolvedValueOnce({ recovery: null }).mockResolvedValueOnce({ recovery })
+    apiOverrides.getSessionRecovery = status
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/tail', probe)
+    await waitFor(() => expect(status).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByTestId('send-warmup'))
+    await act(async () => {
+      lastWs()._receive({ type: 'run_started', run_id: 'active' })
+      lastWs()._receive({ type: 'token', run_id: 'active', seq: 1, content: 'full' })
+    })
+    await act(async () => lastWs().onopen?.(new Event('open')))
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'full answer'])
+    await act(async () => {
+      lastWs()._receive({ type: 'token', run_id: 'active', seq: 2, content: ' answer' })
+      lastWs()._receive({ type: 'done', session_id: 'tail', run_id: 'active', recovery })
+    })
+    expect(probe.messages.map(m => m.content)).toEqual(['warmup', 'full answer'])
+  }, 15000)
+
+  it('keeps checkpoint history authoritative when recovery finishes first', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'branch', restored: true })
+    let resolvePage!: (page: unknown) => void
+    apiOverrides.listSessionHistory = vi.fn().mockImplementation(() => new Promise(resolve => { resolvePage = resolve }))
+    apiOverrides.getSessionRecovery = vi.fn().mockResolvedValue({ recovery: {
+      run_id: 'later', session_id: 'branch', question: 'undone', answer: 'old branch',
+      status: 'finished', persisted: true, execution_active: false, timeline_error: 'event write failed',
+    } })
+    const probe = { messages: [] as ProbeState['messages'], isRunning: false }
+    await renderChat('/chat/branch', probe)
+    await waitFor(() => expect(apiOverrides.getSessionRecovery).toHaveBeenCalled())
+    await act(async () => resolvePage({ messages: [{ role: 'user', id: '1', content: 'visible branch' }] }))
+    expect(probe.messages.map(m => m.content)).toEqual(['visible branch'])
+    await screen.findByText(/事件记录不完整/)
+  }, 15000)
+
+  it('requests a bounded page and prepends older rows once without replacing live messages', async () => {
+    apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'history-test', restored: true })
+    const message = (id: string, content: string) => ({ id, content, role: 'user' })
+    const history = vi.fn().mockResolvedValueOnce({ messages: [message('3', 'latest')], has_more: true, before_id: '3' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ messages: [message('1', 'oldest'), message('3', 'latest')], has_more: false })
+    apiOverrides.listSessionHistory = history
+    const probe = { messages: [] as ProbeState['messages'], isRunning: false }
+    await renderChat('/chat/history-test', probe)
+    await screen.findByText('latest')
+    expect(history.mock.calls[0].slice(0, 2)).toEqual([50, 'history-test'])
+    await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+    await screen.findByText(/加载会话历史失败/)
+    expect(screen.getByText('latest')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+    await screen.findByText('oldest')
+    expect(history.mock.calls[2].slice(0, 3)).toEqual([50, 'history-test', '3'])
+    expect(probe.messages.map(m => m.content)).toEqual(['oldest', 'latest'])
+    expect(screen.queryByRole('button', { name: '加载更早的消息' })).toBeNull()
+  }, 15000)
 })
 
 describe('ChatPage attachments', () => {
