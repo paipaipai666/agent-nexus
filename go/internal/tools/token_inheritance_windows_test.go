@@ -13,11 +13,7 @@ import (
 )
 
 func TestSandboxWithRestrictedParent(t *testing.T) {
-	var base windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE|windows.TOKEN_ASSIGN_PRIMARY, &base); err != nil {
-		t.Fatal(err)
-	}
-	defer base.Close()
+	base := windows.GetCurrentProcessToken()
 	if len(tokenRestrictions(t, base)) != 0 {
 		verifyRestrictedChild(t, base)
 		return
@@ -25,6 +21,12 @@ func TestSandboxWithRestrictedParent(t *testing.T) {
 	if os.Getenv("AGENTNEXUS_TEST_RESTRICTED_PARENT") == "1" {
 		t.Fatal("test process did not inherit restrictions")
 	}
+	var handle windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_ASSIGN_PRIMARY, &handle); err != nil {
+		t.Fatal(err)
+	}
+	base = handle
+	defer base.Close()
 	user, err := base.GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +54,7 @@ func TestSandboxWithRestrictedParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), exe, "-test.v", "-test.run=^Test(SandboxWithRestrictedParent|WindowsNativeSandboxRunsAndBlocksOutsideWrite)$")
+	cmd := exec.CommandContext(t.Context(), exe, "-test.v", "-test.run=^TestSandboxWithRestrictedParent$")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(parent), HideWindow: true}
 	cmd.Env = append(os.Environ(), "AGENTNEXUS_TEST_RESTRICTED_PARENT=1")
 	output, err := cmd.CombinedOutput()

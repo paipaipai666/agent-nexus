@@ -175,13 +175,13 @@ func prepareLowIntegrityWorkspace(workDir string) error {
 
 func newRestrictedToken() (windows.Token, error) {
 	var base windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ALL_ACCESS, &base); err != nil {
-		return 0, err
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_ASSIGN_PRIMARY|windows.TOKEN_ADJUST_DEFAULT, &base); err != nil {
+		return 0, fmt.Errorf("open process token: %w", err)
 	}
 	defer base.Close()
 	user, err := base.GetTokenUser()
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("get token user: %w", err)
 	}
 	admins, _ := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	disabled := []windows.SIDAndAttributes{{Sid: user.User.Sid}}
@@ -218,7 +218,7 @@ func newRestrictedToken() (windows.Token, error) {
 	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: lowSID, Attributes: windows.SE_GROUP_INTEGRITY}}
 	if err := windows.SetTokenInformation(restricted, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
 		restricted.Close()
-		return 0, err
+		return 0, fmt.Errorf("set low integrity: %w", err)
 	}
 	return restricted, nil
 }
