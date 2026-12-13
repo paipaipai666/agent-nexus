@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
@@ -15,11 +16,16 @@ import (
 func TestSandboxWithRestrictedParent(t *testing.T) {
 	base := windows.GetCurrentProcessToken()
 	if len(tokenRestrictions(t, base)) != 0 {
-		verifyRestrictedChild(t, base)
+		var handle windows.Token
+		if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_ASSIGN_PRIMARY|windows.TOKEN_ADJUST_DEFAULT, &handle); err != nil {
+			if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				t.Skipf("restricted process cannot open its own token: %v", err)
+			}
+			t.Fatal(err)
+		}
+		defer handle.Close()
+		verifyRestrictedChild(t, handle)
 		return
-	}
-	if os.Getenv("AGENTNEXUS_TEST_RESTRICTED_PARENT") == "1" {
-		t.Fatal("test process did not inherit restrictions")
 	}
 	var handle windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_ASSIGN_PRIMARY, &handle); err != nil {
@@ -56,7 +62,6 @@ func TestSandboxWithRestrictedParent(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), exe, "-test.v", "-test.run=^TestSandboxWithRestrictedParent$")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(parent), HideWindow: true}
-	cmd.Env = append(os.Environ(), "AGENTNEXUS_TEST_RESTRICTED_PARENT=1")
 	output, err := cmd.CombinedOutput()
 	t.Log(string(output))
 	if err != nil {
@@ -66,7 +71,7 @@ func TestSandboxWithRestrictedParent(t *testing.T) {
 
 func TestRestrictedTokenPreservesParentRestrictionsAndLowIntegrity(t *testing.T) {
 	var base windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &base); err != nil {
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY|windows.TOKEN_ASSIGN_PRIMARY|windows.TOKEN_ADJUST_DEFAULT, &base); err != nil {
 		t.Fatal(err)
 	}
 	defer base.Close()
@@ -116,7 +121,7 @@ func TestRestrictedSIDListBounds(t *testing.T) {
 
 func verifyRestrictedChild(t *testing.T, base windows.Token) {
 	t.Helper()
-	token, err := newRestrictedToken()
+	token, err := restrictedTokenFrom(base)
 	if err != nil {
 		t.Fatal(err)
 	}

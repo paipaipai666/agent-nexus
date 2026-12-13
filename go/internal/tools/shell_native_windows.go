@@ -179,6 +179,10 @@ func newRestrictedToken() (windows.Token, error) {
 		return 0, fmt.Errorf("open process token: %w", err)
 	}
 	defer base.Close()
+	return restrictedTokenFrom(base)
+}
+
+func restrictedTokenFrom(base windows.Token) (windows.Token, error) {
 	user, err := base.GetTokenUser()
 	if err != nil {
 		return 0, fmt.Errorf("get token user: %w", err)
