@@ -2,11 +2,14 @@ package guard
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -70,21 +73,6 @@ var forbiddenContent = []contentPattern{
 	{"zh_rag", regexp.MustCompile(`检索增强`)},
 }
 
-var skippedDirNames = map[string]bool{
-	".git":              true,
-	"node_modules":      true,
-	"coverage":          true,
-	"build":             true,
-	"dist":              true,
-	"dist-electron":     true,
-	"playwright-report": true,
-	"test-results":      true,
-	".vite":             true,
-	".tools":            true,
-	".lake":             true,
-	"states":            true,
-}
-
 var skippedFileNames = map[string]bool{
 	"package-lock.json": true,
 	"go.sum":            true,
@@ -122,7 +110,6 @@ var whitelistedPaths = map[string]bool{
 }
 
 var whitelistedPrefixes = []string{
-	"log/",
 	".audit/",
 	".codegraph/",
 	".benchmarks/",
@@ -204,6 +191,21 @@ func isWhitelisted(rel string) bool {
 	return false
 }
 
+func trackedFiles(t *testing.T, root string) []string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
+	if err != nil {
+		t.Fatalf("list tracked files: %v", err)
+	}
+	files := []string{}
+	for _, rel := range strings.Split(string(out), "\x00") {
+		if rel != "" {
+			files = append(files, rel)
+		}
+	}
+	return files
+}
+
 func truncateLine(line string) string {
 	runes := []rune(line)
 	if len(runes) <= maxReportedLineLength {
@@ -215,36 +217,24 @@ func truncateLine(line string) string {
 func TestRepositoryHasNoRemovedStackContent(t *testing.T) {
 	root := repoRoot(t)
 	violations := []string{}
-	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	for _, rel := range trackedFiles(t, root) {
+		if isWhitelisted(rel) || skippedFileNames[path.Base(rel)] || skippedExtensions[strings.ToLower(path.Ext(rel))] {
+			continue
+		}
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		info, err := os.Stat(abs)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			return err
-		}
-		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		if rel == "" {
-			rel = "."
-		}
-		if entry.IsDir() {
-			if skippedDirNames[entry.Name()] || isWhitelisted(rel+"/") {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if skippedFileNames[entry.Name()] || skippedExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
-			return nil
-		}
-		if isWhitelisted(rel) {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
+			t.Fatalf("stat %s: %v", rel, err)
 		}
 		if info.Size() > maxScannedFileSize {
-			return nil
+			continue
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(abs)
 		if err != nil {
-			return err
+			t.Fatalf("read %s: %v", rel, err)
 		}
 		for index, line := range strings.Split(string(raw), "\n") {
 			scanned := strings.ReplaceAll(line, "vector-effect", "")
@@ -255,10 +245,6 @@ func TestRepositoryHasNoRemovedStackContent(t *testing.T) {
 				}
 			}
 		}
-		return nil
-	})
-	if walkErr != nil {
-		t.Fatalf("walk repository: %v", walkErr)
 	}
 	if len(violations) == 0 {
 		return
