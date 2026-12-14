@@ -63,9 +63,7 @@ experiments/
 **/.codegraph/
 **/paper/
 .research_tmp/
-log/prompt-*/call-lock.bin
-log/prompt-*/last-call.txt
-log/prompt-*/started/
+/log/
 desktop/test-results/
 desktop/playwright-report/
 desktop/blob-report/

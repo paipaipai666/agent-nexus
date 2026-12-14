@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.938" timestamp="2026-11-02T10:33:12.707431+08:00" hostname="WangRuPai"><testcase classname="tests.unit.test_tui_presentation" name="test_structured_tool_diff_is_readable_and_raw_output_remains_available" time="0.367"><failure message="AssertionError: assert '失败' in '▸ 读取网页 · 已完成'&#10; +  where '▸ 读取网页 · 已完成' = str(Content('▸ 读取网页 · 已完成'))&#10; +    where Content('▸ 读取网页 · 已完成') = render()&#10; +      where render = Label(id='tool-name').render&#10; +        where Label(id='tool-name') = query_one('#tool-name')&#10; +          where query_one = ToolCall().query_one">tests\unit\test_tui_presentation.py:42: in test_structured_tool_diff_is_readable_and_raw_output_remains_available
-    assert "失败" in str(failed.query_one("#tool-name").render())
-E   AssertionError: assert '失败' in '▸ 读取网页 · 已完成'
-E    +  where '▸ 读取网页 · 已完成' = str(Content('▸ 读取网页 · 已完成'))
-E    +    where Content('▸ 读取网页 · 已完成') = render()
-E    +      where render = Label(id='tool-name').render
-E    +        where Label(id='tool-name') = query_one('#tool-name')
-E    +          where query_one = ToolCall().query_one</failure></testcase></testsuite></testsuites>
