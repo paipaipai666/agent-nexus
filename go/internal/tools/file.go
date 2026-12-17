@@ -38,6 +38,7 @@ type Toolkit struct {
 	NonInteractive bool
 	Todo           *TodoList
 	Memory         *memory.Manager
+	VisibleHistory func() ([]map[string]any, error)
 	ExtraPaths     []string
 }
 

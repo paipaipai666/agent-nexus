@@ -39,6 +39,17 @@ func normalizePrompt(t *testing.T, value any, root string) any {
 	return out
 }
 
+func TestPreferencePromptScopeAndConsent(t *testing.T) {
+	for _, thinking := range []bool{false, true} {
+		rules := SystemRules(thinking)
+		for _, part := range []string{"scope=workspace", "category=preference", "用户确认", "reply.language"} {
+			if !strings.Contains(rules, part) {
+				t.Errorf("rules thinking=%v missing %q", thinking, part)
+			}
+		}
+	}
+}
+
 func TestPromptParity(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	os.Unsetenv("TERM_PROGRAM")

@@ -248,6 +248,20 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 	if len(args) > 0 {
 		action = args[0]
 	}
+	if action == "read" || action == "write" {
+		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+			return "usage: /memory read|write on|off"
+		}
+		manager := m.session.Memory
+		read, write := manager.CanRead(), manager.CanWrite()
+		if action == "read" {
+			read = args[1] == "on"
+		} else {
+			write = args[1] == "on"
+		}
+		manager.SetAccess(read, write)
+		return fmt.Sprintf("memory read=%t write=%t", read, write)
+	}
 	longTerm, err := m.runtime.LongTermMemory()
 	if err != nil {
 		return err.Error()
@@ -270,11 +284,14 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 		}
 		return "memory cleared"
 	case "reflect":
+		if !m.session.Memory.CanRead() || !m.session.Memory.CanWrite() {
+			return "memory is paused"
+		}
 		days := 30
 		if len(args) > 1 {
 			days, _ = strconv.Atoi(args[1])
 		}
-		return fmt.Sprintf("%v", m.runtime.ReflectMemory(days, 50))
+		return fmt.Sprintf("%v", m.runtime.ReflectWorkspace(m.session.Workspace, days, 50))
 	default:
 		results, _ := longTerm.ListRecent(10)
 		lines := []string{}

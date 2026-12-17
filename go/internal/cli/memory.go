@@ -33,6 +33,7 @@ func openMemoryCLI() (*memory.LongTerm, *store.MemoryStore, func(), error) {
 
 func newMemoryCommand() *cobra.Command {
 	command := &cobra.Command{Use: "memory", Short: "记忆管理"}
+	command.AddCommand(newPreferencesCommand())
 	command.AddCommand(newMemoryListCommand())
 	command.AddCommand(newMemoryClearCommand())
 	command.AddCommand(newMemoryProjectCommand())
@@ -78,7 +79,7 @@ func newMemoryListCommand() *cobra.Command {
 func newMemoryClearCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "clear",
-		Short: "清空所有长期记忆。",
+		Short: "清空所有工作区的长期记录、偏好和提案，保留对话和项目文件。",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			longTerm, _, closeFn, err := openMemoryCLI()
 			if err != nil {
@@ -126,7 +127,11 @@ func newMemoryPendingCommand() *cobra.Command {
 				return err
 			}
 			defer closeFn()
-			rows, err := longTerm.ListPending("pending", limit)
+			workspace, err := store.NormalizeWorkspace(".")
+			if err != nil {
+				return err
+			}
+			rows, err := longTerm.ListPending("pending", limit, workspace)
 			if err != nil {
 				return err
 			}
@@ -134,9 +139,24 @@ func newMemoryPendingCommand() *cobra.Command {
 				fmt.Println("No pending memories")
 				return nil
 			}
+			active, err := memory.NewPreferences(longTerm.DB, longTerm.DB, workspace).List(cmd.Context())
+			if err != nil {
+				return err
+			}
 			fmt.Println("Pending Memories (quarantine)")
 			for _, row := range rows {
-				fmt.Printf("#%v [%v/%v] %v\n", row["id"], row["scope"], row["category"], row["content"])
+				fmt.Printf("#%v [%v/%v %v] %v\n", row["id"], row["scope"], row["category"], row["kind"], row["content"])
+				fmt.Printf("  来源 %v %v\n", row["source"], row["source_ids"])
+				if row["scope"] == "project" {
+					fmt.Printf("  确认后写入共享文件 .agentnexus/，标签 %v\n", row["context"])
+				}
+				if row["source"] == "preference" {
+					for _, v := range active {
+						if v.Scope == row["scope"] && v.Key == row["kind"] {
+							fmt.Printf("  将替换「%s」\n", v.Body)
+						}
+					}
+				}
 			}
 			return nil
 		},
@@ -160,13 +180,31 @@ func newMemoryApproveCommand() *cobra.Command {
 				return err
 			}
 			defer closeFn()
+			workspace, err := store.NormalizeWorkspace(".")
+			if err != nil {
+				return err
+			}
+			row, err := longTerm.GetPending(id)
+			if err != nil {
+				return err
+			}
+			if row == nil || row["workspace_path"] != "" && row["workspace_path"] != workspace {
+				return fmt.Errorf("no such proposal in this workspace")
+			}
+			if row["source"] == "preference" {
+				v, err := memory.NewPreferences(longTerm.DB, longTerm.DB, workspace).Approve(id)
+				if err != nil {
+					return err
+				}
+				fmt.Printf("Approved %s %s\n", v.Scope, v.Key)
+				return nil
+			}
 			result, err := longTerm.ApprovePending(id)
 			if err != nil {
 				return err
 			}
 			if result["status"] == "error" {
-				fmt.Println(result["error"])
-				os.Exit(1)
+				return fmt.Errorf("%v", result["error"])
 			}
 			fmt.Printf("✓ Approved pending memory #%d (%v)\n", id, result["scope"])
 			return nil
@@ -193,9 +231,12 @@ func newMemoryRejectCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if pending == nil {
-				fmt.Printf("pending id %d not found\n", id)
-				os.Exit(1)
+			workspace, err := store.NormalizeWorkspace(".")
+			if err != nil {
+				return err
+			}
+			if pending == nil || pending["workspace_path"] != "" && pending["workspace_path"] != workspace {
+				return fmt.Errorf("no such proposal in this workspace")
 			}
 			if err := longTerm.SetPendingStatus(id, "rejected"); err != nil {
 				return err

@@ -24,6 +24,7 @@ type WireToolCall struct {
 }
 
 type Message struct {
+	Private          bool           `json:"-"`
 	Role             string         `json:"role"`
 	Content          any            `json:"content"`
 	ToolCalls        []WireToolCall `json:"tool_calls,omitempty"`

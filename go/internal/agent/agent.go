@@ -50,7 +50,7 @@ type Agent struct {
 	ContextRecorder     func(step int, messages []domain.Message)
 	Images              []map[string]any
 	Inbox               <-chan InboxMessage
-	memoryContext       string
+	memoryContext       memory.TurnMemory
 }
 
 type InboxMessage struct {
@@ -166,7 +166,7 @@ func (a *Agent) onInit(ctx *react.Context, _ *react.Event) []react.Event {
 	ctx.Run.Strategy = react.SelectStrategy(a.Client.Tracker, a.Client.Caps)
 	if a.Memory != nil {
 		a.Memory.Append("user", ctx.Run.Question, nil)
-		a.memoryContext = a.Memory.InitSession(ctx.Run.Question)
+		a.memoryContext = a.Memory.ForTurn(a.context())
 	}
 	ctx.Tool.Tools = a.toolsFor(ctx.Run.Strategy)
 	ctx.Tool.ToolsDesc = a.Registry.AvailableDescription(a.AgentID)
@@ -217,6 +217,9 @@ inboxDrained:
 		responseFormat = map[string]any{"type": "json_object"}
 	case react.StrategyPromptJSON:
 		appendJSONSection(messages)
+	}
+	if a.Memory != nil && ctx.Run.CurrentStep == 1 {
+		a.Memory.RecordUsage(a.memoryContext.Usage)
 	}
 	if a.ContextRecorder != nil {
 		a.ContextRecorder(ctx.Run.CurrentStep, messages)
@@ -473,9 +476,6 @@ func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react
 		_ = start
 	}
 	ctx.Run.JSONRetries = 0
-	if a.Memory != nil && a.Memory.HasNewMemories() {
-		a.memoryContext = a.Memory.RefreshLTMContext(ctx.Run.Question)
-	}
 	if a.Todo != nil && a.Todo.AllDone() {
 		closed := false
 		for _, call := range calls {
@@ -778,7 +778,8 @@ func (a *Agent) buildMessages(ctx *react.Context, question string) []domain.Mess
 		todoContext = a.ToolTodo().FormatContext()
 	}
 	sections := prompts.BuildSections(prompts.Sections{
-		Memory:       a.memoryContext,
+		Memory:       a.memoryContext.Project,
+		Private:      a.memoryContext.Private,
 		Skills:       a.SkillContext,
 		MCP:          a.MCPContext,
 		Conversation: conversation,
@@ -805,7 +806,8 @@ func (a *Agent) buildMessages(ctx *react.Context, question string) []domain.Mess
 	out := make([]domain.Message, 0, len(messages))
 	for _, message := range messages {
 		role, _ := message["role"].(string)
-		out = append(out, domain.Message{Role: role, Content: message["content"]})
+		private, _ := message["private"].(bool)
+		out = append(out, domain.Message{Role: role, Content: message["content"], Private: private})
 	}
 	if len(a.Images) > 0 {
 		for index := len(out) - 1; index >= 0; index-- {

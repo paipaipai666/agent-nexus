@@ -11,6 +11,51 @@ import (
 )
 
 // Ports tests/unit/test_project_memory.py for the Go ProjectMemory CRUD store.
+func TestLegacyReflectionCannotReplaceEvidence(t *testing.T) {
+	_, l := openPortLongTerm(t)
+	id, err := l.Save("a", "keep this evidence", "note", 0.8, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := l.AddPending("legacy reflection", "user", "", "memo", "fact", 0.8, "reflection", []int64{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = l.ApprovePending(proposal)
+	var count int
+	if err := l.DB.QueryRow(`SELECT COUNT(*) FROM long_term_memories WHERE id=? AND superseded_by IS NULL`, id).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("legacy proposal replaced evidence: %v %d", err, count)
+	}
+}
+
+func TestProjectIndexWithOversizedHeader(t *testing.T) {
+	p, err := NewProjectMemory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Root, "MEMORY.md")
+	if err := os.WriteFile(path, []byte(strings.Repeat("custom header\n", 205)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.AddEntry("decision", "keep this decision", ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.FormatContext(), "keep this decision") {
+		t.Fatal("latest decision was dropped")
+	}
+}
+
+func TestProjectMemoryRejectsInvalidLayout(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, projectDirName)
+	if err := os.MkdirAll(filepath.Join(dir, "MEMORY.md"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewProjectMemory(workspace); err == nil {
+		t.Fatal("accepted a directory as memory index")
+	}
+}
+
 func TestProjectMemoryLayoutPort(t *testing.T) {
 	workspace := t.TempDir()
 	project, err := NewProjectMemory(workspace)

@@ -88,8 +88,16 @@ func TestMemorySaveProjectScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("project save: %v", err)
 	}
-	if !strings.Contains(value.(string), "已保存到项目记忆") {
-		t.Fatalf("project save result %q", value)
+	if !strings.Contains(value.(string), "待用户确认") || strings.Contains(mem.InitSession(""), "go test ./...") {
+		t.Fatalf("project memory published before approval: %q", value)
+	}
+	proposals, err := mem.LongTerm.ListPending("pending", 1, workspace)
+	if err != nil || len(proposals) != 1 {
+		t.Fatalf("missing proposal: %v %v", proposals, err)
+	}
+	approved, err := mem.LongTerm.ApprovePending(proposals[0]["id"].(int64))
+	if err != nil || approved["status"] != "approved" {
+		t.Fatalf("approve: %v %v", approved, err)
 	}
 	if mem.Project == nil {
 		t.Fatalf("project memory missing")

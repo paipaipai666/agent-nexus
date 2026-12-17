@@ -212,6 +212,7 @@ func ProjectInstructions(cwd, globalPath string) string {
 }
 
 type Sections struct {
+	Private          string
 	Memory           string
 	Conversation     string
 	Skills           string
@@ -231,6 +232,7 @@ func BuildSections(sections Sections) map[string]string {
 			out[key] = value
 		}
 	}
+	add("private", sections.Private)
 	add("memory", sections.Memory)
 	add("conversation", sections.Conversation)
 	add("skills", sections.Skills)
@@ -249,6 +251,9 @@ var volatileSections = []string{"environment", "todo"}
 
 func AssembleMessages(systemRules, toolsDesc string, sections map[string]string, question, workflowContext string, includeToolsDesc bool) []map[string]any {
 	messages := []map[string]any{{"role": "system", "content": systemRules}}
+	if sections["private"] != "" {
+		messages = append(messages, map[string]any{"role": "system", "content": sections["private"], "private": true})
+	}
 	if sections["memory"] != "" {
 		messages = append(messages, map[string]any{"role": "system", "content": sections["memory"]})
 	}

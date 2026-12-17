@@ -79,6 +79,22 @@ CREATE TABLE IF NOT EXISTS pending_memories (
     created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_memories(status);
+
+CREATE TABLE IF NOT EXISTS active_preferences (
+    workspace_path TEXT NOT NULL,
+    pref_key TEXT NOT NULL,
+    body TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    source_id INTEGER,
+    confirmed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY(workspace_path, pref_key)
+) WITHOUT ROWID;
+
+CREATE TRIGGER IF NOT EXISTS forget_preference_source AFTER DELETE ON long_term_memories
+BEGIN
+    DELETE FROM active_preferences WHERE source_id = OLD.id;
+    UPDATE pending_memories SET status='rejected' WHERE status='pending' AND source='preference' AND source_ids='[' || OLD.id || ']';
+END;
 `
 
 const todoSchema = `

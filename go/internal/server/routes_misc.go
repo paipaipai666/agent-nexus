@@ -39,8 +39,13 @@ func (s *Server) handleMemoryLong(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMemoryClear(w http.ResponseWriter, r *http.Request) {
-	if longTerm, err := s.Runtime.LongTermMemory(); err == nil {
-		_ = longTerm.ClearAll()
+	longTerm, err := s.Runtime.LongTermMemory()
+	if err == nil {
+		err = longTerm.ClearAll()
+	}
+	if err != nil {
+		writeError(w, 500, "clear_failed", err.Error())
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "cleared"})
 }
@@ -68,6 +73,9 @@ func (s *Server) handleMemoryShort(w http.ResponseWriter, r *http.Request) {
 	if id := r.URL.Query().Get("session_id"); id != "" {
 		if found, ok := s.Runtime.GetSession(id); ok {
 			session = found
+		} else {
+			writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+			return
 		}
 	}
 	if session == nil || session.Memory == nil {
@@ -137,12 +145,12 @@ func (s *Server) handleMemoryShortHistory(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleMemoryPending(w http.ResponseWriter, r *http.Request) {
-	longTerm, err := s.Runtime.LongTermMemory()
+	manager, err := s.Runtime.PreferenceManager(r.URL.Query().Get("session_id"))
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"pending": []any{}, "count": 0})
+		writeError(w, 404, "not_found", err.Error())
 		return
 	}
-	rows, err := longTerm.ListPending("pending", intQuery(r, "limit", 50))
+	rows, err := manager.LongTerm.ListPending("pending", intQuery(r, "limit", 50), manager.Workspace)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -726,6 +734,25 @@ func (s *Server) handlePendingApprove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "invalid pending id")
 		return
 	}
+	pending, err := longTerm.GetPending(id)
+	if err != nil || pending == nil {
+		writeError(w, 404, "not_found", "unknown proposal")
+		return
+	}
+	manager, err := s.Runtime.PreferenceManager(r.URL.Query().Get("session_id"))
+	if err != nil || pending["workspace_path"] != manager.Workspace {
+		writeError(w, 404, "not_found", "proposal outside workspace")
+		return
+	}
+	if pending["source"] == "preference" {
+		pref, err := manager.Preferences.Approve(id)
+		if err != nil {
+			writeError(w, 409, "preference_conflict", err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"status": "approved", "preference": pref})
+		return
+	}
 	result, err := longTerm.ApprovePending(id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
@@ -754,6 +781,11 @@ func (s *Server) handlePendingReject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "pending not found")
 		return
 	}
+	manager, err := s.Runtime.PreferenceManager(r.URL.Query().Get("session_id"))
+	if err != nil || pending["workspace_path"] != manager.Workspace {
+		writeError(w, 404, "not_found", "proposal outside workspace")
+		return
+	}
 	if err := longTerm.SetPendingStatus(id, "rejected"); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -764,7 +796,16 @@ func (s *Server) handlePendingReject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMemoryReflect(w http.ResponseWriter, r *http.Request) {
 	days := intQuery(r, "days", 7)
 	maxMemories := intQuery(r, "max_memories", 50)
-	writeJSON(w, http.StatusOK, s.Runtime.ReflectMemory(days, maxMemories))
+	manager, err := s.Runtime.PreferenceManager(r.URL.Query().Get("session_id"))
+	if err != nil || manager.Workspace == "" {
+		writeError(w, 400, "invalid_request", "select a session to reflect")
+		return
+	}
+	if !manager.CanRead() || !manager.CanWrite() {
+		writeError(w, 409, "paused", "memory is paused")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Runtime.ReflectWorkspace(manager.Workspace, days, maxMemories))
 }
 
 func stringValueFrom(value any) string {

@@ -2,42 +2,36 @@
 
 # 🧠 记忆系统
 
-## 双层架构
+## 跨会话偏好
 
-```
-用户交互 → MemoryManager (贯穿 Agent 生命周期)
-    │
-    ├── init_session(question)
-    │     ├── 项目记忆 → 读取 .agentnexus/MEMORY.md 与 state.md
-    │     ├── 短期摘要 + 问题编码 → SQLite LTM 搜索 (top-5, min_similarity=0.5)
-    │     ├── 格式化 → 注入系统提示 {memory_context}
-    │     └── 记录写游标
-    │
-    ├── append(role, content) — 每次 Agent 消息
-    │     ├── 工具结果 > large_result_threshold → 卸载到磁盘，返回短存根 + 预览
-    │     └── 追加到 STM（超过 max_messages 时丢弃最旧一条）
-    │
-    ├── refresh_ltm_context()
-    │
-    ├── conclude(question, answer, allow_memory)
-    │     ├── 两级预过滤
-    │     │     ├── 第一级：规则过滤（0ms）— 强信号快速通过、明显无信息快速拒绝
-    │     │     └── 第二级：LLM 门控（边界情况，可关闭）
-    │     ├── LLM 提取 → fact / preference / note 三类
-    │     ├── PII 脱敏（internal/pii 正则：邮箱、手机号、API key、银行卡）
-    │     └── 写入 LTM（SQLite，相同内容+类别自动去重）
-    │
-    └── run_reflection() — 周期性整理
-          ├── 拉取近期 note 类记忆 (≥ 5 条)
-          ├── LLM 归纳高阶模式 → 写入 pending_memories 待确认队列
-          └── 人工 approve 后才进入 LTM 或项目记忆
+在桌面端打开「记忆 → 偏好 → 添加偏好」，选择个人全局或项目私有，填写一个稳定的键和一句话。比如把 `reply.language` 设为「默认用中文回答」。个人全局在同一数据目录下生效。项目私有只适用于当前工作区，另一个 worktree 有独立的设置。同键时项目私有优先，本次明确要求优先于两者。
+
+也可以在工作区根目录运行以下命令。创建时省略版本，修改和撤销时使用 `list` 第三列的最新版本。如果版本失效，先重新查看当前内容。
+
+```bash
+nexus memory preferences set user reply.language "默认用中文回答"
+nexus memory preferences set workspace reply.language "本项目默认用英语回答"
+nexus memory preferences list
+nexus memory preferences set workspace reply.language "本项目默认用法语回答" REVISION
+nexus memory preferences remove workspace reply.language NEW_REVISION
 ```
 
-长期记忆使用 SQLite。`LongTerm` 直接读写 `memory.db` 的 `long_term_memories` 表；写入时按内容与类别精确去重。
+- **已记录**的旧笔记、后台提取结果和压缩转存内容保留在 `memory.db`。它们不会自动成为偏好。
+- **待确认**的偏好可由 `memory_save` 提出，使用 `category=preference`、`scope=user` 或 `scope=workspace` 和稳定的 `key`。在「偏好」页核对范围、内容和被替换的值后确认或拒绝。共享项目提案批准后会写入可能提交到仓库的 `.agentnexus/` 文件。工作日志单独写入本地 `worklog/`。
+- **已生效**的偏好来自手动设置或确认。每个范围最多 6 条，每条单行不超过 128 个 UTF-8 字节，约 42 个常用汉字。键以小写字母开头，允许小写字母、数字、点、短横线和下划线，最长 40 位。
+- **上轮已提供给模型**表示该版本进入上轮请求上下文。开启读取后，这些文字会随普通请求发给配置的模型。不要保存凭据或秘密。时间线快照将独立的私人偏好消息替换为长度提示，原始对话、工具结果和模型复述仍可能包含相关内容。
+
+在「偏好」页或交互终端中通过 `/memory read off` 和 `/memory write off` 分别暂停当前会话的自动读取和写入。用 `on` 恢复。开关只保存在当前运行实例，不影响手动管理和正常对话保存。撤销从下一轮开始生效，删除来源笔记也会撤销相应偏好。`nexus memory clear` 会清除所有工作区的长期记录、偏好和提案，保留对话和项目文件。
+
+## 每轮读取
+
+主代理每轮从 `active_preferences` 查询一次全局和本工作区的偏好，查询上下文限时 20 ms。随后读取 `MEMORY.md` 尾部最多 32 KiB 和 `state.md` 开头最多 8 KiB，优先选择最新决策。自动记忆合计最多 4 KiB，按本地估算最多 1,024 tokens。超限会跳过完整条目，来源不可用时继续使用其他来源。工具步骤复用本轮结果，子代理不自动继承私人偏好。读取过程不额外请求模型。
+
+`history_search` 仅在当前会话最近 100 条可见消息中按关键词查找，每条检查前 2,000 字，不读取已撤销的消息或其他工作区归档。
 
 ## 回合完成与后台提取
 
-Agent 在最终答案通过停止检查并完成本轮保存后确认任务完成，再提交长期记忆提取。`ConcludeAsync(question, answer, allowMemory)` 返回 `*ExtractionFuture`，聊天路径不等待；测试或批处理可调用 `Wait()`。同一会话的提取由单 worker 按提交顺序串行执行；`Close()` 会取消排队任务并阻止晚到结果写入。提取属于可选的进程内工作，关闭或崩溃可能丢弃尚未提取的内容，聊天结果已独立保存。
+主代理生成最终答案后提交长期记忆提取，运行时另外保存对话。`ConcludeAsync(question, answer, allowMemory)` 返回 `*ExtractionFuture`，聊天路径不等待；测试或批处理可调用 `Wait()`。同一会话的提取由单 worker 按提交顺序串行执行；`Close()` 会取消排队任务并阻止晚到结果写入。提取属于可选的进程内工作，关闭或崩溃可能丢弃尚未提取的内容，聊天结果已独立保存。
 
 ## STM 压缩金字塔
 
@@ -73,11 +67,11 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 ## LTM 写入与驱逐
 
 **写入行为**：
-- 相同内容+类别已存在：importance 提升 0.05（上限 1.0），刷新 `last_accessed_at`（不修改 `created_at`）
+- 同一会话已有相同内容和类别的有效记录时，importance 提升 0.05（上限 1.0），刷新 `last_accessed_at`（不修改 `created_at`）
 - `MarkSuperseded()` 幂等：`WHERE superseded_by IS NULL`，已被替代的记忆不会被覆盖
 
 **驱逐策略**（超出 `max_memories`）：
-1. `compactLowScoreLocked()` — 合并同 category 低分条目（importance 0.3-0.6，>5 条时把较早的合并为一条 `[合并记忆]`）
+1. `compactLowScoreLocked()` — 合并同一会话、同一类别的低分非偏好条目（importance 0.3-0.6，>5 条时把较早的合并为一条 `[合并记忆]`）
 2. 按 `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC` 删除超出部分
 3. 清理 TTL 过期条目（note 默认 90 天；fact/preference 永不过期）
 
@@ -113,15 +107,9 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 - 自动清理：每次卸载时删除超过 24 小时的旧文件
 - 由 `MemoryManager.Append()` 在追加 STM 前触发；`offload_enabled=false` 可关闭
 
-## 周期性反思（app/reflection.go）
+## 手动反思（app/reflection.go）
 
-`ReflectMemory(days, maxMemories)` 从近期 note 类记忆中归纳高阶模式：
-
-1. 拉取最近 N 天的 note 类记忆（默认 7 天、最多 50 条），至少 5 条才触发
-2. LLM 归纳反复出现的模式或偏好 → 输出 `{"patterns": [...]}`
-3. 每条 pattern 规范化 category（fact/preference）与 kind（memo/decision/lesson），importance 限制在 0.7-0.95
-4. 写入 `pending_memories` 待确认队列，source_ids 指向原始 note；**不会自动取代原记忆**
-5. 反思提案统一规范化为 user scope；人工 `nexus memory approve <id>` 后写入 LTM 并 `MarkSuperseded` 所有 source_ids
+`nexus memory reflect` 只处理当前工作区的近期笔记。默认回看 7 天、最多 50 条，上限 200 条。至少有 5 条才调用模型。每条结论必须引用实际提供给模型的笔记 ID，批准前再次验证来源。批准后写入共享项目文件，保留原笔记。
 
 ## 项目记忆（project.go）
 
@@ -137,7 +125,7 @@ Agent 在最终答案通过停止检查并完成本轮保存后确认任务完�
 | `worklog/` | 按日期的工作日志，自动轮转 |
 | `archive/` | 归档 |
 
-`FormatContext()` 把索引和状态注入会话开头；项目记忆优先级高于全局 LTM。
+`nexus memory project` 显示当前工作区的索引与状态。
 
 ## 监控与运维
 

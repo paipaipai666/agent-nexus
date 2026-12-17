@@ -1,12 +1,14 @@
 package memory
 
 import (
+	"context"
 	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"agentnexus/internal/config"
@@ -28,9 +30,14 @@ type Manager struct {
 	ShortTerm       *ShortTerm
 	LongTerm        *LongTerm
 	Project         *ProjectMemory
+	Preferences     *Preferences
 	LLM             Completer
 	Engine          *CompactionEngine
 	Workspace       string
+	readPaused      atomic.Bool
+	writePaused     atomic.Bool
+	usage           MemoryUsage
+	runID           string
 	lastWrites      int64
 	mu              sync.Mutex
 	closeOnce       sync.Once
@@ -39,6 +46,7 @@ type Manager struct {
 }
 
 type extractionJob struct {
+	runID    string
 	question string
 	answer   string
 	future   *ExtractionFuture
@@ -96,7 +104,23 @@ func NewManager(settings *config.Config, sessionID, workspace string, dbShortTer
 	return manager
 }
 
-func (m *Manager) BeginTurn() {
+func (m *Manager) SetAccess(read, write bool) {
+	m.readPaused.Store(!read)
+	m.writePaused.Store(!write)
+}
+func (m *Manager) CanRead() bool  { return !m.readPaused.Load() }
+func (m *Manager) CanWrite() bool { return !m.writePaused.Load() }
+
+func (m *Manager) SetRunID(runID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.runID = runID
+}
+
+func (m *Manager) RunID() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.runID
 }
 
 func (m *Manager) ExportSnapshot() string {
@@ -113,13 +137,8 @@ func (m *Manager) RestoreSnapshot(snapshot string) bool {
 }
 
 func (m *Manager) InitSession(question string) string {
-	parts := []string{}
-	if m.Project != nil {
-		if context := m.Project.FormatContext(); context != "" {
-			parts = append(parts, context)
-		}
-	}
-	return strings.Join(parts, "\n")
+	turn := m.ForTurn(context.Background())
+	return strings.TrimSpace(turn.Private + "\n" + turn.Project)
 }
 
 func (m *Manager) HasNewMemories() bool {
@@ -246,20 +265,18 @@ func (m *Manager) Conclude(question, answer string, allowMemory bool) {
 
 func (m *Manager) ConcludeAsync(question, answer string, allowMemory bool) *ExtractionFuture {
 	future := NewExtractionFuture()
+	allowMemory = allowMemory && m.CanWrite()
 	if allowMemory && m.Project != nil {
-		questionRunes := []rune(strings.TrimSpace(question))
-		if len(questionRunes) > 80 {
-			questionRunes = questionRunes[:80]
-		}
-		m.Project.LogWork("完成任务", string(questionRunes))
+		m.Project.LogWork("完成任务", truncateRunes(MaskText(strings.TrimSpace(question)), 80))
 	}
 	if !allowMemory || answer == "" || m.LongTerm == nil {
 		future.finish(false)
 		return future
 	}
+	job := extractionJob{runID: m.RunID(), question: question, answer: answer, future: future}
 	if m.extractionQueue == nil {
 		go func() {
-			m.runExtraction(question, answer)
+			m.extractJob(job)
 			future.finish(false)
 		}()
 		return future
@@ -273,7 +290,7 @@ func (m *Manager) ConcludeAsync(question, answer string, allowMemory bool) *Extr
 	select {
 	case <-m.closed:
 		future.finish(true)
-	case m.extractionQueue <- extractionJob{question: question, answer: answer, future: future}:
+	case m.extractionQueue <- job:
 	}
 	return future
 }
@@ -284,7 +301,7 @@ func (m *Manager) extractionWorker() {
 		case <-m.closed:
 			return
 		case job := <-m.extractionQueue:
-			m.runExtraction(job.question, job.answer)
+			m.extractJob(job)
 			if job.future != nil {
 				job.future.finish(false)
 			}
@@ -311,12 +328,17 @@ func (m *Manager) Close() {
 }
 
 func (m *Manager) runExtraction(question, answer string) {
+	m.extractJob(extractionJob{question: question, answer: answer, runID: m.RunID()})
+}
+
+func (m *Manager) extractJob(job extractionJob) {
+	question, answer := job.question, job.answer
 	select {
 	case <-m.closed:
 		return
 	default:
 	}
-	if !m.shouldExtract(question, answer) {
+	if !m.CanWrite() || !m.shouldExtract(question, answer) {
 		return
 	}
 	if m.LLM == nil {
@@ -328,7 +350,10 @@ func (m *Manager) runExtraction(question, answer string) {
 	if err != nil || strings.TrimSpace(response) == "" {
 		return
 	}
-	SaveExtractedMemories(parseMemoryPayload(response), m.LongTerm, m.SessionID, func() bool {
+	saveExtractedForTurn(parseMemoryPayload(response), m.LongTerm, m.SessionID, job.runID, func() bool {
+		if !m.CanWrite() {
+			return true
+		}
 		select {
 		case <-m.closed:
 			return true

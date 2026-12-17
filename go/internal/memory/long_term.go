@@ -45,6 +45,7 @@ func (l *LongTerm) SaveText(sessionID, content, category string, importance floa
 func (l *LongTerm) Save(sessionID, content, category string, importance float64, metadata map[string]any) (int64, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	content = MaskText(content)
 	if category == "" {
 		category = "general"
 	}
@@ -55,8 +56,8 @@ func (l *LongTerm) Save(sessionID, content, category string, importance float64,
 	}
 	var existingID int64
 	var existingImportance float64
-	err := l.DB.QueryRow("SELECT id, importance FROM long_term_memories WHERE content = ? AND category = ?",
-		content, category).Scan(&existingID, &existingImportance)
+	err := l.DB.QueryRow("SELECT id, importance FROM long_term_memories WHERE content = ? AND category = ? AND session_id = ? AND superseded_by IS NULL",
+		content, category, sessionID).Scan(&existingID, &existingImportance)
 	metadataJSON, _ := json.Marshal(metadataOrEmpty(metadata))
 	if err == nil {
 		boosted := math.Min(existingImportance+0.05, 1)
@@ -182,6 +183,7 @@ func (l *LongTerm) evictLocked() {
 	}
 	excess := count - l.MaxMemories
 	rows, err := l.DB.Query(`SELECT id FROM long_term_memories
+		WHERE id NOT IN (SELECT source_id FROM active_preferences WHERE source_id IS NOT NULL)
 		ORDER BY (importance + 0.1 * MIN(2.0, LOG(1 + COALESCE(access_count, 0)))) * 0.6
 		+ POWER(0.5, (julianday('now') - julianday(COALESCE(last_accessed_at, created_at))) * 24.0 / 48.0) * 0.4 ASC
 		LIMIT ?`, excess)
@@ -205,23 +207,23 @@ func (l *LongTerm) evictLocked() {
 }
 
 func (l *LongTerm) compactLowScoreLocked() {
-	rows, err := l.DB.Query(`SELECT category, COUNT(*) FROM long_term_memories
-		WHERE importance BETWEEN 0.3 AND 0.6 GROUP BY category HAVING COUNT(*) > 5`)
+	rows, err := l.DB.Query(`SELECT session_id,category FROM long_term_memories
+		WHERE importance BETWEEN 0.3 AND 0.6 AND category!='preference' AND superseded_by IS NULL AND session_id IN (SELECT session_id FROM conversation_sessions) GROUP BY session_id,category HAVING COUNT(*) > 5`)
 	if err != nil {
 		return
 	}
-	categories := []string{}
+	type bucket struct{ session, category string }
+	var buckets []bucket
 	for rows.Next() {
-		var category string
-		var count int
-		if err := rows.Scan(&category, &count); err == nil {
-			categories = append(categories, category)
+		var b bucket
+		if rows.Scan(&b.session, &b.category) == nil {
+			buckets = append(buckets, b)
 		}
 	}
 	rows.Close()
-	for _, category := range categories {
+	for _, b := range buckets {
 		entryRows, err := l.DB.Query(`SELECT id, content, importance FROM long_term_memories
-			WHERE category = ? AND importance BETWEEN 0.3 AND 0.6 ORDER BY created_at ASC`, category)
+			WHERE session_id=? AND category = ? AND superseded_by IS NULL AND importance BETWEEN 0.3 AND 0.6 ORDER BY created_at ASC,id`, b.session, b.category)
 		if err != nil {
 			continue
 		}
@@ -257,8 +259,8 @@ func (l *LongTerm) compactLowScoreLocked() {
 		}
 		_, _ = l.DB.Exec(`INSERT INTO long_term_memories
 			(session_id, category, content, importance, metadata_json)
-			VALUES ('system', ?, ?, ?, '{}')`,
-			category, "[合并记忆] "+merged, math.Min(total/float64(len(merge)), 0.6))
+			VALUES (?, ?, ?, ?, '{}')`,
+			b.session, b.category, "[合并记忆] "+merged, math.Min(total/float64(len(merge)), 0.6))
 		l.writeCount++
 	}
 }
@@ -342,8 +344,17 @@ func (l *LongTerm) Delete(memoryID int64) error {
 }
 
 func (l *LongTerm) ClearAll() error {
-	_, err := l.DB.Exec("DELETE FROM long_term_memories")
-	return err
+	tx, err := l.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{"DELETE FROM active_preferences", "DELETE FROM pending_memories", "DELETE FROM long_term_memories"} {
+		if _, err = tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (l *LongTerm) Stats() map[string]any {
@@ -356,30 +367,38 @@ func (l *LongTerm) Stats() map[string]any {
 	}
 }
 
-func (l *LongTerm) ListPending(status string, limit int) ([]map[string]any, error) {
+func (l *LongTerm) ListPending(status string, limit int, workspace ...string) ([]map[string]any, error) {
 	if status == "" {
 		status = "pending"
 	}
 	if limit <= 0 {
 		limit = 50
 	}
+	filter := ""
+	args := []any{status}
+	if len(workspace) > 0 {
+		filter = " AND workspace_path=?"
+		args = append(args, workspace[0])
+	}
+	args = append(args, limit)
 	rows, err := l.DB.Query(`SELECT id, scope, workspace_path, kind, category, content, context,
 		importance, source, source_ids, status, created_at FROM pending_memories
-		WHERE status = ? ORDER BY id DESC LIMIT ?`, status, limit)
+		WHERE status = ?`+filter+` ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, importance float64
+		var id int64
+		var importance float64
 		var scope, workspace, kind, category, content, context, source, sourceIDs, statusValue, createdAt string
 		if err := rows.Scan(&id, &scope, &workspace, &kind, &category, &content, &context,
 			&importance, &source, &sourceIDs, &statusValue, &createdAt); err != nil {
 			return nil, err
 		}
 		out = append(out, map[string]any{
-			"id": int64(id), "scope": scope, "workspace_path": workspace, "kind": kind,
+			"id": id, "scope": scope, "workspace_path": workspace, "kind": kind,
 			"category": category, "content": content, "context": context,
 			"importance": importance, "source": source, "source_ids": sourceIDs,
 			"status": statusValue, "created_at": createdAt,
@@ -389,7 +408,8 @@ func (l *LongTerm) ListPending(status string, limit int) ([]map[string]any, erro
 }
 
 func (l *LongTerm) GetPending(pendingID int64) (map[string]any, error) {
-	var id, importance float64
+	var id int64
+	var importance float64
 	var scope, workspace, kind, category, content, context, source, sourceIDs, statusValue, createdAt string
 	err := l.DB.QueryRow(`SELECT id, scope, workspace_path, kind, category, content, context,
 		importance, source, source_ids, status, created_at FROM pending_memories WHERE id = ?`, pendingID).
@@ -402,7 +422,7 @@ func (l *LongTerm) GetPending(pendingID int64) (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{
-		"id": int64(id), "scope": scope, "workspace_path": workspace, "kind": kind,
+		"id": id, "scope": scope, "workspace_path": workspace, "kind": kind,
 		"category": category, "content": content, "context": context,
 		"importance": importance, "source": source, "source_ids": sourceIDs,
 		"status": statusValue, "created_at": createdAt,
@@ -410,7 +430,14 @@ func (l *LongTerm) GetPending(pendingID int64) (map[string]any, error) {
 }
 
 func (l *LongTerm) SetPendingStatus(pendingID int64, status string) error {
-	_, err := l.DB.Exec("UPDATE pending_memories SET status = ? WHERE id = ?", status, pendingID)
+	result, err := l.DB.Exec("UPDATE pending_memories SET status = ? WHERE id = ? AND status='pending'", status, pendingID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return ErrPreferenceChanged
+	}
 	return err
 }
 
@@ -425,10 +452,26 @@ func (l *LongTerm) ApprovePending(pendingID int64) (map[string]any, error) {
 	if row["status"] != "pending" {
 		return map[string]any{"status": "error", "error": fmt.Sprintf("already %s", row["status"])}, nil
 	}
+	if row["source"] == "preference" {
+		return map[string]any{"status": "error", "error": "confirm this preference from its workspace"}, nil
+	}
 	if row["scope"] == "project" {
 		workspace, _ := row["workspace_path"].(string)
 		if workspace == "" {
 			return map[string]any{"status": "error", "error": "project-scope pending row has no workspace_path"}, nil
+		}
+		if row["source"] == "reflection" {
+			var ids []int64
+			if json.Unmarshal([]byte(stringValue(row["source_ids"])), &ids) != nil || len(ids) == 0 {
+				return nil, ErrPreferenceChanged
+			}
+			var n int
+			if err := l.DB.QueryRow(`SELECT COUNT(*) FROM long_term_memories m JOIN conversation_sessions s ON m.session_id=s.session_id WHERE s.workspace_path=? AND m.superseded_by IS NULL AND m.id IN (SELECT value FROM json_each(?))`, workspace, row["source_ids"]).Scan(&n); err != nil {
+				return nil, err
+			}
+			if n != len(ids) {
+				return nil, ErrPreferenceChanged
+			}
 		}
 		project, err := NewProjectMemory(workspace)
 		if err != nil {
@@ -438,10 +481,13 @@ func (l *LongTerm) ApprovePending(pendingID int64) (map[string]any, error) {
 		if kind == "" {
 			kind = "memo"
 		}
-		if _, err := project.AddEntry(kind, stringValue(row["content"]), ""); err != nil {
+		if err := l.SetPendingStatus(pendingID, "approved"); err != nil {
+			return nil, err
+		}
+		if _, err := project.AddEntry(kind, stringValue(row["content"]), stringValue(row["context"])); err != nil {
+			_, _ = l.DB.Exec("UPDATE pending_memories SET status='pending' WHERE id=? AND status='approved'", pendingID)
 			return map[string]any{"status": "error", "error": fmt.Sprintf("project write failed: %v", err)}, nil
 		}
-		_ = l.SetPendingStatus(pendingID, "approved")
 		return map[string]any{"status": "approved", "scope": "project", "target": project.Root}, nil
 	}
 	content := stringValue(row["content"])
@@ -458,7 +504,7 @@ func (l *LongTerm) ApprovePending(pendingID int64) (map[string]any, error) {
 	if err != nil {
 		return map[string]any{"status": "error", "error": err.Error()}, nil
 	}
-	if raw, ok := row["source_ids"].(string); ok && raw != "" {
+	if raw, ok := row["source_ids"].(string); ok && raw != "" && row["source"] == "curator" {
 		var ids []int64
 		if json.Unmarshal([]byte(raw), &ids) == nil {
 			for _, id := range ids {
@@ -502,19 +548,26 @@ func (l *LongTerm) StatsDetailed() (map[string]any, error) {
 	}, nil
 }
 
-func (l *LongTerm) RecentNoteMemories(days, limit int) ([]map[string]any, error) {
+func (l *LongTerm) RecentNoteMemories(days, limit int, workspace ...string) ([]map[string]any, error) {
 	if days <= 0 {
 		days = 7
 	}
 	if limit <= 0 {
 		limit = 50
 	}
+	filter := ""
+	args := []any{"-" + itoaInt(days) + " days"}
+	if len(workspace) > 0 {
+		filter = ` AND session_id IN (SELECT session_id FROM conversation_sessions WHERE workspace_path=?)`
+		args = append(args, workspace[0])
+	}
+	args = append(args, limit)
 	rows, err := l.DB.Query(`SELECT id, session_id, category, content, importance, access_count, created_at
 		FROM long_term_memories
 		WHERE category IN ('note', 'task_progress', 'error_pattern', 'conversation')
 		AND superseded_by IS NULL
-		AND datetime(created_at) > datetime('now', ?)
-		ORDER BY created_at ASC LIMIT ?`, "-"+itoaInt(days)+" days", limit)
+		AND datetime(created_at) > datetime('now', ?)`+filter+`
+		ORDER BY created_at DESC,id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -536,21 +589,29 @@ func (l *LongTerm) RecentNoteMemories(days, limit int) ([]map[string]any, error)
 	return out, rows.Err()
 }
 
+func (l *LongTerm) ProposeProject(content, workspace, kind, tags, sessionID string) (int64, error) {
+	if workspace == "" {
+		return 0, fmt.Errorf("workspace unavailable")
+	}
+	return l.addPending(content, "project", workspace, kind, "fact", 0.85, "session:"+sessionID, nil, MaskText(tags))
+}
+
 func (l *LongTerm) AddPending(content, scope, workspace, kind, category string, importance float64, source string, sourceIDs []int64) (int64, error) {
-	var duplicate int64
-	_ = l.DB.QueryRow("SELECT id FROM pending_memories WHERE content = ? AND status = 'pending'", content).Scan(&duplicate)
-	if duplicate != 0 {
-		return 0, nil
+	return l.addPending(content, scope, workspace, kind, category, importance, source, sourceIDs, "")
+}
+
+func (l *LongTerm) addPending(content, scope, workspace, kind, category string, importance float64, source string, sourceIDs []int64, detail string) (int64, error) {
+	if sourceIDs == nil {
+		sourceIDs = []int64{}
 	}
 	rawIDs, _ := json.Marshal(sourceIDs)
-	result, err := l.DB.Exec(`INSERT INTO pending_memories
-		(scope, workspace_path, kind, category, content, context, importance, source, source_ids, status)
-		VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 'pending')`,
-		scope, workspace, kind, category, content, importance, source, string(rawIDs))
-	if err != nil {
-		return 0, err
+	var id int64
+	err := l.DB.QueryRow(`INSERT INTO pending_memories(scope, workspace_path, kind, category, content, context, importance, source, source_ids)
+ SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM pending_memories WHERE content=? AND scope=? AND workspace_path=? AND kind=? AND status='pending') RETURNING id`, scope, workspace, kind, category, content, detail, importance, source, string(rawIDs), content, scope, workspace, kind).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, nil
 	}
-	return result.LastInsertId()
+	return id, err
 }
 
 func itoaInt(value int) string {

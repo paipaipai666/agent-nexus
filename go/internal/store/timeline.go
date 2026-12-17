@@ -46,6 +46,10 @@ func (s *MemoryStore) RecordEvent(sessionID, runID string, seq int64, eventType 
 func (s *MemoryStore) RecordSnapshot(sessionID, runID string, stepID int, messages []map[string]any) error {
 	charCount := 0
 	for _, message := range messages {
+		if chars, ok := message["private_chars"].(int); ok {
+			charCount += chars
+			continue
+		}
 		if content, ok := message["content"].(string); ok {
 			charCount += len([]rune(content))
 		}

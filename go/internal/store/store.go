@@ -233,6 +233,13 @@ func setSchemaVersion(db *sql.DB, version int) error {
 	return err
 }
 
+func (s *MemoryStore) Reader() *sql.DB {
+	if s.search != nil {
+		return s.search
+	}
+	return s.DB
+}
+
 func (s *MemoryStore) Close() error {
 	if s.search != nil {
 		if err := s.search.Close(); err != nil {

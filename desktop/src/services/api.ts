@@ -5,6 +5,28 @@ import { parseCommunication, type SubagentStatus } from './subagentWorkspace'
 import { parseModelCapabilities } from './modelCapabilities'
 export type { ContextCategory, RuntimeStatus } from './runtime-status'
 
+export interface Preference {
+  scope: 'user' | 'workspace'
+  key: string
+  body: string
+  revision: string
+  source_id?: number
+  confirmed_at?: string
+}
+
+export interface PreferenceState {
+  preferences: Preference[]
+  pending: Array<{ id: number; source: string; scope: string; kind: string; content: string; source_ids: string; context?: string }>
+  workspace: string
+  read: boolean
+  write: boolean
+  usage: { revisions: string[] | null; limited: boolean; unavailable: boolean }
+}
+
+function memoryQuery(sessionId: string | null) {
+  return sessionId ? { session_id: sessionId } : undefined
+}
+
 export interface AttachmentRef {
   path: string
   name: string
@@ -283,8 +305,20 @@ export const api = {
   listMemories: (limit = 20) =>
     request<{ memories: any[]; count: number }>(`/api/memory/long?limit=${limit}`),
 
-  listShortMemories: () =>
-    request<{ messages: Array<{ role: string; content: string }>; count: number }>('/api/memory/short'),
+  preferences: (sid: string | null, signal?: AbortSignal) =>
+    request<PreferenceState>('/api/memory/preferences', { query: memoryQuery(sid), signal }),
+
+  updatePreference: (sid: string | null, method: 'PUT' | 'DELETE', value: Preference) =>
+    request<Preference>('/api/memory/preferences', { method, query: memoryQuery(sid), body: JSON.stringify(value) }),
+
+  setMemoryAccess: (sid: string, read: boolean, write: boolean) =>
+    request('/api/memory/preferences', { method: 'PATCH', query: memoryQuery(sid), body: JSON.stringify({ read, write }) }),
+
+  resolveMemory: (sid: string | null, id: number, action: 'approve' | 'reject') =>
+    request(`/api/memory/pending/${id}/${action}`, { method: 'POST', query: memoryQuery(sid) }),
+
+  listShortMemories: (sid: string | null = null) =>
+    request<{ messages: Array<{ role: string; content: string }>; count: number }>('/api/memory/short', { query: memoryQuery(sid) }),
 
   listSessionHistory: (limit = 0, sessionId?: string, beforeId?: string, signal?: AbortSignal) =>
     request<{ messages: Array<{ id?: string; role: string; content: string; ts?: number }>; count: number; session_id?: string; has_more?: boolean; before_id?: string }>(
@@ -292,8 +326,8 @@ export const api = {
       { query: { limit: String(limit), ...(sessionId && { session_id: sessionId }), ...(beforeId && { before_id: beforeId }) }, signal },
     ),
 
-  runReflection: (days = 7, maxMemories = 50) =>
-    request<{ patterns_found: number; patterns_saved: number; memories_reviewed: number; error?: string; reason?: string }>(`/api/memory/reflect?days=${days}&max_memories=${maxMemories}`, { method: 'POST' }),
+  runReflection: (days = 7, maxMemories = 50, sid: string | null = null) =>
+    request<{ patterns_found: number; patterns_proposed: number; patterns_saved: number; memories_reviewed: number; error?: string; reason?: string }>('/api/memory/reflect', { method: 'POST', query: { days: String(days), max_memories: String(maxMemories), ...memoryQuery(sid) } }),
 
   deleteMemory: (memoryId: string) =>
     request<{ status: string; memory_id: string }>(`/api/memory/${memoryId}`, {

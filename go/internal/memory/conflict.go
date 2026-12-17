@@ -54,6 +54,10 @@ func ExtractAndSaveMemories(llm Completer, longTerm *LongTerm, sessionID, questi
 }
 
 func SaveExtractedMemories(data map[string]any, longTerm *LongTerm, sessionID string, cancelled func() bool) int {
+	return saveExtractedForTurn(data, longTerm, sessionID, "", cancelled)
+}
+
+func saveExtractedForTurn(data map[string]any, longTerm *LongTerm, sessionID, runID string, cancelled func() bool) int {
 	if longTerm == nil {
 		return 0
 	}
@@ -71,6 +75,10 @@ func SaveExtractedMemories(data map[string]any, longTerm *LongTerm, sessionID st
 			if context, ok := metadata["context"].(string); ok && pii.Contains(context) {
 				metadata = map[string]any{"context": pii.Mask(context)}
 			}
+		}
+		if runID != "" {
+			metadata = metadataOrEmpty(metadata)
+			metadata["run_id"] = runID
 		}
 		if _, err := longTerm.SaveText(sessionID, content, item.category, item.importance, metadata); err == nil {
 			saved++

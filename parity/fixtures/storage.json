@@ -6,6 +6,18 @@
       4
     ],
     "tables": {
+      "active_preferences": {
+        "columns": [
+          {"default": null, "name": "workspace_path", "notnull": 1, "pk": 1, "type": "TEXT"},
+          {"default": null, "name": "pref_key", "notnull": 1, "pk": 2, "type": "TEXT"},
+          {"default": null, "name": "body", "notnull": 1, "pk": 0, "type": "TEXT"},
+          {"default": null, "name": "revision", "notnull": 1, "pk": 0, "type": "TEXT"},
+          {"default": null, "name": "source_id", "notnull": 0, "pk": 0, "type": "INTEGER"},
+          {"default": "datetime('now')", "name": "confirmed_at", "notnull": 1, "pk": 0, "type": "TEXT"}
+        ],
+        "foreign_keys": [],
+        "indexes": [{"columns": ["workspace_path", "pref_key"], "name": "sqlite_autoindex_active_preferences_1", "origin": "pk", "partial": 0, "unique": 1}]
+      },
       "collaboration_messages": {
         "columns": [
           {
@@ -826,6 +838,10 @@
         ]
       }
     },
-    "triggers": []
+    "triggers": [{
+      "name": "forget_preference_source",
+      "table": "long_term_memories",
+      "sql": "CREATE TRIGGER forget_preference_source AFTER DELETE ON long_term_memories BEGIN DELETE FROM active_preferences WHERE source_id = OLD.id; UPDATE pending_memories SET status='rejected' WHERE status='pending' AND source='preference' AND source_ids='[' || OLD.id || ']'; END"
+    }]
   }
 }

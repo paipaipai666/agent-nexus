@@ -78,6 +78,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/session/{sid}/submissions/{clientMessageID}/cancel", s.handleCancelSubmission)
 	mux.HandleFunc("GET /api/runtime/status", s.handleRuntimeStatus)
 	mux.HandleFunc("POST /api/runtime/shutdown", s.handleShutdown)
+	for _, method := range []string{"GET", "PUT", "DELETE", "PATCH"} {
+		mux.HandleFunc(method+" /api/memory/preferences", s.handlePreferences)
+	}
 	mux.HandleFunc("GET /api/memory/long", s.handleMemoryLong)
 	mux.HandleFunc("DELETE /api/memory/clear", s.handleMemoryClear)
 	mux.HandleFunc("DELETE /api/memory/{memoryID}", s.handleMemoryDelete)

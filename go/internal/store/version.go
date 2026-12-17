@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -24,14 +25,16 @@ func NewVersionManager(memory *MemoryStore, sessionID, workspace, profile string
 		return nil, err
 	}
 	manager := &VersionManager{Store: memory, SessionID: sessionID, Workspace: normalized, Profile: profile}
-	_, err = memory.DB.Exec(`INSERT INTO conversation_sessions (session_id, workspace_path, profile)
+	result, err := memory.DB.Exec(`INSERT INTO conversation_sessions (session_id, workspace_path, profile)
 		VALUES (?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET
-		workspace_path = excluded.workspace_path,
-		profile = COALESCE(NULLIF(excluded.profile, ''), conversation_sessions.profile)`,
-		sessionID, normalized, profile)
+		profile = COALESCE(NULLIF(excluded.profile, ''), conversation_sessions.profile)
+		WHERE workspace_path = excluded.workspace_path`, sessionID, normalized, profile)
 	if err != nil {
 		return nil, err
+	}
+	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
+		return nil, errors.New("session workspace mismatch")
 	}
 	return manager, nil
 }
@@ -189,7 +192,16 @@ func (m *VersionManager) GetMessages(limit int) ([]map[string]any, error) {
 	return page.Messages, err
 }
 
+func (m *VersionManager) VisibleHistory() ([]map[string]any, error) {
+	page, err := m.historyPage(100, 0, true)
+	return page.Messages, err
+}
+
 func (m *VersionManager) HistoryPage(limit int, beforeID int64) (MessagePage, error) {
+	return m.historyPage(limit, beforeID, false)
+}
+
+func (m *VersionManager) historyPage(limit int, beforeID int64, preview bool) (MessagePage, error) {
 	page := MessagePage{Messages: []map[string]any{}}
 	tx, err := m.Store.DB.Begin()
 	if err != nil {
@@ -214,6 +226,9 @@ func (m *VersionManager) HistoryPage(limit int, beforeID int64) (MessagePage, er
 		}
 	}
 	query := `SELECT id,role,content,ts FROM conversation_messages WHERE session_id=?`
+	if preview {
+		query = `SELECT id,role,substr(content,1,2000),ts FROM conversation_messages WHERE session_id=?`
+	}
 	args := []any{m.SessionID}
 	if beforeID > 0 {
 		query += " AND id<?"

@@ -2,42 +2,34 @@
 
 # 🧠 Memory System
 
-## Dual-Layer Architecture
+## Preferences across sessions
 
-```
-User interaction → MemoryManager (throughout Agent lifecycle)
-    │
-    ├── init_session(question)
-    │     ├── Project memory → read .agentnexus/MEMORY.md and state.md
-    │     ├── STM summary + question encode → SQLite LTM search (top-5, min_similarity=0.5)
-    │     ├── Format → inject into system prompt {memory_context}
-    │     └── Record write cursor
-    │
-    ├── append(role, content) — on each Agent message
-    │     ├── Tool result > large_result_threshold → offload to disk, return short stub + preview
-    │     └── Append to STM (drop oldest once max_messages is exceeded)
-    │
-    ├── refresh_ltm_context()
-    │
-    ├── conclude(question, answer, allow_memory)
-    │     ├── Two-level pre-filter
-    │     │     ├── Level 1: Rule filter (0ms) — fast pass for strong signals, fast reject for obvious noise
-    │     │     └── Level 2: LLM gate (boundary cases, can be disabled)
-    │     ├── LLM extraction → fact / preference / note
-    │     ├── PII masking (internal/pii regexes: email, phone, API key, card number)
-    │     └── Save to LTM (SQLite, exact content+category dedup)
-    │
-    └── run_reflection() — periodic consolidation
-          ├── Fetch recent note memories (≥ 5 required)
-          ├── LLM distills higher-level patterns → write to pending_memories
-          └── Only after manual approve do they enter LTM or project memory
+Open the preferences tab on the desktop memory page or use the CLI from the workspace root. Personal preferences apply across workspaces using the same data directory. A private workspace preference overrides a personal preference with the same key. Explicit instructions for the current turn take priority. Use the latest revision in the third column of `list` when editing or revoking a preference.
+
+```bash
+nexus memory preferences set user reply.language "Reply in English by default"
+nexus memory preferences set workspace reply.language "Use French for this project"
+nexus memory preferences list
+nexus memory preferences set workspace reply.language "Use Spanish for this project" REVISION
+nexus memory preferences remove workspace reply.language NEW_REVISION
 ```
 
-Long-term memory uses SQLite. `LongTerm` reads and writes the `long_term_memories` table in `memory.db` and deduplicates on exact content plus category.
+- Old notes, extracted memories and compaction records stay in SQLite. Only manual settings and confirmed proposals become active preferences.
+- `memory_save` can propose a preference using `category=preference`, `scope=user` or `scope=workspace`, and a stable `key`. Review the scope, content and previous value before approval. Approved shared project entries go into `.agentnexus/` files that may be committed. Local work logs are written separately.
+- Each scope holds six single-line preferences of up to 128 UTF-8 bytes each. Keys start with a lowercase letter and accept lowercase letters, digits, dots, underscores and hyphens, up to 40 characters.
+- Selected preferences go to the configured model with normal requests. Keep secrets out of memory. The timeline replaces the private message with a length marker. User messages, tool results and model responses may still contain the same text.
+
+Use `/memory read off` or `/memory write off` to pause automatic reading or writing in the current live session. Use `on` to resume. These controls leave manual management and conversation storage available. Revocation takes effect next turn. Deleting a source note revokes the associated preference. `nexus memory clear` clears records, preferences and proposals across all workspaces while preserving conversations and project files.
+
+## Turn preparation
+
+The main agent queries `active_preferences` once per turn with a 20 ms context deadline. It also reads up to 32 KiB from the end of `MEMORY.md` and 8 KiB from the start of `state.md`. The combined budget is 4 KiB and 1,024 estimated tokens. The agent skips entries that do not fit, continues with available sources, and reuses the result across tool steps. Reading memory requires no extra model call. Subagents do not automatically inherit private preferences.
+
+`history_search` checks the first 2,000 characters of each of the latest 100 visible messages in the current session. It excludes undone messages and other workspaces.
 
 ## Turn completion and background extraction
 
-The agent confirms completion after the final answer passes stop checks and the round is persisted, then queues long-term memory extraction. `ConcludeAsync(question, answer, allowMemory)` returns an `*ExtractionFuture`; chat does not wait for it, while tests or batch callers can call `Wait()`. A single worker runs extraction serially per session in submission order. `Close()` cancels queued work and prevents late results from being saved. This optional work is held in process memory, so shutdown or a crash may discard pending extraction; the chat result is persisted separately.
+The agent queues long-term memory extraction after generating the final answer. The runtime persists the conversation separately. `ConcludeAsync(question, answer, allowMemory)` returns an `*ExtractionFuture`; chat does not wait for it, while tests or batch callers can call `Wait()`. A single worker runs extraction serially per session in submission order. `Close()` cancels queued work and prevents late results from being saved. This optional work is held in process memory, so shutdown or a crash may discard pending extraction; the chat result is persisted separately.
 
 ## STM Compression Pyramid
 
@@ -73,11 +65,11 @@ Non-destructive read-time compression that selects a strategy based on token usa
 ## LTM Writes & Eviction
 
 **Write behavior**:
-- Same content+category already exists: importance boosted by 0.05 (capped at 1.0), refreshes `last_accessed_at` (does NOT modify `created_at`)
+- For identical content and category in the same session, importance boosted by 0.05 (capped at 1.0), refreshes `last_accessed_at` (does NOT modify `created_at`)
 - `MarkSuperseded()` is idempotent: `WHERE superseded_by IS NULL`, already-superseded memories are not overwritten
 
 **Eviction strategy** (exceeds `max_memories`):
-1. `compactLowScoreLocked()` — merge low-score entries by category (importance 0.3-0.6; when >5 entries, older ones become one `[合并记忆]` row)
+1. `compactLowScoreLocked()` — merge low-score entries within the same session and category, excluding preferences (importance 0.3-0.6; when >5 entries, older ones become one `[合并记忆]` row)
 2. Delete by `(importance + 0.1 × min(2, log(1+access_count))) × 0.6 + decay × 0.4 ASC`
 3. Clean TTL-expired entries (note default 90 days; fact/preference never expire)
 
@@ -115,15 +107,9 @@ When a tool result exceeds `large_result_threshold` (default 10240 bytes), the f
 - Auto-cleanup: stale offload files older than 24 hours are deleted on each offload
 - Triggered by `MemoryManager.Append()` before appending to STM; disable with `offload_enabled=false`
 
-## Periodic Reflection (app/reflection.go)
+## Manual reflection (app/reflection.go)
 
-`ReflectMemory(days, maxMemories)` distills higher-level patterns from recent note memories:
-
-1. Fetches note memories from the last N days (default 7 days, up to 50), minimum 5 required
-2. LLM identifies recurring patterns or preferences and returns `{"patterns": [...]}`
-3. Each pattern is normalized to category (fact/preference) and kind (memo/decision/lesson); importance is clamped to 0.7-0.95
-4. Rows are written to the `pending_memories` quarantine with `source_ids` pointing at the original notes; originals are **not** superseded automatically
-5. Reflection proposals are normalized to user scope; after `nexus memory approve <id>` they are written to LTM and all source_ids are `MarkSuperseded`
+`nexus memory reflect` considers recent notes from the current workspace. The default is seven days and up to 50 notes, with a hard cap of 200. It calls the model when at least five notes are available. Each proposal must cite notes supplied to the model. Approval checks those references again and writes a shared project entry while preserving the source notes.
 
 ## Project Memory (project.go)
 
@@ -139,7 +125,7 @@ The workspace `.agentnexus/` directory stores long-lived project knowledge:
 | `worklog/` | Dated work logs, rotated automatically |
 | `archive/` | Archive |
 
-`FormatContext()` injects the index and state at session start; project memory outranks global LTM.
+`nexus memory project` shows the current workspace index and state.
 
 ## Monitoring and Operations
 

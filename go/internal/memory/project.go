@@ -2,12 +2,14 @@ package memory
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const projectDirName = ".agentnexus"
@@ -39,11 +41,17 @@ func NewProjectMemory(workspace string) (*ProjectMemory, error) {
 }
 
 func (p *ProjectMemory) ensureLayout() error {
-	if err := os.MkdirAll(filepath.Join(p.Root, "worklog"), 0o755); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(p.Root, "archive"), 0o755); err != nil {
-		return err
+	for _, dir := range []string{p.Root, filepath.Join(p.Root, "worklog"), filepath.Join(p.Root, "archive")} {
+		if err := os.Mkdir(dir, 0755); err != nil && !os.IsExist(err) {
+			return err
+		}
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("invalid project memory directory: %s", dir)
+		}
 	}
 	files := map[string]string{
 		"MEMORY.md": indexTemplate, "memo.md": memoTemplate,
@@ -52,60 +60,90 @@ func (p *ProjectMemory) ensureLayout() error {
 	}
 	for name, template := range files {
 		path := filepath.Join(p.Root, name)
-		if _, err := os.Stat(path); os.IsNotExist(err) {
+		if info, err := os.Lstat(path); os.IsNotExist(err) {
 			if err := os.WriteFile(path, []byte(template), 0o644); err != nil {
 				return err
 			}
+		} else if err != nil {
+			return err
+		} else if !info.Mode().IsRegular() {
+			return fmt.Errorf("invalid project memory file: %s", name)
 		}
 	}
 	return nil
 }
 
-func (p *ProjectMemory) ReadIndex() string {
-	raw, err := os.ReadFile(filepath.Join(p.Root, "MEMORY.md"))
+func (p *ProjectMemory) readBounded(name string, limit int64, tail bool) (string, bool, error) {
+	root, err := os.OpenRoot(p.Workspace)
 	if err != nil {
-		return ""
+		return "", false, err
+	}
+	defer root.Close()
+	path := filepath.Join(projectDirName, name)
+	info, err := root.Lstat(path)
+	if err != nil {
+		return "", false, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", false, fmt.Errorf("invalid memory file")
+	}
+	f, err := root.Open(path)
+	if err != nil {
+		return "", false, err
+	}
+	defer f.Close()
+	short := info.Size() > limit
+	if short && tail {
+		if _, err = f.Seek(-limit, io.SeekEnd); err != nil {
+			return "", false, err
+		}
+	}
+	raw := make([]byte, min(info.Size(), limit))
+	_, err = io.ReadFull(f, raw)
+	if err != nil {
+		return "", false, err
 	}
 	text := string(raw)
-	if len([]rune(text)) > 8000 {
-		text = string([]rune(text)[:8000]) + "\n... (索引过长已截断)\n"
+	if short {
+		if tail {
+			_, text, _ = strings.Cut(text, "\n")
+		} else if end := strings.LastIndexByte(text, '\n'); end >= 0 {
+			text = text[:end]
+		} else {
+			text = ""
+		}
 	}
+	if !utf8.ValidString(text) {
+		return "", short, fmt.Errorf("invalid UTF-8 in memory file")
+	}
+	return MaskText(text), short, nil
+}
+
+func (p *ProjectMemory) ReadIndex() string {
+	text, _, _ := p.readBounded("MEMORY.md", 32*1024, true)
 	return strings.TrimSpace(text)
 }
 
 func (p *ProjectMemory) ReadState() string {
-	raw, err := os.ReadFile(filepath.Join(p.Root, "state.md"))
-	if err != nil {
-		return ""
-	}
-	body := regexp.MustCompile(`(?m)^#.*$`).ReplaceAllString(string(raw), "")
+	text, _, _ := p.readBounded("state.md", 8192, false)
+	return stateBody(text)
+}
+
+var stateHeading = regexp.MustCompile(`(?m)^#.*$`)
+
+func stateBody(text string) string {
+	body := stateHeading.ReplaceAllString(text, "")
 	body = strings.TrimSpace(body)
 	if body == "" || body == "（暂无）" {
 		return ""
-	}
-	if len([]rune(body)) > 2000 {
-		body = string([]rune(body)[:2000])
 	}
 	return body
 }
 
 func (p *ProjectMemory) FormatContext() string {
-	index := p.ReadIndex()
-	hasEntries := false
-	for _, line := range strings.Split(index, "\n") {
-		if strings.HasPrefix(line, "- [") {
-			hasEntries = true
-			break
-		}
-	}
-	parts := []string{}
-	if hasEntries {
-		parts = append(parts, "[项目记忆索引] 本项目相关约定以此为准（优先级高于全局记忆），详情见 .agentnexus/ 目录\n"+index)
-	}
-	if state := p.ReadState(); state != "" {
-		parts = append(parts, "[项目当前状态]\n"+state)
-	}
-	return strings.Join(parts, "\n\n")
+	var turn TurnMemory
+	turn.selectProject(p)
+	return turn.Project
 }
 
 func (p *ProjectMemory) AddEntry(kind, content, tags string) (bool, error) {
@@ -131,12 +169,20 @@ func (p *ProjectMemory) AddEntry(kind, content, tags string) (bool, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	topicPath := filepath.Join(p.Root, file)
-	existing, _ := os.ReadFile(topicPath)
+	root, err := os.OpenRoot(p.Workspace)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	topicPath := filepath.Join(projectDirName, file)
+	existing, err := root.ReadFile(topicPath)
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
 	if strings.Contains(string(existing), lineContent) {
 		return false, nil
 	}
-	handle, err := os.OpenFile(topicPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	handle, err := root.OpenFile(topicPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return false, err
 	}
@@ -145,13 +191,16 @@ func (p *ProjectMemory) AddEntry(kind, content, tags string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, p.appendIndex(kind, date, lineContent)
+	return true, p.appendIndex(root, kind, date, lineContent)
 }
 
-func (p *ProjectMemory) appendIndex(kind, date, content string) error {
-	indexPath := filepath.Join(p.Root, "MEMORY.md")
+func (p *ProjectMemory) appendIndex(root *os.Root, kind, date, content string) error {
+	indexPath := filepath.Join(projectDirName, "MEMORY.md")
 	entry := fmt.Sprintf("- [%s] %s %s", kind, date, string([]rune(content)[:minInt(len([]rune(content)), 100)]))
-	raw, err := os.ReadFile(indexPath)
+	raw, err := root.ReadFile(indexPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	lines := indexTemplate[:len(indexTemplate)-1]
 	if err == nil && len(raw) > 0 {
 		lines = string(raw)
@@ -166,10 +215,12 @@ func (p *ProjectMemory) appendIndex(kind, date, content string) error {
 				break
 			}
 		}
-		keep := maxIndexLines - headerEnd
-		split = append(split[:headerEnd], split[len(split)-keep:]...)
+		if headerEnd < maxIndexLines {
+			keep := maxIndexLines - headerEnd
+			split = append(split[:headerEnd], split[len(split)-keep:]...)
+		}
 	}
-	return os.WriteFile(indexPath, []byte(strings.Join(split, "\n")+"\n"), 0o644)
+	return root.WriteFile(indexPath, []byte(strings.Join(split, "\n")+"\n"), 0o644)
 }
 
 func (p *ProjectMemory) LogWork(event, details string) {
@@ -185,20 +236,34 @@ func (p *ProjectMemory) LogWork(event, details string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	path := filepath.Join(p.Root, "worklog", date+".md")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		_ = os.WriteFile(path, []byte("# 工作日志 "+date+"\n\n"), 0o644)
+	root, err := os.OpenRoot(p.Workspace)
+	if err != nil {
+		return
 	}
-	handle, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	defer root.Close()
+	path := filepath.Join(projectDirName, "worklog", date+".md")
+	if info, err := root.Lstat(path); os.IsNotExist(err) {
+		if err := root.WriteFile(path, []byte("# 工作日志 "+date+"\n\n"), 0600); err != nil {
+			return
+		}
+	} else if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	handle, err := root.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err == nil {
 		_, _ = handle.WriteString("- " + now.Format("15:04") + " " + eventLine + suffix + "\n")
 		handle.Close()
 	}
-	p.rotateWorklogs(now)
+	p.rotateWorklogs(root, now)
 }
 
-func (p *ProjectMemory) rotateWorklogs(now time.Time) {
-	entries, err := os.ReadDir(filepath.Join(p.Root, "worklog"))
+func (p *ProjectMemory) rotateWorklogs(root *os.Root, now time.Time) {
+	dir, err := root.Open(filepath.Join(projectDirName, "worklog"))
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return
 	}
@@ -211,8 +276,8 @@ func (p *ProjectMemory) rotateWorklogs(now time.Time) {
 			continue
 		}
 		if now.Sub(date) > 14*24*time.Hour {
-			_ = os.Rename(filepath.Join(p.Root, "worklog", entry.Name()),
-				filepath.Join(p.Root, "archive", entry.Name()))
+			_ = root.Rename(filepath.Join(projectDirName, "worklog", entry.Name()),
+				filepath.Join(projectDirName, "archive", entry.Name()))
 		}
 	}
 }

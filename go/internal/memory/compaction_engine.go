@@ -395,7 +395,7 @@ func (e *CompactionEngine) RestoreFiles() {
 }
 
 func (e *CompactionEngine) ArchiveHistory(archived []map[string]any) {
-	if len(archived) == 0 || e.HistoryDir == "" {
+	if !e.Manager.CanWrite() || len(archived) == 0 || e.HistoryDir == "" {
 		return
 	}
 	if err := os.MkdirAll(e.HistoryDir, 0o755); err != nil {
@@ -415,7 +415,7 @@ func (e *CompactionEngine) ArchiveHistory(archived []map[string]any) {
 }
 
 func (e *CompactionEngine) WriteTranscript() {
-	if e.Manager == nil || e.Manager.Settings == nil || !e.Manager.Settings.TranscriptEnabled {
+	if e.Manager == nil || !e.Manager.CanWrite() || e.Manager.Settings == nil || !e.Manager.Settings.TranscriptEnabled {
 		return
 	}
 	if err := os.MkdirAll(e.TranscriptDir, 0o755); err != nil {
@@ -433,7 +433,7 @@ func (e *CompactionEngine) WriteTranscript() {
 }
 
 func (e *CompactionEngine) DrainToLTM(messages []Entry) {
-	if e.Manager.LongTerm == nil {
+	if e.Manager.LongTerm == nil || !e.Manager.CanWrite() {
 		return
 	}
 	drained := 0
@@ -448,7 +448,7 @@ func (e *CompactionEngine) DrainToLTM(messages []Entry) {
 		if len(content) > 2000 {
 			content = content[:2000]
 		}
-		if _, err := e.Manager.LongTerm.SaveText(e.Manager.SessionID, string(content), "note", computeImportance(message, index, len(messages)), nil); err == nil {
+		if _, err := e.Manager.LongTerm.SaveText(e.Manager.SessionID, string(content), "note", computeImportance(message, index, len(messages)), map[string]any{"drained_in_run": e.Manager.RunID()}); err == nil {
 			drained++
 		}
 	}

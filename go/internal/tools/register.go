@@ -147,8 +147,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 			{
 				meta: ToolMeta{
 					Name: "history_search",
-					Description: "检索已折叠归档的早期对话原文（上下文中出现[历史索引目录]时，" +
-						"用于取回错误码/ID/路径/配置值/人名/日期等被折叠的具体细节）。" +
+					Description: "按关键词检索当前会话最近 100 条可见问答，每条检查前 2000 字。" +
 						"[不适用] 搜索代码文件(用grep_search)。",
 					ParamSchema: map[string]any{
 						"type": "object",
@@ -167,8 +166,8 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 			{
 				meta: ToolMeta{
 					Name: "memory_save",
-					Description: "主动保存重要信息。用户个人信息/偏好用默认 scope=user 存入全局长期记忆；" +
-						"项目级知识(构建命令/约定/决策理由/踩坑)用 scope=project 写入当前项目 .agentnexus/ 纯文本文件。" +
+					Description: "跨项目偏好用 scope=user，项目私有偏好用 workspace，category=preference 经用户确认后生效。" +
+						"共享约定/决策/经验使用 scope=project，用户确认后才会写入 .agentnexus/，可能随仓库共享。" +
 						"[不适用] 写入普通文件(用file_write)。",
 					ParamSchema: map[string]any{
 						"type": "object",
@@ -176,7 +175,8 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 							"content":    map[string]any{"type": "string"},
 							"category":   map[string]any{"type": "string", "default": "entity_fact"},
 							"importance": map[string]any{"type": "number", "default": 0.7},
-							"scope":      map[string]any{"type": "string", "enum": []any{"user", "project"}, "default": "user"},
+							"scope":      map[string]any{"type": "string", "enum": []any{"user", "workspace", "project"}, "default": "user"},
+							"key":        map[string]any{"type": "string", "description": "偏好使用稳定小写键，如 reply.language。同键替换须经确认。"},
 							"kind":       map[string]any{"type": "string", "enum": []any{"memo", "decision", "lesson", "log"}, "default": "memo"},
 							"tags":       map[string]any{"type": "string", "default": ""},
 						},

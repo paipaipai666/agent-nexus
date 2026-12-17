@@ -199,6 +199,15 @@ type sessionRestore struct {
 }
 
 func (r *Runtime) RestoreSession(sessionID, workspace string) (*Session, error) {
+	if workspace != "" {
+		ok, err := r.MemoryStore.SessionBelongsToWorkspace(sessionID, workspace)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, errors.New("session does not belong to workspace")
+		}
+	}
 	r.lifecycle.RLock()
 	defer r.lifecycle.RUnlock()
 	if r.closed {
@@ -276,6 +285,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 		return err
 	}
 	session.Memory = memory.NewManager(cfg, session.ID, session.Workspace, shortTerm, longTerm, client)
+	session.Memory.Preferences = memory.NewPreferences(r.MemoryStore.DB, r.MemoryStore.Reader(), session.Workspace)
 	initialized := false
 	defer func() {
 		if !initialized {
@@ -292,6 +302,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 	toolkit := tools.NewToolkit(cfg, session.Workspace)
 	toolkit.Todo = todo
 	toolkit.Memory = session.Memory
+	toolkit.VisibleHistory = version.VisibleHistory
 	toolkit.NonInteractive = false
 	if err := tools.RegisterCoreTools(registry, toolkit); err != nil {
 		return err
@@ -333,6 +344,11 @@ func (r *Runtime) initializeSession(session *Session) error {
 	instance.ContextRecorder = func(step int, messages []domain.Message) {
 		converted := make([]map[string]any, 0, len(messages))
 		for _, message := range messages {
+			if message.Private {
+				chars := len([]rune(domain.ContentText(message.Content)))
+				converted = append(converted, map[string]any{"role": message.Role, "content": fmt.Sprintf("[已省略私人偏好，共 %d 字]", chars), "private_chars": chars})
+				continue
+			}
 			converted = append(converted, map[string]any{
 				"role": message.Role, "content": message.Content,
 				"tool_call_id": message.ToolCallID, "name": message.Name,
@@ -474,6 +490,10 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 			emit("message_ack", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
 		}
 		emit("run_started", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
+	}
+	if s.Memory != nil {
+		s.Memory.SetRunID(runID)
+		defer s.Memory.SetRunID("")
 	}
 	images, attachmentPaths, attachmentNote := admission.images, admission.paths, admission.note
 	_ = s.Version.Store.UpdateSessionPreview(s.ID, question)

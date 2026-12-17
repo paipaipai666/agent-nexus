@@ -66,6 +66,42 @@ func buildAgent(t *testing.T, provider llm.Provider, overrides map[string]any) (
 	return instance, workspace, provider.(*scriptedProvider)
 }
 
+func TestProjectMemoryReusedWithinTurn(t *testing.T) {
+	provider := &scriptedProvider{results: []llm.StreamResult{
+		{ToolCalls: []domain.ToolCall{{ID: "call_a", Name: "file_read", Arguments: map[string]any{"path": "note.txt"}}}, FinishReason: "tool_calls"},
+		{Text: "done", FinishReason: "stop"}, {Text: "done again", FinishReason: "stop"},
+	}}
+	a, workspace, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": true})
+	a.Memory = memory.NewManager(a.Config, "test", workspace, memory.NewShortTerm(100, 200000, ""), nil, nil)
+	defer a.Memory.Close()
+	a.ContextRecorder = func(step int, _ []domain.Message) {
+		if step == 1 {
+			if _, err := a.Memory.Project.AddEntry("decision", "updatedAfterFirstStep", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, q := range []string{"read note.txt", "next turn"} {
+		if _, err := a.Run(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(provider.requests) != 3 {
+		t.Fatal(len(provider.requests))
+	}
+	for i, req := range provider.requests {
+		seen := false
+		for _, m := range req.Messages {
+			if strings.Contains(domain.ContentText(m.Content), "updatedAfterFirstStep") {
+				seen = true
+			}
+		}
+		if seen != (i == 2) {
+			t.Errorf("request %d saw new decision=%v", i, seen)
+		}
+	}
+}
+
 func TestAgentNativeToolRound(t *testing.T) {
 	provider := &scriptedProvider{results: []llm.StreamResult{
 		{Text: "I will read.", ToolCalls: []domain.ToolCall{{ID: "call_a", Name: "file_read", Arguments: map[string]any{"path": "note.txt"}}}, FinishReason: "tool_calls"},

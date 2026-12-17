@@ -178,6 +178,9 @@ func TestReflectMemoryNotEnoughNotesPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new long term: %v", err)
 	}
+	if _, err := store.NewVersionManager(memoryStore, "s1", ".", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := longTerm.SaveText("s1", "唯一一条笔记内容", "note", 0.6, nil); err != nil {
 		t.Fatalf("save note: %v", err)
 	}
@@ -205,6 +208,9 @@ func TestReflectMemoryProposalPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("long term: %v", err)
 	}
+	if _, err := store.NewVersionManager(memoryStore, "s1", ".", ""); err != nil {
+		t.Fatal(err)
+	}
 	for index := 0; index < 6; index++ {
 		if _, err := longTerm.SaveText("s1", "用户偏好简洁回答 "+strconv.Itoa(index)+" 的训练记录", "note", 0.8, nil); err != nil {
 			t.Fatalf("save: %v", err)
@@ -219,7 +225,7 @@ func TestReflectMemoryProposalPort(t *testing.T) {
 			if !strings.Contains(prompt, "用户偏好简洁回答") {
 				t.Fatalf("prompt missing memories: %s", prompt)
 			}
-			return `{"patterns":[{"content":"用户长期偏好简洁回答","scope":"user","category":"preference","kind":"memo","importance":0.9},{"content":"用户长期偏好简洁回答","scope":"user","category":"preference","kind":"memo","importance":0.9}]}`, nil
+			return `{"patterns":[{"content":"用户长期偏好简洁回答","source_ids":[1,2],"scope":"user","category":"preference","kind":"memo","importance":0.9},{"content":"用户长期偏好简洁回答","source_ids":[1,2],"scope":"user","category":"preference","kind":"memo","importance":0.9}]}`, nil
 		},
 	}
 	result := runtime.ReflectMemory(30, 50)
