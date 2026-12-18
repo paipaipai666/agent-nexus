@@ -296,7 +296,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 		return err
 	}
 	registry := tools.NewRegistry()
-	registry.SetApprover(func(summary string) bool {
+	registry.SetApprovalHandler(func(summary string) tools.ApprovalDecision {
 		return r.requestConfirmation(session, summary)
 	})
 	toolkit := tools.NewToolkit(cfg, session.Workspace)

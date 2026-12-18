@@ -16,6 +16,32 @@ func gateMeta(name string) ToolMeta {
 	}
 }
 
+func TestUnresolvedReviewNeverDispatches(t *testing.T) {
+	for _, decision := range []ApprovalDecision{ApprovalTimedOut, ApprovalMissing, ApprovalDenied, ApprovalCancelled, "unknown"} {
+		t.Run(string(decision), func(t *testing.T) {
+			registry := NewRegistry()
+			registry.SetApprovalHandler(func(summary string) ApprovalDecision { return decision })
+			meta := gateMeta("guarded")
+			meta.RequireHITL = true
+			if err := registry.Register(meta, func(map[string]any) (any, error) {
+				t.Error("tool executed without approval")
+				return nil, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_, err := registry.InvokeContext(t.Context(), meta.Name, map[string]any{"path": "x"}, "agent")
+			entries := registry.AuditLog()
+			want := decision
+			if want == "unknown" {
+				want = ApprovalMissing
+			}
+			if err == nil || len(entries) != 1 || entries[0].Status != "blocked" || entries[0].Gate != "hitl" || entries[0].HITLDecision != string(want) {
+				t.Fatalf("err=%v audit=%+v", err, entries)
+			}
+		})
+	}
+}
+
 func TestApprovedToolAuditReflectsExecutionOutcome(t *testing.T) {
 	registry := NewRegistry()
 	registry.SetApprover(func(string) bool { return true })

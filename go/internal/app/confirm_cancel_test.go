@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"agentnexus/internal/tools"
 )
 
 func TestCancellationUnblocksPendingConfirmation(t *testing.T) {
@@ -27,7 +29,7 @@ func TestCancellationUnblocksPendingConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan bool, 1)
+	done := make(chan tools.ApprovalDecision, 1)
 	go func() { done <- r.requestConfirmation(s, "example") }()
 	select {
 	case <-sent:
@@ -36,9 +38,9 @@ func TestCancellationUnblocksPendingConfirmation(t *testing.T) {
 	}
 	s.CancelRun()
 	select {
-	case ok := <-done:
-		if ok {
-			t.Fatal("cancellation approved tool")
+	case decision := <-done:
+		if decision != tools.ApprovalCancelled {
+			t.Fatalf("cancelled approval yielded %q", decision)
 		}
 	case <-time.After(time.Second):
 		r.ResolveConfirmation("", a.id, false)

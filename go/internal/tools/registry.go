@@ -66,7 +66,7 @@ type Registry struct {
 	tools    map[string]registeredTool
 	rate     map[string][]time.Time
 	audit    []AuditEntry
-	approver func(string) bool
+	approver func(string) ApprovalDecision
 }
 
 func NewRegistry() *Registry {
@@ -76,7 +76,30 @@ func NewRegistry() *Registry {
 	}
 }
 
+type ApprovalDecision string
+
+const (
+	ApprovalAllowed   ApprovalDecision = "user_allowed"
+	ApprovalDenied    ApprovalDecision = "user_denied"
+	ApprovalMissing   ApprovalDecision = "no_channel"
+	ApprovalCancelled ApprovalDecision = "cancelled"
+	ApprovalTimedOut  ApprovalDecision = "timeout"
+)
+
 func (r *Registry) SetApprover(approver func(string) bool) {
+	if approver == nil {
+		r.SetApprovalHandler(nil)
+		return
+	}
+	r.SetApprovalHandler(func(summary string) ApprovalDecision {
+		if approver(summary) {
+			return ApprovalAllowed
+		}
+		return ApprovalDenied
+	})
+}
+
+func (r *Registry) SetApprovalHandler(approver func(string) ApprovalDecision) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.approver = approver
@@ -245,14 +268,21 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 	if err := r.authorize(ctx, entry, params, caller, approver, &audit); err != nil {
 		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		audit.Gate = "cancelled"
-		return nil, fmt.Errorf("[CANCELLED] 工具调用已取消: %w", err)
+	if err := checkCancellation(ctx, &audit); err != nil {
+		return nil, err
 	}
 	return entry.execute(params, &audit)
 }
 
-func (r *Registry) authorize(ctx context.Context, entry registeredTool, params map[string]any, caller string, approver func(string) bool, audit *AuditEntry) error {
+func checkCancellation(ctx context.Context, audit *AuditEntry) error {
+	if err := ctx.Err(); err != nil {
+		audit.Gate = "cancelled"
+		return fmt.Errorf("[CANCELLED] 工具调用已取消: %w", err)
+	}
+	return nil
+}
+
+func (r *Registry) authorize(ctx context.Context, entry registeredTool, params map[string]any, caller string, approver func(string) ApprovalDecision, audit *AuditEntry) error {
 	meta := entry.meta
 	if !allowedAgent(meta, caller) {
 		audit.Gate = "rbac"
@@ -269,9 +299,8 @@ func (r *Registry) authorize(ctx context.Context, entry registeredTool, params m
 		}
 	}
 	audit.SchemaValid = "passed"
-	if err := ctx.Err(); err != nil {
-		audit.Gate = "cancelled"
-		return fmt.Errorf("[CANCELLED] 工具调用已取消: %w", err)
+	if err := checkCancellation(ctx, audit); err != nil {
+		return err
 	}
 	if meta.RateLimitPerMin > 0 {
 		if err := r.checkRate(meta.Name, meta.RateLimitPerMin); err != nil {
@@ -282,6 +311,11 @@ func (r *Registry) authorize(ctx context.Context, entry registeredTool, params m
 	if !meta.RequireHITL {
 		return nil
 	}
+	return entry.confirm(ctx, params, caller, approver, audit)
+}
+
+func (entry registeredTool) confirm(ctx context.Context, params map[string]any, caller string, approver func(string) ApprovalDecision, audit *AuditEntry) error {
+	meta := entry.meta
 	var summary string
 	if entry.review != nil {
 		text, err := entry.review(params)
@@ -295,16 +329,30 @@ func (r *Registry) authorize(ctx context.Context, entry registeredTool, params m
 			caller, meta.Name, meta.RiskLevel, serializeParams(params, 500))
 	}
 	audit.HITLTriggered = true
-	if approver == nil {
-		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "no_channel"
+	decision := ApprovalMissing
+	if approver != nil {
+		decision = approver(summary)
+	}
+	audit.HITLDecision = string(decision)
+	if decision == ApprovalAllowed {
+		return nil
+	}
+	if err := checkCancellation(ctx, audit); err != nil {
+		audit.HITLDecision = string(ApprovalCancelled)
+		return err
+	}
+	audit.Status, audit.Gate = "blocked", "hitl"
+	switch decision {
+	case ApprovalDenied:
+		return approvalBlocked("[blocked] 用户取消了该工具调用")
+	case ApprovalTimedOut:
+		return approvalBlocked("[blocked] 人工确认已超时，工具未执行")
+	case ApprovalCancelled:
+		return approvalBlocked("[CANCELLED] 工具调用已取消")
+	default:
+		audit.HITLDecision = string(ApprovalMissing)
 		return approvalBlocked("[blocked] 该工具需要人工确认，但当前没有可用的确认通道")
 	}
-	if !approver(summary) {
-		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "user_denied"
-		return approvalBlocked("[blocked] 用户取消了该工具调用")
-	}
-	audit.HITLDecision = "user_allowed"
-	return nil
 }
 
 func (entry registeredTool) execute(params map[string]any, audit *AuditEntry) (any, error) {

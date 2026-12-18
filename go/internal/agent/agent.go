@@ -78,6 +78,7 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 	a.runContext = ctx
 	if a.Tracer != nil {
 		a.TraceContext = a.Tracer.Start(question, nil)
+		defer a.finishTrace(ctx)
 	}
 
 	if a.Hooks != nil {
@@ -115,10 +116,6 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 		if a.runContext != nil && a.runContext.Err() != nil {
 			return nil, a.runContext.Err()
 		}
-		if a.Tracer != nil {
-			a.Tracer.End(a.TraceContext)
-			a.TraceContext = nil
-		}
 		return nil, fmt.Errorf("%s", execCtx.FatalError)
 	}
 	a.StepCount = len(steps)
@@ -137,11 +134,19 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 			"answer": answer, "steps": a.StepCount, "agent_id": a.AgentID, "session_id": a.TraceID(),
 		})
 	}
-	if a.Tracer != nil {
-		a.Tracer.End(a.TraceContext)
-		a.TraceContext = nil
-	}
 	return &react.ReActResult{Answer: answer, Steps: steps}, nil
+}
+
+func (a *Agent) finishTrace(ctx context.Context) {
+	root := a.TraceContext.Spans[0]
+	if root.Metadata["status"] == nil {
+		root.Metadata["status"] = "error"
+		if ctx.Err() != nil {
+			root.Metadata["status"] = "cancelled"
+		}
+	}
+	a.Tracer.End(a.TraceContext)
+	a.TraceContext = nil
 }
 
 func (a *Agent) handlers(ctx *react.Context) map[string]react.Handler {

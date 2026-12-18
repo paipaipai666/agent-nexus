@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,40 @@ import (
 
 	"agentnexus/internal/tools"
 )
+
+func TestPlanApprovalAuditWithoutDecision(t *testing.T) {
+	for _, reason := range []string{"no_channel", "cancelled"} {
+		t.Run(reason, func(t *testing.T) {
+			r := portAppRuntime(t, portMockLLM(t, "unused"), "plan-test")
+			s := portSession(t, r, t.TempDir())
+			s.SetPlanMode(true)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var emit func(string, map[string]any)
+			if reason == "cancelled" {
+				emit = func(event string, data map[string]any) {
+					if event == "confirm_request" {
+						cancel()
+					}
+				}
+			}
+			if _, err := s.admitTurn(ctx, cancel, "test", "id", "", nil, emit); err != nil {
+				t.Fatal(err)
+			}
+			_, err := s.Agent.Registry.InvokeContext(ctx, "exit_plan_mode", map[string]any{"plan": "proposal"}, "react_agent")
+			entries := s.Agent.Registry.AuditLog()
+			if err == nil || len(entries) != 1 || entries[0].HITLDecision != reason || !s.PlanModeEnabled() {
+				t.Fatalf("err=%v plan mode=%v audit=%+v", err, s.PlanModeEnabled(), entries)
+			}
+			if reason == "cancelled" && !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected cancellation: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(s.Workspace, ".agentnexus", "plans")); !os.IsNotExist(err) {
+				t.Fatalf("unexpected plans directory: %v", err)
+			}
+		})
+	}
+}
 
 func TestPlanReviewToolLifecycle(t *testing.T) {
 	for _, mode := range []string{"accepted", "rejected", "save_failure", "empty"} {

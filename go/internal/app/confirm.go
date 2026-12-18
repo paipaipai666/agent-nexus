@@ -3,6 +3,8 @@ package app
 import (
 	"sync"
 	"time"
+
+	"agentnexus/internal/tools"
 )
 
 type pendingConfirmation struct {
@@ -37,17 +39,14 @@ func itoa(value int) string {
 	return string(digits)
 }
 
-func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
-	runID := session.CurrentRunID()
-	if runID == "" {
-		return false
-	}
+func (r *Runtime) requestConfirmation(session *Session, summary string) tools.ApprovalDecision {
 	session.mu.Lock()
+	runID := session.lastRunID
 	hasEmitter := session.emit != nil
 	done := session.runDone
 	session.mu.Unlock()
-	if !hasEmitter {
-		return false
+	if runID == "" || !hasEmitter {
+		return tools.ApprovalMissing
 	}
 	const timeout = 120 * time.Second
 	confirmation := &pendingConfirmation{
@@ -67,19 +66,22 @@ func (r *Runtime) requestConfirmation(session *Session, summary string) bool {
 	})
 	select {
 	case <-done:
-		return false
+		return tools.ApprovalCancelled
 	case approved := <-confirmation.Channel:
 		session.EmitEvent("confirm_result", map[string]any{
 			"confirmation_id": confirmation.ID, "run_id": runID, "approved": approved,
 			"status": map[bool]string{true: "accepted", false: "rejected"}[approved],
 		})
-		return approved
+		if approved {
+			return tools.ApprovalAllowed
+		}
+		return tools.ApprovalDenied
 	case <-time.After(time.Until(confirmation.ExpiresAt)):
 		session.EmitEvent("confirm_timeout", map[string]any{
 			"confirmation_id": confirmation.ID, "run_id": runID,
 			"status": "timeout",
 		})
-		return false
+		return tools.ApprovalTimedOut
 	}
 }
 

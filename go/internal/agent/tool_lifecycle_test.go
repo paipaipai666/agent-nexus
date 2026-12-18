@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,7 +10,40 @@ import (
 	"agentnexus/internal/llm"
 	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
+	"agentnexus/internal/trace"
 )
+
+func TestCancelBetweenToolsClosesTraceAndReportsRemainingCalls(t *testing.T) {
+	provider := &scriptedProvider{results: []llm.StreamResult{{FinishReason: "tool_calls", ToolCalls: []domain.ToolCall{
+		{Name: "probe", ID: "one"}, {Name: "probe", ID: "two"},
+	}}}}
+	a, _, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": true})
+	run, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	if err := a.Registry.Register(tools.ToolMeta{Name: "probe", Enabled: true}, func(map[string]any) (any, error) {
+		calls++
+		cancel()
+		return "completed", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var root *trace.Span
+	var results []map[string]any
+	a.OnEvent = func(event *react.Event, _, _ *react.State) {
+		if event.Type == react.EventToolDone {
+			root = a.TraceContext.Spans[0]
+			results = append(results, event.Payload)
+		}
+	}
+	_, err := a.Run(run, "cancel")
+	if !errors.Is(err, react.ErrCancelled) || calls != 1 || len(results) != 2 || results[0]["result"] != "completed" || results[1]["error"] != true {
+		t.Fatalf("err=%v calls=%d results=%v", err, calls, results)
+	}
+	if a.TraceContext != nil || root == nil || root.EndTime == 0 || root.Metadata["status"] != "cancelled" {
+		t.Fatalf("trace still active or missing cancellation: %+v", root)
+	}
+}
 
 func TestAgentStopsDeniedAndCancelledCallsAtApproval(t *testing.T) {
 	for _, decision := range []string{"no_channel", "user_denied", "cancelled", "user_allowed"} {
