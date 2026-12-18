@@ -73,6 +73,7 @@ func runLineTUI(sessionID string) error {
 		if question == "" {
 			continue
 		}
+		fields := strings.Fields(question)
 		switch {
 		case question == "/exit" || question == "/quit":
 			return nil
@@ -122,7 +123,6 @@ func runLineTUI(sessionID string) error {
 			fmt.Printf("Resumed session %s\n", session.ID)
 			continue
 		case strings.HasPrefix(question, "/history"):
-			fields := strings.Fields(question)
 			limit := 10
 			if len(fields) > 1 {
 				fmt.Sscanf(fields[1], "%d", &limit)
@@ -168,13 +168,8 @@ func runLineTUI(sessionID string) error {
 				fmt.Println(session.Todo.Format())
 			}
 			continue
-		case question == "/memory":
-			if session.Memory != nil && session.Memory.LongTerm != nil {
-				rows, _ := session.Memory.LongTerm.ListRecent(10)
-				for _, row := range rows {
-					fmt.Printf("#%v [%v] %v\n", row["id"], row["category"], row["content"])
-				}
-			}
+		case fields[0] == "/memory":
+			fmt.Println(runTUIMemoryCommand(runtime, session, fields[1:]))
 			continue
 		case strings.HasPrefix(question, "/effort "):
 			effort := strings.TrimSpace(strings.TrimPrefix(question, "/effort "))
@@ -223,7 +218,7 @@ func printTUIHelp() {
 /skills               列出技能
 /skill ID             使用技能
 /todos                显示任务清单
-/memory               显示长期记忆
+/memory               ` + memoryCommandHelp + `
 /history [N]          显示最近消息
 /status               显示当前会话状态
 /config               显示关键配置

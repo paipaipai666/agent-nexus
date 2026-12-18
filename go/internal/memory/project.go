@@ -223,10 +223,10 @@ func (p *ProjectMemory) appendIndex(root *os.Root, kind, date, content string) e
 	return root.WriteFile(indexPath, []byte(strings.Join(split, "\n")+"\n"), 0o644)
 }
 
-func (p *ProjectMemory) LogWork(event, details string) {
+func (p *ProjectMemory) LogWork(event, details string) error {
 	eventLine := strings.Join(strings.Fields(event), " ")
 	if eventLine == "" {
-		return
+		return nil
 	}
 	now := time.Now()
 	date := now.Format("2006-01-02")
@@ -238,23 +238,37 @@ func (p *ProjectMemory) LogWork(event, details string) {
 	defer p.mu.Unlock()
 	root, err := os.OpenRoot(p.Workspace)
 	if err != nil {
-		return
+		return err
 	}
 	defer root.Close()
 	path := filepath.Join(projectDirName, "worklog", date+".md")
-	if info, err := root.Lstat(path); os.IsNotExist(err) {
-		if err := root.WriteFile(path, []byte("# 工作日志 "+date+"\n\n"), 0600); err != nil {
-			return
-		}
-	} else if err != nil || !info.Mode().IsRegular() {
-		return
-	}
-	handle, err := root.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	entry := "- " + now.Format("15:04") + " " + eventLine + suffix + "\n"
+	handle, err := root.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0600)
 	if err == nil {
-		_, _ = handle.WriteString("- " + now.Format("15:04") + " " + eventLine + suffix + "\n")
-		handle.Close()
+		entry = "# 工作日志 " + date + "\n\n" + entry
+	} else if os.IsExist(err) {
+		info, statErr := root.Lstat(path)
+		if statErr != nil {
+			return statErr
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("invalid worklog file: %s", path)
+		}
+		handle, err = root.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+	}
+	if err != nil {
+		return err
+	}
+	_, writeErr := handle.WriteString(entry)
+	closeErr := handle.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	p.rotateWorklogs(root, now)
+	return nil
 }
 
 func (p *ProjectMemory) rotateWorklogs(root *os.Root, now time.Time) {

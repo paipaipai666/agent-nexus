@@ -82,6 +82,14 @@ interface SessionState {
   stopState: 'idle' | 'requesting' | 'unknown'
 }
 
+function findPendingTool(messages: Message[], runId: string | undefined, callId: string | undefined, name: string) {
+  return messages.findIndex(m => {
+    if (m.role !== 'tool' || m.runId !== runId || m.toolResult !== undefined) return false
+    if (runId && callId) return m.toolCallId === callId
+    return m.toolStatus === 'running' && (callId ? m.toolCallId === callId : m.toolName === name)
+  })
+}
+
 function commitStep(
   prev: SessionState,
   opts: { answerContent?: string; discardAnswer?: boolean } = {},
@@ -367,7 +375,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         for (let index = next.messages.length - 1; index >= 0; index--) {
           if (next.messages[index].role === 'user') { lastUser = index; break }
         }
-        const answerIndex = next.messages.findIndex(message => message.runId === recovery.run_id || message.id === `recovered-${recovery.run_id}`)
+        const answerIndex = next.messages.findIndex(message => message.role === 'assistant' && message.runId === recovery.run_id)
         if (answerIndex >= 0 && recovery.answer) next = { ...next, messages: next.messages.map((message, index) => index === answerIndex ? { ...message, content: recovery.answer } : message) }
         else if (recovery.answer && !next.messages.slice(lastUser + 1).some(message => message.role === 'assistant' && message.content === recovery.answer)) {
           next = { ...next, messages: [...next.messages, { id: `recovered-${recovery.run_id}`, runId: recovery.run_id, role: 'assistant', content: recovery.answer, timestamp: new Date() }] }
@@ -669,12 +677,15 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         currentReasoningIds.current.set(sid, null)
         stepAnswerIds.current.set(sid, null)
         updateSession(sid, prev => {
+          const runId = data.run_id || prev.currentRunId || undefined
+          if (!data.seq && data.tool_call_id && findPendingTool(prev.messages, runId, data.tool_call_id, data.tool_name) >= 0) return prev
           const next = commitStep(prev, { discardAnswer: true })
           return {
             ...next,
             messages: [...next.messages, {
               id: `tc-${getSessionCounter(sid)}`,
               role: 'tool',
+              runId,
               content: '',
               toolName: data.tool_name,
               toolCallId: data.tool_call_id,
@@ -687,11 +698,8 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       }),
       wsPool.on(sid, 'tool_result', (data) => {
         updateSession(sid, prev => {
-          const idx = prev.messages.findIndex(m =>
-            data.tool_call_id
-              ? m.toolCallId === data.tool_call_id
-              : (m.toolName === data.tool_name && m.toolStatus === 'running')
-          )
+          const runId = data.run_id || prev.currentRunId || undefined
+          const idx = findPendingTool(prev.messages, runId, data.tool_call_id, data.tool_name)
           if (idx < 0) return prev
           const messages = [...prev.messages]
           const resultText = data.result || ''

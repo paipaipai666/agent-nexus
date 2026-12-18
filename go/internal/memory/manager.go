@@ -267,7 +267,7 @@ func (m *Manager) ConcludeAsync(question, answer string, allowMemory bool) *Extr
 	future := NewExtractionFuture()
 	allowMemory = allowMemory && m.CanWrite()
 	if allowMemory && m.Project != nil {
-		m.Project.LogWork("完成任务", truncateRunes(MaskText(strings.TrimSpace(question)), 80))
+		_ = m.Project.LogWork("完成任务", truncateRunes(MaskText(strings.TrimSpace(question)), 80))
 	}
 	if !allowMemory || answer == "" || m.LongTerm == nil {
 		future.finish(false)

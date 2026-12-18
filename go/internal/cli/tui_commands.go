@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"agentnexus/internal/app"
 	"agentnexus/internal/config"
 	"agentnexus/internal/observability"
 	"agentnexus/internal/trace"
@@ -115,7 +116,7 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		saved := m.session.Memory.MaybeCompact(1, instructions, false)
 		return fmt.Sprintf("compacted, tokens saved: %d", saved), true
 	case "/memory":
-		return m.memoryCommand(args), true
+		return runTUIMemoryCommand(m.runtime, m.session, args), true
 	case "/stats":
 		days := 7
 		if len(args) > 0 {
@@ -243,7 +244,10 @@ func (m *bubbleModel) subagentCommand(args []string) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m *bubbleModel) memoryCommand(args []string) string {
+const memoryCommandHelp = "read|write on|off | list | short | delete ID | clear | reflect [days]"
+
+func runTUIMemoryCommand(runtime *app.Runtime, session *app.Session, args []string) string {
+	manager := session.Memory
 	action := "list"
 	if len(args) > 0 {
 		action = args[0]
@@ -252,7 +256,6 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
 			return "usage: /memory read|write on|off"
 		}
-		manager := m.session.Memory
 		read, write := manager.CanRead(), manager.CanWrite()
 		if action == "read" {
 			read = args[1] == "on"
@@ -262,38 +265,47 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 		manager.SetAccess(read, write)
 		return fmt.Sprintf("memory read=%t write=%t", read, write)
 	}
-	longTerm, err := m.runtime.LongTermMemory()
-	if err != nil {
-		return err.Error()
-	}
 	switch action {
 	case "short":
-		return fmt.Sprintf("%v", m.session.Memory.ShortTerm.Messages())
+		return fmt.Sprintf("%v", manager.ShortTerm.Messages())
 	case "delete":
-		if len(args) > 1 {
-			id, _ := strconv.ParseInt(args[1], 10, 64)
-			if err := longTerm.Delete(id); err != nil {
-				return err.Error()
-			}
-			return "deleted"
+		if len(args) != 2 {
+			return "usage: /memory delete ID"
 		}
-		return "usage: /memory delete ID"
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return "usage: /memory delete ID"
+		}
+		if err := manager.LongTerm.Delete(id); err != nil {
+			return err.Error()
+		}
+		return "deleted"
 	case "clear":
-		if err := longTerm.ClearAll(); err != nil {
+		if len(args) != 1 {
+			return "usage: /memory clear"
+		}
+		if err := manager.LongTerm.ClearAll(); err != nil {
 			return err.Error()
 		}
 		return "memory cleared"
 	case "reflect":
-		if !m.session.Memory.CanRead() || !m.session.Memory.CanWrite() {
+		if !manager.CanRead() || !manager.CanWrite() {
 			return "memory is paused"
 		}
 		days := 30
 		if len(args) > 1 {
-			days, _ = strconv.Atoi(args[1])
+			value, err := strconv.Atoi(args[1])
+			if len(args) != 2 || err != nil || value <= 0 {
+				return "usage: /memory reflect [days]"
+			}
+			days = value
 		}
-		return fmt.Sprintf("%v", m.runtime.ReflectWorkspace(m.session.Workspace, days, 50))
-	default:
-		results, _ := longTerm.ListRecent(10)
+		return fmt.Sprintf("%v", runtime.ReflectWorkspace(session.Workspace, days, 50))
+	case "list":
+		results, err := manager.LongTerm.ListRecent(10)
+		if err != nil {
+			return err.Error()
+		}
 		lines := []string{}
 		for _, result := range results {
 			lines = append(lines, fmt.Sprintf("#%v [%v] %v", result["id"], result["category"], result["content"]))
@@ -302,6 +314,8 @@ func (m *bubbleModel) memoryCommand(args []string) string {
 			return "no memories"
 		}
 		return strings.Join(lines, "\n")
+	default:
+		return "usage: /memory " + memoryCommandHelp
 	}
 }
 

@@ -74,12 +74,19 @@ Bubble Tea 界面使用备用屏幕。宽度达到 110 列时右侧显示 30 列
 /memory
 /memory list
 /memory short
+/memory read on|off
+/memory write on|off
 /memory delete <id>
 /memory clear
 /memory reflect [days]
 ```
 
-- `/memory` 默认列出最近 10 条长期记忆；`short` 显示短期记忆消息；`delete` 按 ID 删除；`clear` 清空全部长期记忆；`reflect` 默认分析最近 30 天。
+交互界面和逐行模式共用这些命令。终端在本地解析 `/memory`，参数错误会显示用法。
+
+- `/memory` 和 `/memory list` 列出最近 10 条长期记忆，`short` 显示当前会话的短期消息。
+- `read off` 和 `write off` 分别暂停当前会话的自动读取和写入。用 `on` 恢复。开关不影响手动管理和对话保存。
+- `reflect` 默认分析当前工作区最近 30 天的笔记。读写都开启且至少有 5 条符合条件的笔记时，才会请求模型分析。
+- `delete` 按 ID 删除记录。`clear` 会清空所有工作区的长期记录、偏好和提案，保留对话和项目文件。
 
 ## 运行观测与评估
 

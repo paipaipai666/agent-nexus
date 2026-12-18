@@ -115,6 +115,63 @@ describe('Parallel same-name tool cards (desktop)', () => {
     expect((cards[1] as any).toolStatus).toBe('done')
   })
 
+  it('keeps results on their own turn when a call ID is reused', async () => {
+    await act(async () => {
+      for (const path of ['a', 'b']) {
+        const run_id = `run-${path}`
+        ws._receive({ type: 'run_started', run_id })
+        ws._receive({ type: 'tool_call', run_id, tool_name: 'file_list', tool_call_id: 'call_1_0', arguments: { path } })
+        ws._receive({ type: 'tool_result', run_id, tool_name: 'file_list', tool_call_id: 'call_1_0', result: `dir-${path}` })
+        ws._receive({ type: 'done', run_id })
+      }
+    })
+    expect(toolCards().map(m => [m.toolArgs?.path, m.content, m.toolStatus])).toEqual([
+      ['a', 'dir-a', 'done'], ['b', 'dir-b', 'done'],
+    ])
+  })
+
+  it('ignores duplicate starts and results without sequence numbers in an active turn', async () => {
+    await act(async () => {
+      const call = { tool_name: 'file_list', tool_call_id: 'call_1_0' }
+      ws._receive({ type: 'run_started', run_id: 'run-a' })
+      ws._receive({ type: 'tool_call', ...call })
+      ws._receive({ type: 'tool_call', ...call, run_id: 'run-a' })
+      ws._receive({ type: 'tool_result', ...call, result: 'dir-a', run_id: 'run-a' })
+      ws._receive({ type: 'tool_result', ...call, result: 'duplicate', error: true })
+    })
+    expect(toolCards().map(m => [m.content, m.toolStatus])).toEqual([['dir-a', 'done']])
+  })
+
+  it('keeps the tool result separate from a recovered answer after reconnecting', async () => {
+    const run = { run_id: 'run-replay', session_id: 's1' }
+    const call = { ...run, tool_name: 'file_list', tool_call_id: 'call_1_0' }
+    await act(async () => {
+      ws._receive({ type: 'run_started', ...run })
+      ws._receive({ type: 'tool_call', ...call, seq: 1 })
+      ws.readyState = MockWebSocket.CLOSED
+      wsPool.connect('s1')
+      const resumed = MockWebSocket.instances[1]
+      expect(resumed.url).toContain('resumeEventsFrom=1')
+      resumed._receive({ type: 'tool_call', ...call, seq: 1 })
+      resumed._receive({ type: 'tool_result', ...call, seq: 2, result: 'dir-a' })
+      resumed._receive({ type: 'done', ...run, recovery: { ...run, question: 'list', answer: 'finished', status: 'finished', persisted: true } })
+    })
+    expect(latestMessages.map(m => [m.role, m.content])).toEqual([['tool', 'dir-a'], ['assistant', 'finished']])
+  })
+
+  it('fills a missing result after recovery without replacing a result already received', async () => {
+    const run = { run_id: 'run-late', session_id: 's1' }
+    const call = { ...run, tool_name: 'file_list', tool_call_id: 'call_1_0' }
+    await act(async () => {
+      ws._receive({ type: 'run_started', ...run })
+      ws._receive({ type: 'tool_call', ...call, seq: 1 })
+      ws._receive({ type: 'done', ...run, recovery: { ...run, question: 'list', answer: 'finished', status: 'finished', persisted: true } })
+      ws._receive({ type: 'tool_result', ...call, seq: 2, result: 'dir-a' })
+      ws._receive({ type: 'tool_result', ...call, seq: 3, result: 'duplicate', error: true })
+    })
+    expect(toolCards().map(m => [m.content, m.toolStatus])).toEqual([['dir-a', 'done']])
+  })
+
   it('fallback without tool_call_id updates only the FIRST running card, not all', async () => {
     await act(async () => {
       ws._receive({ type: 'run_started', run_id: 'run-1' })

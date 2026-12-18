@@ -49,7 +49,9 @@ func (t *Toolkit) MemorySave(params map[string]any) (any, error) {
 		}
 		tags, _ := params["tags"].(string)
 		if kind == "log" {
-			t.Memory.Project.LogWork(strings.TrimSpace(content), "")
+			if err := t.Memory.Project.LogWork(content, ""); err != nil {
+				return nil, fmt.Errorf("[memory_save] 工作日志写入失败: %w", err)
+			}
 		} else {
 			if t.Memory.LongTerm == nil {
 				return "[memory_save] 长期记忆不可用", nil

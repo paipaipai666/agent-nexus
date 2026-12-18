@@ -1,8 +1,11 @@
 package tools
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"agentnexus/internal/config"
 	"agentnexus/internal/memory"
@@ -114,6 +117,42 @@ func TestMemorySaveProjectScope(t *testing.T) {
 	})
 	if err != nil || !strings.Contains(value.(string), "已保存到项目记忆 [log]") {
 		t.Fatalf("log save: %v %v", value, err)
+	}
+}
+
+func TestMemorySaveWorklogRequiresSuccessfulWrite(t *testing.T) {
+	toolkit, mem := newMemoryToolkit(t, t.TempDir())
+	params := map[string]any{"scope": "project", "kind": "log", "content": "完成一次构建验证"}
+	dir := filepath.Join(mem.Project.Root, "worklog")
+	if err := os.Rename(dir, dir+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure := func() {
+		t.Helper()
+		value, err := toolkit.MemorySave(params)
+		if err == nil || !strings.Contains(err.Error(), "工作日志写入失败") || value != nil {
+			t.Fatalf("expected a failed tool call, got %v, %v", value, err)
+		}
+	}
+	checkFailure()
+	path := filepath.Join(dir, time.Now().Format("2006-01-02")+".md")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolkit.MemorySave(params); err != nil {
+		t.Fatal(err)
+	}
+	params["content"] = "再次完成验证"
+	if _, err := toolkit.MemorySave(params); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || strings.Count(string(content), "# 工作日志") != 1 || strings.Count(string(content), "完成一次构建验证") != 1 || !strings.Contains(string(content), "再次完成验证") {
+		t.Fatalf("worklog after retry and append: %q, %v", content, err)
 	}
 }
 
