@@ -4,13 +4,13 @@
 
 ## 工具安全治理
 
-所有工具调用经过 `tools.Registry.Invoke`（`go/internal/tools/registry.go`），按以下顺序检查：
+Agent 通过 `go/internal/tools/registry.go` 的 `tools.Registry.InvokeContext` 调用工具。注册表按以下顺序检查。
 
 1. **RBAC**：`AllowedAgents` 限制可调用者，`nil` 表示不限制；
 2. **启用状态**：`Enabled=false` 直接拒绝；
 3. **Schema 校验**：`ParamSchema` 不合法则拒绝；
 4. **限流**：`RateLimitPerMin` 按工具每分钟计数；
-5. **HITL**：`RequireHITL` 时向确认通道请求批准；无通道返回 `[blocked]`，拒绝返回取消结果；
+5. **人工确认**在 `RequireHITL` 开启时要求明确批准。无通道、超时、拒绝或分派前取消都会阻止执行。
 6. **执行与超时**：`TimeoutSec` 到期取消调用；
 7. **审计**：`AuditEnabled` 时写入 `AuditEntry`。
 

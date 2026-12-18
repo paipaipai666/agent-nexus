@@ -2,13 +2,12 @@
 
 ## 概述
 
-`go/internal/tools` 是 AgentNexus 的工具治理网关，提供统一的工具注册、参数校验、限流、HITL、执行隔离与审计。所有内置工具和 MCP 工具最终都注册到 `tools.Registry`，agent 只通过 `Registry.Invoke()` 调用。
+`go/internal/tools` 负责工具注册、参数校验、限流、HITL、执行隔离与审计。Agent 通过 `Registry.InvokeContext` 调用内置工具和 MCP 工具。
 
 ## 调用流程
 
 ```text
-Invoke(name, params, caller)
-    │
+InvokeContext(ctx, name, params, caller)
     ├─ 查注册表 ─────────── 不存在 → 错误
     ├─ RBAC ────────────── allowed_agents 不含 caller → 错误
     ├─ enabled ─────────── false → 错误
@@ -83,13 +82,16 @@ type Toolkit struct {
 | 方法 | 职责 |
 | --- | --- |
 | `NewRegistry()` | 创建空注册表 |
-| `SetApprover(func(string) bool)` | 注入 HITL 确认通道 |
+| `SetApprovalHandler` | 注入能区分批准、拒绝、超时、取消和缺少通道的回调 |
+| `SetApprover(func(string) bool)` | 兼容返回布尔值的确认回调 |
+| `RegisterWithReview` | 注册需人工确认且自定义审批内容的工具 |
 | `Register(meta, fn)` | 注册或覆盖工具，保留首次注册顺序 |
 | `GetMeta(name)` / `Has(name)` | 查询元数据 / 是否存在 |
 | `List()` | 按注册顺序返回工具名 |
 | `AvailableDescription(caller)` | 生成按 RBAC 过滤的文本清单 |
 | `ToOpenAITools(caller)` | 生成 OpenAI function-calling 工具定义，移除参数默认值 |
-| `Invoke(name, params, caller)` | 统一执行入口 |
+| `InvokeContext(ctx, name, params, caller)` | 传递轮次上下文，检查取消并返回审批错误 |
+| `Invoke(name, params, caller)` | 保留原有调用方式，审批被拦截时返回提示文本 |
 | `AuditLog()` | 返回审计记录副本 |
 | `Restrict(names)` | 移除白名单之外的工具 |
 
@@ -132,7 +134,7 @@ mcp_{prefix}__list_prompts   / get_prompt
 
 ## 参数 Schema
 
-`ParamSchema` 使用 JSON Schema 的子集：`type`、`properties`、`required`、`enum`、`minimum` / `maximum`、`minLength` / `maxLength`、`minItems` / `maxItems`、`items`、`default`、`description`。`ValidateSchema` 在 `Invoke` 前执行；生成 OpenAI 工具定义时 `default` 会被移除，避免模型把默认值当成显式输入。
+`ParamSchema` 使用 JSON Schema 的子集：`type`、`properties`、`required`、`enum`、`minimum` / `maximum`、`minLength` / `maxLength`、`minItems` / `maxItems`、`items`、`default`、`description`。`ValidateSchema` 在注册表内、限流前执行。生成 OpenAI 工具定义时移除 `default`，避免模型把默认值当成显式输入。
 
 ## 审计与脱敏
 

@@ -21,9 +21,10 @@ store.NewVersionManager
 tools.NewTodoList（直接复用 MemoryStore 的 *sql.DB）
 agent.NewLLMClient
 memory.NewShortTerm / NewLongTerm / NewManager
-tools.NewRegistry + SetApprover
-tools.NewToolkit + RegisterCoreTools + RegisterWebTools + MCP.RegisterTools + registerSubagentTool + registerPlanModeTool
-agent.New（注入 Hooks / PlanMode / Confirm / ApprovePlan / ContextRecorder / MCPContextProvider）
+tools.NewRegistry + SetApprovalHandler
+tools.NewToolkit + RegisterCoreTools + RegisterWebTools + MCP.RegisterTools + registerSubagentTool
+agent.New（注入 Hooks / PlanMode / ContextRecorder / MCPContextProvider）
+registerPlanModeTool（使用 RegisterWithReview 提交完整计划）
 ```
 
 `nexus serve` 启动时额外调用 `runtime.MCP.Start()`。`Runtime.Close()` 逆序关闭会话记忆管理器、MCP 客户端与记忆数据库。

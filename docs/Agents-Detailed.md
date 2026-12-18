@@ -191,8 +191,6 @@ type Agent struct {
     Memory       *memory.Manager
     Hooks        *hooks.Manager
     PlanMode     func() bool
-    Confirm      func(summary string) bool
-    ApprovePlan  func(plan string) string
     // ... 更多字段
 }
 
@@ -212,7 +210,7 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 | `SkillContext` | 当前 Skill 的上下文文本 |
 | `MCPContext` | MCP 工具上下文，可通过 `MCPContextProvider` 实时刷新 |
 | `Todo` | SQLite 持久化的待办列表 |
-| `PlanMode` / `Confirm` / `ApprovePlan` | 计划模式与人工确认回调 |
+| `PlanMode` | 查询会话是否处于计划模式，人工确认由注册表发起 |
 | `ContextRecorder` | 每步上下文快照回调 |
 
 ### 运行流程
@@ -221,7 +219,7 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 2. `react.NewContext()` 初始化 `RunState`、`Strategy`、`CancelChecker`；
 3. `react.NewStateMachine(react.TransferTable)` 后执行 `RunLoop`；
 4. 若 `ctx.FatalError` 非空则返回错误（取消优先返回 `ctx.Err()`）；
-5. 触发 `agent_stop` / `agent_end` 钩子并结束 trace。
+5. 成功时触发 `agent_stop` 和 `agent_end`。成功、失败和取消都会关闭本轮追踪。
 
 ## LLM 策略模块
 
@@ -253,45 +251,47 @@ func (c *LLMClient) Think(
 
 ## 工具执行模块
 
-**文件**：`go/internal/agent/agent.go`（`onToolsRequested`）与 `go/internal/tools/registry.go`
+`go/internal/agent/tool_runner.go` 处理整批调用与每个工具的结果。`go/internal/tools/registry.go` 执行权限检查、审批和审计。`go/internal/app/plan.go` 校验并保存已批准的计划。
 
 ```go
 func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react.Event
-func (r *Registry) Invoke(name string, params map[string]any, caller string) (any, error)
+func (r *Registry) InvokeContext(ctx context.Context, name string, params map[string]any, caller string) (any, error)
 ```
 
 ### 执行流程
 
 ```
-EventToolStart 旁路事件
+先发出全批 EventToolStart，再依次处理每个调用
     │
     ▼
-计划模式检查 (只读工具放行；exit_plan_mode 走审批)
+检查取消状态和计划模式
     │
     ▼
 before_tool_call 钩子 (可阻断/修改参数)
     │
     ▼
-Registry.Invoke：
+Registry.InvokeContext
     RBAC → Enabled → Schema → 限流 → HITL → 超时 → 审计
     │
     ▼
 after_tool_call / on_tool_error 钩子
     │
     ▼
-EventToolDone 旁路事件 + 观察消息写入上下文
+EventToolDone + 观察消息 + AgentStep.ToolOutputs
 ```
+
+取消或计划模式拦截的调用跳过钩子和注册表，仍然发出带原始 ID、风险级别和错误标记的完成事件。原生模型响应截断时，整批调用都不执行。下一次请求携带对应的失败消息，缺失和重复的调用 ID 在记录步骤前统一补齐。
 
 ### 关键特性
 
 | 特性 | 说明 |
 | --- | --- |
 | 顺序执行 | 当前实现按模型给出的 tool_calls 顺序逐个执行，不做并行批处理 |
-| 取消支持 | 每个工具前后检查 `CancelChecker`；取消时写入 `[CANCELLED]` 观察 |
-| 超时保护 | `Registry.Invoke` 用 goroutine + `ToolMeta.TimeoutSec` 硬超时，默认 30 秒 |
-| HITL | `RequireHITL` 工具经注册表 approver 确认；拒绝时返回 `[blocked]` 文本 |
+| 取消支持 | 逐个调用前检查取消状态，审批返回后在分派前再次检查。保留已完成的结果，跳过剩余调用 |
+| 超时保护 | `ToolMeta.TimeoutSec` 默认 30 秒，超时结束等待，已启动的工具可能继续运行 |
+| HITL | `RequireHITL` 工具须获明确批准。拒绝、超时和缺少通道都会产生失败事件 |
 | 审计 | `AuditEnabled` 工具记录参数摘要、耗时、风险、HITL 决策与错误 |
-| 计划模式 | 非 `ReadOnly` 工具被拦截，只能先调用 `exit_plan_mode` |
+| 计划模式 | 只允许 `ReadOnly` 工具。`exit_plan_mode` 要求完整计划获批且成功保存，随后才允许同批后续写入 |
 | 钩子集成 | `before_tool_call` / `after_tool_call` / `on_tool_error` |
 | 结果压缩 | `summarizeToolResult` 与 `formatToolForContext` 限制超长观察 |
 

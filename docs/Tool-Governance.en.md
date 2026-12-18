@@ -2,7 +2,7 @@
 
 # 🔧 Tool Governance System
 
-Every tool invocation goes through `tools.Registry.Invoke()` (`go/internal/tools/registry.go`). Governance lives in the registry, not in individual tools.
+The agent calls `Registry.InvokeContext` in `go/internal/tools/registry.go`. The compatibility method `Registry.Invoke` still returns a message and a nil error when approval is blocked.
 
 ## Call chain
 
@@ -24,7 +24,9 @@ An unknown name returns `Tool '<name>' not found in registry` and executes nothi
 With `RateLimitPerMin > 0`, a 60-second sliding window applies; 0 disables the limit. `shell_exec`, `express_reaction`, `todo_*`, and subagent tools are unlimited by default.
 
 ### ⑤ HITL confirmation
-When `ToolMeta.RequireHITL` is true, the approver installed through `Registry.SetApprover` is called. Without a channel the result is `[blocked] ...没有可用的确认通道`; a denial returns `[blocked] 用户取消了该工具调用`. Desktop/TUI show a prompt; non-interactive execution (such as subagents) sets `RequireHITL` to false.
+When `ToolMeta.RequireHITL` is true, the registry requests approval through the callback installed by `SetApprovalHandler`. Only explicit approval permits dispatch. `InvokeContext` returns an error for denial, timeout or a missing channel, and the agent sets `error=true` on the result event. Cancellation during approval prevents dispatch.
+
+`exit_plan_mode` uses `RegisterWithReview` to verify that plan mode is active and the plan contains text. It sends the full plan with the `[PLAN_REVIEW]` marker. After approval, the tool creates a file under `.agentnexus/plans/` in the workspace and exits plan mode only after the file is written and closed successfully. Registry audit parameters show `[REDACTED]`. The approval dialog and tool events still contain the plan.
 
 Risk level (`low` / `medium` / `high`) is metadata used in descriptions, confirmation summaries, and audit. **Confirmation is controlled by `RequireHITL`, not derived from risk level.**
 
@@ -42,11 +44,14 @@ type AuditEntry struct {
     HITLTriggered                          bool
     Error                                  *string
     Timestamp                              float64
+    Status, Gate                           string
     RiskLevel, SchemaValid, HITLDecision   string
 }
 ```
 
-`Params` is redacted (`api_key`, `token`, `password`, `authorization`, and similar keys become `[REDACTED]`) and truncated to 300 characters. `HITLDecision` is `no_channel` / `user_denied` / `user_allowed`. Audit entries stay in registry memory and are exposed through `GET /api/audit`.
+`Params` masks keys such as `api_key`, `token`, `password` and `authorization` and limits the summary to 300 characters. `HITLDecision` distinguishes `no_channel`, `user_denied`, `user_allowed`, `timeout` and `cancelled`. After approval, execution determines whether `Status` is `ok` or `error`.
+
+The TUI reads `AuditLog()` from the session registry. `GET /api/audit` reads a separate `Runtime.Audit` list that currently receives no automatic updates from session registries.
 
 ## Tool Registration
 

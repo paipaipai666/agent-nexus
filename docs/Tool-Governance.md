@@ -2,7 +2,7 @@
 
 # 🔧 工具治理系统
 
-所有工具调用都经过 `tools.Registry.Invoke()`（`go/internal/tools/registry.go`）。治理逻辑集中在注册表，而不是各个工具内部。
+Agent 通过 `go/internal/tools/registry.go` 的 `Registry.InvokeContext` 调用工具。`Registry.Invoke` 保留旧调用方式，在审批被拦截时仍返回提示文本和空错误。
 
 ## 调用链
 
@@ -24,7 +24,9 @@
 `RateLimitPerMin > 0` 时使用 60 秒滑动窗口；0 表示不限流。`shell_exec`、`express_reaction`、`todo_*`、子代理工具默认不限流。
 
 ### ⑤ HITL 确认
-`ToolMeta.RequireHITL` 为 true 时调用 `Registry.SetApprover` 注入的确认函数。没有确认通道返回 `[blocked] ...没有可用的确认通道`；用户拒绝返回 `[blocked] 用户取消了该工具调用`。桌面端/TUI 会弹出确认；非交互执行模式（如子代理）把 `RequireHITL` 置为 false。
+`ToolMeta.RequireHITL` 为 true 时，注册表通过 `SetApprovalHandler` 注入的回调请求确认。只有明确批准后才允许执行。`InvokeContext` 将拒绝、超时和缺少通道作为错误返回，Agent 在完成事件中设置 `error=true`。审批期间取消轮次会阻止分派。
+
+`exit_plan_mode` 使用 `RegisterWithReview`，先验证计划模式和非空正文，再用 `[PLAN_REVIEW]` 标记提交完整计划。批准后在工作区 `.agentnexus/plans/` 下创建新文件。成功写入并关闭文件后才退出计划模式。计划正文在注册表审计参数中显示为 `[REDACTED]`，审批界面和工具事件仍包含正文。
 
 风险级别（`low` / `medium` / `high`）是元数据，用于工具描述、确认摘要和审计；**是否确认由 `RequireHITL` 决定，不由风险级别自动推导**。
 
@@ -42,11 +44,14 @@ type AuditEntry struct {
     HITLTriggered                          bool
     Error                                  *string
     Timestamp                              float64
+    Status, Gate                           string
     RiskLevel, SchemaValid, HITLDecision   string
 }
 ```
 
-`Params` 会脱敏（`api_key`、`token`、`password`、`authorization` 等键替换为 `[REDACTED]`）并截断到 300 字符。`HITLDecision` 为 `no_channel` / `user_denied` / `user_allowed`。审计记录保存在注册表内存中，可通过 `GET /api/audit` 查询。
+`Params` 对 `api_key`、`token`、`password`、`authorization` 等键脱敏，普通工具的参数摘要最多 300 字符。`HITLDecision` 区分 `no_channel`、`user_denied`、`user_allowed`、`timeout` 和 `cancelled`。批准后的执行结果决定 `Status` 是 `ok` 还是 `error`。
+
+TUI 从会话注册表的 `AuditLog()` 读取审计记录。`GET /api/audit` 读取独立的 `Runtime.Audit` 列表，当前没有自动汇总会话注册表的记录。
 
 ## 工具注册
 

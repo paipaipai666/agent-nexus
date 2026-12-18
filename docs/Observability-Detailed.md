@@ -122,7 +122,7 @@ func (l *ThreadSafeAuditLog) Len() int
 
 ### Tool Registry 审计
 
-实际工具调用审计由 `tools.Registry.Invoke` 生成 `tools.AuditEntry`：
+`tools.Registry.InvokeContext` 为开启审计的工具生成 `tools.AuditEntry`。
 
 ```go
 type AuditEntry struct {
@@ -142,9 +142,9 @@ type AuditEntry struct {
 }
 ```
 
-`Status` 取值 `ok` / `blocked` / `error`；`Gate` 记录拦下调用或导致失败的关卡（`rbac` / `enabled` / `schema` / `rate_limit` / `hitl` / `timeout` / `panic`，成功时为空）。`SchemaValid` 只表示参数校验这一关：`passed`（执行到校验且通过）、`failed`（校验失败）、空串（更早的关卡已拦下，未校验）。
+`Status` 取值为 `ok`、`blocked` 或 `error`。`Gate` 记录拦截或失败的关卡，包括 `rbac`、`enabled`、`schema`、`rate_limit`、`review`、`hitl`、`cancelled`、`timeout` 和 `panic`。成功时 `Gate` 为空。`SchemaValid` 在校验通过时为 `passed`，失败时为 `failed`，未到达校验时为空。
 
-`Params` 与 `ResultSummary` 都经过 `redactSensitive` 处理并截断到 300 字符。审计仅对 `AuditEnabled` 的工具生效，保存在 Registry 内存中；TUI 直接调用 `Registry.AuditLog()`，`GET /api/audit` 读取 `Runtime.Audit` 快照。
+`Params` 和结构化结果按键脱敏，计划审批参数整体隐藏。纯文本结果只截取前 300 字符，可能包含敏感内容。TUI 直接调用会话的 `Registry.AuditLog()`。`GET /api/audit` 读取 `Runtime.Audit` 快照，当前不会自动汇总会话审计。
 
 ## 告警系统
 

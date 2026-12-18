@@ -4,13 +4,13 @@
 
 ## Tool Governance
 
-Every tool call goes through `tools.Registry.Invoke` (`go/internal/tools/registry.go`) in this order:
+The agent calls `tools.Registry.InvokeContext` in `go/internal/tools/registry.go`. The registry applies the following checks in order.
 
 1. **RBAC**: `AllowedAgents` restricts callers; `nil` means unrestricted;
 2. **Enabled**: `Enabled=false` is rejected;
 3. **Schema validation**: invalid parameters against `ParamSchema` are rejected;
 4. **Rate limit**: `RateLimitPerMin` counts calls per tool per minute;
-5. **HITL**: `RequireHITL` asks the confirmation channel; with no channel the call returns `[blocked]`, and denial cancels it;
+5. **HITL** requires explicit approval when `RequireHITL` is enabled. Denial, timeout, a missing channel or cancellation before dispatch prevents execution.
 6. **Execution and timeout**: `TimeoutSec` cancels the call;
 7. **Audit**: an `AuditEntry` is recorded when `AuditEnabled` is set.
 
