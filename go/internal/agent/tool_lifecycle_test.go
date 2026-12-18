@@ -16,7 +16,7 @@ import (
 func TestCancelBetweenToolsClosesTraceAndReportsRemainingCalls(t *testing.T) {
 	provider := &scriptedProvider{results: []llm.StreamResult{{FinishReason: "tool_calls", ToolCalls: []domain.ToolCall{
 		{Name: "probe", ID: "one"}, {Name: "probe", ID: "two"},
-	}}}}
+	}, Usage: domain.Usage{InputTokens: 83, OutputTokens: 12}}}}
 	a, _, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": true})
 	run, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -39,6 +39,9 @@ func TestCancelBetweenToolsClosesTraceAndReportsRemainingCalls(t *testing.T) {
 	_, err := a.Run(run, "cancel")
 	if !errors.Is(err, react.ErrCancelled) || calls != 1 || len(results) != 2 || results[0]["result"] != "completed" || results[1]["error"] != true {
 		t.Fatalf("err=%v calls=%d results=%v", err, calls, results)
+	}
+	if root == nil || a.StepCount != 1 || a.TotalUsage.InputTokens != 83 || a.TotalUsage.OutputTokens != 12 || root.Metadata["steps"] != 1 {
+		t.Fatalf("cancelled run lost completed step usage: %d %+v %+v", a.StepCount, a.TotalUsage, root)
 	}
 	if a.TraceContext != nil || root == nil || root.EndTime == 0 || root.Metadata["status"] != "cancelled" {
 		t.Fatalf("trace still active or missing cancellation: %+v", root)

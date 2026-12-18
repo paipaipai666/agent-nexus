@@ -14,6 +14,31 @@ import (
 	"agentnexus/internal/tools"
 )
 
+func TestStepLimitDoesNotAcknowledgeUnreadInbox(t *testing.T) {
+	a, _, _ := buildAgent(t, &scriptedProvider{}, nil)
+	inbox := make(chan InboxMessage, 1)
+	inbox <- InboxMessage{Content: "follow-up", Acknowledge: func(step int) { t.Errorf("acknowledged nonexistent step %d", step) }}
+	a.Inbox = inbox
+	ctx := react.NewContext()
+	ctx.Run.CurrentStep, ctx.Run.MaxSteps = 1, 1
+	events := a.onRound(ctx, nil)
+	if len(events) != 1 || events[0].Type != react.EventAnswerReady || len(inbox) != 1 {
+		t.Fatalf("events=%v pending messages=%d", events, len(inbox))
+	}
+}
+
+func TestPromptJSONFormattingStaysInCurrentRequest(t *testing.T) {
+	provider := &scriptedProvider{results: []llm.StreamResult{{Text: `{"type":"answer","text":"answer"}`, FinishReason: "stop"}}}
+	a, _, _ := buildAgent(t, provider, map[string]any{"model_tool_calling": false, "model_json_mode": false})
+	ctx := react.NewContext()
+	ctx.Run.Strategy = react.StrategyPromptJSON
+	ctx.Messages = []domain.Message{{Role: "tool", ToolCallID: "c", Content: "result"}}
+	a.onRound(ctx, nil)
+	if len(provider.requests) != 1 || provider.requests[0].Messages[0].Content == "result" || ctx.Messages[0].Content != "result" {
+		t.Fatalf("format instructions modified tool observation: %v", ctx.Messages)
+	}
+}
+
 func TestAgentRoundRecordsStepReasoningAndUsage(t *testing.T) {
 	provider := &scriptedProvider{results: []llm.StreamResult{{
 		Text:             "the answer",

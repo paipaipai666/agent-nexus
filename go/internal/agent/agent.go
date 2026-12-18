@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,6 +110,8 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 		return nil, err
 	}
 	answer, steps, err := machine.RunLoop(react.Event{Type: react.EventStart}, execCtx, a.handlers(execCtx))
+	a.StepCount = len(execCtx.Steps)
+	a.TotalUsage = execCtx.TotalUsage
 	if err != nil {
 		return nil, err
 	}
@@ -118,15 +121,10 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 		}
 		return nil, fmt.Errorf("%s", execCtx.FatalError)
 	}
-	a.StepCount = len(steps)
-	a.TotalUsage = execCtx.TotalUsage
-	if a.Tracer != nil && a.TraceContext != nil && len(a.TraceContext.Spans) > 0 {
+	if a.TraceContext != nil {
 		root := a.TraceContext.Spans[0]
 		root.Output = map[string]any{"answer": answer}
 		root.Metadata["status"] = "ok"
-		root.Metadata["steps"] = a.StepCount
-		root.Metadata["input_tokens"] = a.TotalUsage.InputTokens
-		root.Metadata["output_tokens"] = a.TotalUsage.OutputTokens
 	}
 	if a.Hooks != nil {
 		_ = a.Hooks.Run("agent_stop", map[string]any{"answer": answer, "session_id": a.TraceID()})
@@ -139,6 +137,9 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 
 func (a *Agent) finishTrace(ctx context.Context) {
 	root := a.TraceContext.Spans[0]
+	root.Metadata["steps"] = a.StepCount
+	root.Metadata["input_tokens"] = a.TotalUsage.InputTokens
+	root.Metadata["output_tokens"] = a.TotalUsage.OutputTokens
 	if root.Metadata["status"] == nil {
 		root.Metadata["status"] = "error"
 		if ctx.Err() != nil {
@@ -177,27 +178,24 @@ func (a *Agent) onInit(ctx *react.Context, _ *react.Event) []react.Event {
 	return nil
 }
 
-func (a *Agent) onRound(ctx *react.Context, _ *react.Event) []react.Event {
-	if a.Inbox != nil {
-		for {
-			select {
-			case message, ok := <-a.Inbox:
-				if !ok {
-					goto inboxDrained
-				}
-				ctx.Messages = append(ctx.Messages, domain.Message{Role: "user", Content: "[子代理追加指令] " + message.Content})
-				if message.Acknowledge != nil {
-					message.Acknowledge(ctx.Run.CurrentStep + 1)
-				}
-			default:
-				goto inboxDrained
+func (a *Agent) drainInbox(ctx *react.Context) {
+	for {
+		select {
+		case message, ok := <-a.Inbox:
+			if !ok {
+				return
 			}
+			ctx.Messages = append(ctx.Messages, domain.Message{Role: "user", Content: "[子代理追加指令] " + message.Content})
+			if message.Acknowledge != nil {
+				message.Acknowledge(ctx.Run.CurrentStep)
+			}
+		default:
+			return
 		}
 	}
-inboxDrained:
-	if a.Memory != nil {
-		a.Memory.MaybeCompact(0, "", true)
-	}
+}
+
+func (a *Agent) onRound(ctx *react.Context, _ *react.Event) []react.Event {
 	if ctx.Run.MaxSteps > 0 && ctx.Run.CurrentStep >= ctx.Run.MaxSteps {
 		a.Output("已达到最大步数，流程终止。")
 		if ctx.LastAnswer == nil || *ctx.LastAnswer == "" {
@@ -208,7 +206,21 @@ inboxDrained:
 		return []react.Event{{Type: react.EventAnswerReady}}
 	}
 	ctx.Run.CurrentStep++
+	a.drainInbox(ctx)
+	if a.Memory != nil {
+		a.Memory.MaybeCompact(0, "", true)
+	}
+	completion := a.requestCompletion(ctx)
+	if completion.Error != "" && completion.Text == "" {
+		a.Output("错误: " + completion.Error)
+		return []react.Event{{Type: react.EventFault, Payload: map[string]any{"fatal": true, "detail": completion.Error}}}
+	}
+	recordRound(ctx, completion)
+	decision := a.interpretCompletion(ctx, completion)
+	return a.roundEvents(ctx, completion, decision)
+}
 
+func (a *Agent) requestCompletion(ctx *react.Context) Completion {
 	messages := ctx.Messages
 	toolsPayload := []map[string]any(nil)
 	responseFormat := map[string]any(nil)
@@ -218,6 +230,7 @@ inboxDrained:
 	case react.StrategyJSONMode:
 		responseFormat = map[string]any{"type": "json_object"}
 	case react.StrategyPromptJSON:
+		messages = slices.Clone(messages)
 		appendJSONSection(messages)
 	}
 	if a.Memory != nil && ctx.Run.CurrentStep == 1 {
@@ -252,11 +265,10 @@ inboxDrained:
 			"tools":             toolNames,
 		})
 	}
-	if completion.Error != "" && completion.Text == "" {
-		a.Output("错误: " + completion.Error)
-		return []react.Event{{Type: react.EventFault, Payload: map[string]any{"fatal": true, "detail": completion.Error}}}
-	}
+	return completion
+}
 
+func recordRound(ctx *react.Context, completion Completion) {
 	step := react.AgentStep{
 		StepID:           ctx.Run.CurrentStep,
 		StrategyUsed:     ctx.Run.Strategy,
@@ -269,21 +281,23 @@ inboxDrained:
 	ctx.TotalUsage.Add(completion.Usage)
 	ctx.LastResponseText = completion.Text
 	ctx.LastReasoning = completion.Reasoning
+}
 
-	var decision react.ModelDecision
-	if ctx.Run.Strategy == react.StrategyNativeTools {
-		decision = react.InterpretNative(react.InterpretNativeInput{
-			ResponseText:  ctx.LastResponseText,
-			ReasoningText: ctx.LastReasoning,
-			ToolCalls:     completion.ToolCalls,
-			Truncated:     completion.FinishReason == "length" || completion.FinishReason == "max_tokens",
-			Streamed:      false,
-			ToolExists:    a.Registry.Has,
-		})
-	} else {
-		decision = react.InterpretJSON(ctx.LastResponseText, completion.FinishReason == "length" || completion.FinishReason == "max_tokens")
+func (a *Agent) interpretCompletion(ctx *react.Context, completion Completion) react.ModelDecision {
+	truncated := completion.FinishReason == "length" || completion.FinishReason == "max_tokens"
+	if ctx.Run.Strategy != react.StrategyNativeTools {
+		return react.InterpretJSON(completion.Text, truncated)
 	}
+	return react.InterpretNative(react.InterpretNativeInput{
+		ResponseText:  completion.Text,
+		ReasoningText: completion.Reasoning,
+		ToolCalls:     completion.ToolCalls,
+		Truncated:     truncated,
+		ToolExists:    a.Registry.Has,
+	})
+}
 
+func (a *Agent) roundEvents(ctx *react.Context, completion Completion, decision react.ModelDecision) []react.Event {
 	if decision.Kind == "fault" {
 		if decision.FailPendingCalls {
 			ctx.Tool.PendingToolCalls = completion.ToolCalls
