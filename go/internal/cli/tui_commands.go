@@ -15,23 +15,99 @@ import (
 	"agentnexus/internal/trace"
 )
 
+func sessionCommand(runtime *app.Runtime, session *app.Session, command string, args []string) (string, bool) {
+	switch command {
+	case "/plan":
+		if len(args) > 0 {
+			if len(args) != 1 || !strings.EqualFold(args[0], "on") && !strings.EqualFold(args[0], "off") {
+				return "usage: /plan [on|off]", true
+			}
+			session.SetPlanMode(strings.EqualFold(args[0], "on"))
+		}
+		return fmt.Sprintf("plan mode %v", session.PlanModeEnabled()), true
+	case "/think", "/effort":
+		return effortCommand(session, args), true
+	case "/memory":
+		return runTUIMemoryCommand(runtime, session, args), true
+	case "/audit":
+		entries := session.Agent.Registry.RecentAudit("", 20)
+		lines := []string{}
+		for index := len(entries) - 1; index >= 0; index-- {
+			entry := entries[index]
+			lines = append(lines, fmt.Sprintf("%s %s %s %.1fms", entry.ToolName, entry.Caller, entry.Status, entry.DurationMS))
+		}
+		if len(lines) == 0 {
+			return "no audit records", true
+		}
+		return strings.Join(lines, "\n"), true
+	case "/skill":
+		if len(args) != 1 {
+			return "usage: /skill ID", true
+		}
+		entry := runtime.Skills.Use(args[0])
+		if entry == nil {
+			return "Skill not found: " + args[0], true
+		}
+		session.Agent.SkillContext = runtime.Skills.Context(entry.QualifiedID())
+		return "Using skill " + entry.QualifiedID(), true
+	}
+	return "", false
+}
+
+func effortCommand(session *app.Session, args []string) string {
+	const usage = "usage: /effort [default|none|low|medium|high]"
+	if len(args) > 1 {
+		return usage
+	}
+	if len(args) == 1 {
+		level := args[0]
+		switch level {
+		case "default":
+			session.ThinkingEffort, session.Agent.ThinkingEffort = nil, ""
+		case "none", "low", "medium", "high":
+			session.ThinkingEffort, session.Agent.ThinkingEffort = &level, level
+		default:
+			return usage
+		}
+	}
+	if session.ThinkingEffort == nil {
+		return "thinking effort default"
+	}
+	return "thinking effort " + *session.ThinkingEffort
+}
+
+func switchTUISession(runtime *app.Runtime, session *app.Session, command string, args []string) (*app.Session, string) {
+	if command == "/new" {
+		if len(args) != 0 {
+			return nil, "usage: /new"
+		}
+		next, err := runtime.CreateSession("", "", session.Workspace)
+		if err != nil {
+			return nil, err.Error()
+		}
+		return next, "New session " + next.ID
+	}
+	if len(args) != 1 {
+		return nil, "usage: /resume ID"
+	}
+	belongs, err := runtime.MemoryStore.SessionBelongsToWorkspace(args[0], session.Workspace)
+	if err != nil {
+		return nil, err.Error()
+	}
+	if !belongs {
+		return nil, "Session not found in this directory: " + args[0]
+	}
+	next, err := runtime.RestoreSession(args[0], session.Workspace)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return next, "Resumed session " + next.ID
+}
+
 func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 	command := fields[0]
 	args := fields[1:]
 	switch command {
-	case "/think":
-		if len(args) > 0 {
-			level := args[0]
-			switch level {
-			case "default":
-				m.session.ThinkingEffort = nil
-				m.session.Agent.ThinkingEffort = ""
-			case "none", "low", "medium", "high":
-				m.session.ThinkingEffort = &level
-				m.session.Agent.ThinkingEffort = level
-			}
-		}
-		return fmt.Sprintf("thinking effort %v", m.session.ThinkingEffort), true
 	case "/stop":
 		if m.session.CancelRun() {
 			return "stop requested", true
@@ -74,6 +150,18 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 			return "context snapshot not found", true
 		}
 		return fmt.Sprintf("%v", snapshot["messages"]), true
+	}
+	if output, ok := m.historyCommand(command, args); ok {
+		return output, true
+	}
+	if output, ok := m.diagnosticCommand(command, args); ok {
+		return output, true
+	}
+	return m.settingsCommand(command, args)
+}
+
+func (m *bubbleModel) historyCommand(command string, args []string) (string, bool) {
+	switch command {
 	case "/recover":
 		action := "status"
 		if len(args) > 0 {
@@ -115,8 +203,12 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		instructions := strings.Join(args, " ")
 		saved := m.session.Memory.MaybeCompact(1, instructions, false)
 		return fmt.Sprintf("compacted, tokens saved: %d", saved), true
-	case "/memory":
-		return runTUIMemoryCommand(m.runtime, m.session, args), true
+	}
+	return "", false
+}
+
+func (m *bubbleModel) diagnosticCommand(command string, args []string) (string, bool) {
+	switch command {
 	case "/stats":
 		days := 7
 		if len(args) > 0 {
@@ -173,17 +265,12 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 			lines = append(lines, fmt.Sprintf("[%s] %s: %s", alert.Severity, alert.AlertType, alert.Message))
 		}
 		return strings.Join(lines, "\n"), true
-	case "/audit":
-		entries := m.session.Agent.Registry.RecentAudit("", 20)
-		lines := []string{}
-		for index := len(entries) - 1; index >= 0 && len(lines) < 20; index-- {
-			entry := entries[index]
-			lines = append(lines, fmt.Sprintf("%s %s %.1fms", entry.ToolName, entry.Caller, entry.DurationMS))
-		}
-		if len(lines) == 0 {
-			return "no audit records", true
-		}
-		return strings.Join(lines, "\n"), true
+	}
+	return "", false
+}
+
+func (m *bubbleModel) settingsCommand(command string, args []string) (string, bool) {
+	switch command {
 	case "/settings":
 		return fmt.Sprintf("model=%s base=%s max_steps=%d",
 			m.runtime.ModelName(), m.runtime.Settings().LLMBaseURL, m.runtime.Settings().MaxAgentSteps), true
@@ -218,7 +305,7 @@ func (m *bubbleModel) subagentCommand(args []string) string {
 		action = args[0]
 	}
 	if action == "cancel" && len(args) > 1 {
-		status, found := m.runtime.CancelSubagent(args[1])
+		status, found := m.runtime.CancelSessionSubagent(m.session.ID, args[1])
 		if !found {
 			return "subagent not found"
 		}
@@ -228,7 +315,7 @@ func (m *bubbleModel) subagentCommand(args []string) string {
 		return "subagent already " + status
 	}
 	if action == "send" && len(args) > 2 {
-		if m.runtime.SendSubagentMessage(args[1], strings.Join(args[2:], " ")) {
+		if m.runtime.SendSessionSubagentMessage(m.session.ID, args[1], strings.Join(args[2:], " ")) {
 			return "message sent"
 		}
 		return "subagent not found"
@@ -246,26 +333,30 @@ func (m *bubbleModel) subagentCommand(args []string) string {
 
 const memoryCommandHelp = "read|write on|off | list | short | delete ID | clear | reflect [days]"
 
+func memoryAccessCommand(session *app.Session, args []string) string {
+	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+		return "usage: /memory read|write on|off"
+	}
+	manager := session.Memory
+	read, write := manager.CanRead(), manager.CanWrite()
+	if args[0] == "read" {
+		read = args[1] == "on"
+	} else {
+		write = args[1] == "on"
+	}
+	manager.SetAccess(read, write)
+	return fmt.Sprintf("memory read=%t write=%t", read, write)
+}
+
 func runTUIMemoryCommand(runtime *app.Runtime, session *app.Session, args []string) string {
 	manager := session.Memory
 	action := "list"
 	if len(args) > 0 {
 		action = args[0]
 	}
-	if action == "read" || action == "write" {
-		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
-			return "usage: /memory read|write on|off"
-		}
-		read, write := manager.CanRead(), manager.CanWrite()
-		if action == "read" {
-			read = args[1] == "on"
-		} else {
-			write = args[1] == "on"
-		}
-		manager.SetAccess(read, write)
-		return fmt.Sprintf("memory read=%t write=%t", read, write)
-	}
 	switch action {
+	case "read", "write":
+		return memoryAccessCommand(session, args)
 	case "short":
 		return fmt.Sprintf("%v", manager.ShortTerm.Messages())
 	case "delete":

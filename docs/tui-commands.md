@@ -31,7 +31,7 @@ Bubble Tea 界面使用备用屏幕。宽度达到 110 列时右侧显示 30 列
 | `/clear` | 清空显示与对话上下文 |
 | `/session` | 显示当前会话 ID 与工作区 |
 | `/plan on\|off` | 设置计划模式；不带参数时报告当前状态 |
-| `/effort none\|low\|medium\|high` | 设置思考强度 |
+| `/effort [default\|none\|low\|medium\|high]` | 查看或设置思考强度，`default` 清除显式设置 |
 | `/think default\|none\|low\|medium\|high` | 同 `/effort`；`default` 清除显式设置 |
 | `/stop` | 请求取消当前任务 |
 | `/todo` | 查看任务清单 |
@@ -42,7 +42,7 @@ Bubble Tea 界面使用备用屏幕。宽度达到 110 列时右侧显示 30 列
 | `/resume <id>` | 恢复当前工作区中的会话 |
 | `/quit`、`/exit` | 退出 |
 
-`/resume` 只接受属于当前工作区的会话。确认请求期间其他按键不会修改输入。
+`/resume` 只接受属于当前工作区的会话。`/plan` 和 `/effort` 参数错误时保留原设置。`/subagents send` 和 `/subagents cancel` 仅操作当前会话的子代理。确认请求期间其他按键不会修改输入。
 
 ## 子代理与时间线
 
@@ -153,16 +153,18 @@ stdin 不是字符设备时，`nexus tui` 使用 `runLineTUI`。该模式只支�
 /new
 /resume <id>
 /history [N]
-/search <text>
+/audit
 /clear
-/plan on|off
+/plan [on|off]
 /skills
 /skill <id>
 /todos
+/todo
 /memory
-/effort <level>
+/effort [level]
+/think [level]
 /exit
 /quit
 ```
 
-工具确认以 `确认执行? [y/N]` 读取下一行。
+`/audit` 显示当前会话最近 20 条工具记录。仅交互界面支持的命令会在本地提示不可用。工具确认以 `确认执行? [y/N]` 读取下一行。

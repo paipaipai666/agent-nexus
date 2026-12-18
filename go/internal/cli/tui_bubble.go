@@ -286,6 +286,9 @@ func (m *bubbleModel) handleSlash(question string) (string, bool) {
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
 		return "", false
 	}
+	if output, handled := sessionCommand(m.runtime, m.session, fields[0], fields[1:]); handled {
+		return output, true
+	}
 	switch fields[0] {
 	case "/help":
 		m.help = !m.help
@@ -308,21 +311,6 @@ func (m *bubbleModel) handleSlash(question string) (string, bool) {
 		return fmt.Sprintf("plan=%v skill=%s steps=%d input=%d output=%d",
 			m.session.PlanModeEnabled(), m.session.SelectedSkill, m.session.Agent.StepCount,
 			m.session.Agent.TotalUsage.InputTokens, m.session.Agent.TotalUsage.OutputTokens), true
-	case "/plan":
-		if len(fields) > 1 {
-			m.session.SetPlanMode(strings.EqualFold(fields[1], "on"))
-		}
-		return fmt.Sprintf("plan mode %v", m.session.PlanModeEnabled()), true
-	case "/effort":
-		if len(fields) > 1 {
-			level := fields[1]
-			switch level {
-			case "none", "low", "medium", "high":
-				m.session.ThinkingEffort = &level
-				m.session.Agent.ThinkingEffort = level
-			}
-		}
-		return fmt.Sprintf("thinking effort %v", m.session.ThinkingEffort), true
 	case "/skills":
 		entries := m.runtime.Skills.Registry.List()
 		lines := []string{}
@@ -333,25 +321,12 @@ func (m *bubbleModel) handleSlash(question string) (string, bool) {
 			return "No skills discovered", true
 		}
 		return strings.Join(lines, "\n"), true
-	case "/skill":
-		if len(fields) < 2 {
-			return "usage: /skill ID", true
+	case "/new", "/resume":
+		next, output := switchTUISession(m.runtime, m.session, fields[0], fields[1:])
+		if next != nil {
+			m.session, m.attachments, m.draft = next, nil, ""
 		}
-		entry := m.runtime.Skills.Use(fields[1])
-		if entry == nil {
-			return "Skill not found: " + fields[1], true
-		}
-		m.session.Agent.SkillContext = m.runtime.Skills.Context(entry.QualifiedID())
-		return "Using skill " + entry.QualifiedID(), true
-	case "/new":
-		next, err := m.runtime.CreateSession("", "", m.session.Workspace)
-		if err != nil {
-			return err.Error(), true
-		}
-		m.session = next
-		m.attachments = nil
-		m.draft = ""
-		return "New session " + next.ID, true
+		return output, true
 	case "/sessions":
 		sessions, _ := m.runtime.MemoryStore.FindRecentSessions(m.session.Workspace, 10, "", 0)
 		lines := []string{}
@@ -362,22 +337,6 @@ func (m *bubbleModel) handleSlash(question string) (string, bool) {
 			return "No previous sessions found", true
 		}
 		return strings.Join(lines, "\n"), true
-	case "/resume":
-		if len(fields) < 2 {
-			return "usage: /resume ID", true
-		}
-		belongs, _ := m.runtime.MemoryStore.SessionBelongsToWorkspace(fields[1], m.session.Workspace)
-		if !belongs {
-			return "Session not found in this directory: " + fields[1], true
-		}
-		next, err := m.runtime.RestoreSession(fields[1], m.session.Workspace)
-		if err != nil {
-			return err.Error(), true
-		}
-		m.session = next
-		m.attachments = nil
-		m.draft = ""
-		return "Resumed session " + next.ID, true
 	default:
 		if output, handled := m.handleExtendedSlash(fields); handled {
 			return output, true

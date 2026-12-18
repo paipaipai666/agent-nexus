@@ -24,7 +24,7 @@ func TestMemoryAccessTUI(t *testing.T) {
 	}
 }
 
-func TestLineTUIMemoryCommandsStayLocal(t *testing.T) {
+func TestLineTUICommandsStayLocal(t *testing.T) {
 	setHome(t)
 	t.Chdir(t.TempDir())
 	var requests atomic.Int32
@@ -38,20 +38,21 @@ func TestLineTUIMemoryCommandsStayLocal(t *testing.T) {
 	withStdin(t, strings.Join([]string{
 		"/memory\tread off", "/memory write off", "/memory reflect", "/memory read on", "/memory write on",
 		"/memory reflect", "/memory read invalid", "/memory clear extra", "/memory delete -1", "/memory reflect invalid",
-		"/memory unknown", "/memory", "/exit",
+		"/memory unknown", "/memory", "/plan on", "/plan typo", "/plan", "/think high", "/effort", "/audit", "/resume", "/skill", "/exit",
 	}, "\n"))
 	out, err := runCLI(t, "tui")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if requests.Load() != 0 {
-		t.Fatalf("memory commands reached the model %d times: %s", requests.Load(), out)
+		t.Fatalf("commands reached the model %d times: %s", requests.Load(), out)
 	}
 	for _, want := range []string{
 		"memory read=false write=true", "memory read=false write=false", "memory is paused",
 		"memory read=true write=false", "memory read=true write=true", "memories_reviewed:0",
 		"usage: /memory read|write on|off", "usage: /memory clear", "usage: /memory delete ID",
-		"usage: /memory reflect [days]", "no memories",
+		"usage: /memory reflect [days]", "no memories", "usage: /plan", "plan mode true", "thinking effort high",
+		"no audit records", "usage: /resume ID", "usage: /skill ID",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in %s", want, out)
