@@ -1,13 +1,53 @@
 package agent
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"agentnexus/internal/domain"
 	"agentnexus/internal/llm"
+	"agentnexus/internal/react"
 	"agentnexus/internal/tools"
 )
+
+func TestAgentStopsDeniedAndCancelledCallsAtApproval(t *testing.T) {
+	for _, decision := range []string{"no_channel", "user_denied", "cancelled", "user_allowed"} {
+		t.Run(decision, func(t *testing.T) {
+			registry := tools.NewRegistry()
+			run, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if decision != "no_channel" {
+				registry.SetApprover(func(string) bool {
+					if decision == "cancelled" {
+						cancel()
+					}
+					return decision != "user_denied"
+				})
+			}
+			ran := false
+			meta := tools.ToolMeta{Name: "guarded", Enabled: true, RequireHITL: true, AuditEnabled: true, RiskLevel: tools.RiskHigh}
+			if err := registry.Register(meta, func(map[string]any) (any, error) {
+				ran = true
+				return "[blocked] ordinary tool output", nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			f := newToolFixture(t, registry)
+			f.agent.runContext = run
+			f.ctx.Tool.PendingToolCalls = []domain.ToolCall{{ID: "test", Name: meta.Name}}
+			f.run()
+			done := f.eventPayload(react.EventToolDone)
+			allowed := decision == "user_allowed"
+			if ran != allowed || done["error"] != !allowed || done["risk_level"] != "high" {
+				t.Fatalf("ran=%v, result=%+v", ran, done)
+			}
+			if len(f.ctx.Steps[0].ToolOutputs) != 1 || len(registry.AuditLog()) != 1 {
+				t.Fatalf("step=%+v audit=%+v", f.ctx.Steps[0], registry.AuditLog())
+			}
+		})
+	}
+}
 
 func TestJSONToolRoundRecordsCallsAndOutputs(t *testing.T) {
 	provider := &scriptedProvider{results: []llm.StreamResult{

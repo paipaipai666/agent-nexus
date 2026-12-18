@@ -415,7 +415,7 @@ func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react
 			}
 		}
 		if !blocked {
-			result, err = a.Registry.Invoke(call.Name, call.Arguments, a.AgentID)
+			result, err = a.Registry.InvokeContext(a.context(), call.Name, call.Arguments, a.AgentID)
 		}
 		observation := result
 		if a.Hooks != nil {

@@ -16,6 +16,24 @@ func gateMeta(name string) ToolMeta {
 	}
 }
 
+func TestApprovedToolAuditReflectsExecutionOutcome(t *testing.T) {
+	registry := NewRegistry()
+	registry.SetApprover(func(string) bool { return true })
+	meta := gateMeta("guarded")
+	meta.RequireHITL = true
+	if err := registry.Register(meta, func(map[string]any) (any, error) { return "completed", nil }); err != nil {
+		t.Fatal(err)
+	}
+	result, err := registry.Invoke(meta.Name, map[string]any{"path": "x"}, "react_agent")
+	if err != nil || result != "completed" {
+		t.Fatalf("result %v error %v", result, err)
+	}
+	entries := registry.AuditLog()
+	if len(entries) != 1 || entries[0].Status != "ok" || entries[0].Gate != "" || entries[0].HITLDecision != "user_allowed" || entries[0].ResultSummary != "completed" {
+		t.Fatalf("unexpected approval audit: %+v", entries)
+	}
+}
+
 func TestAuditRecordsGateAndSchemaOutcome(t *testing.T) {
 	slow := func(map[string]any) (any, error) { time.Sleep(1500 * time.Millisecond); return "done", nil }
 	fast := func(map[string]any) (any, error) { return "done", nil }

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -75,6 +76,8 @@ func NewRegistry() *Registry {
 }
 
 func (r *Registry) SetApprover(approver func(string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.approver = approver
 }
 
@@ -181,94 +184,102 @@ func (r *Registry) ToOpenAITools(caller string) []map[string]any {
 	return out
 }
 
+type approvalBlocked string
+
+func (e approvalBlocked) Error() string { return string(e) }
+
 func (r *Registry) Invoke(name string, params map[string]any, caller string) (any, error) {
+	value, err := r.InvokeContext(context.Background(), name, params, caller)
+	if blocked, ok := err.(approvalBlocked); ok {
+		return blocked.Error(), nil
+	}
+	return value, err
+}
+
+func (r *Registry) InvokeContext(ctx context.Context, name string, params map[string]any, caller string) (value any, err error) {
 	r.mu.Lock()
 	entry, ok := r.tools[name]
+	approver := r.approver
 	r.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("Tool '%s' not found in registry", name)
 	}
 	meta := entry.meta
-	start := time.Now()
-	hitlTriggered := false
-	hitlDecision := ""
-	status := "ok"
-	gate := ""
-	schemaValid := ""
-	var invokeErr error
-	var invokeResult any
-
-	defer func() {
-		if meta.AuditEnabled {
-			errorText := ""
-			if invokeErr != nil {
-				errorText = invokeErr.Error()
-			}
-			var errorPtr *string
-			if errorText != "" {
-				errorPtr = &errorText
-			}
-			resultSummary := ""
-			if invokeErr == nil {
-				resultSummary = summarizeResult(invokeResult)
+	audit := AuditEntry{ToolName: name, Caller: caller, RiskLevel: string(meta.RiskLevel), Status: "ok"}
+	if meta.AuditEnabled {
+		start := time.Now()
+		audit.Params = serializeParams(params, 300)
+		defer func() {
+			audit.DurationMS = float64(time.Since(start).Microseconds()) / 1000
+			audit.Timestamp = float64(time.Now().UnixNano()) / 1e9
+			if err == nil {
+				audit.ResultSummary = summarizeResult(value)
+			} else if audit.Status != "blocked" {
+				audit.Status = "error"
+				text := err.Error()
+				audit.Error = &text
 			}
 			r.mu.Lock()
-			r.audit = append(r.audit, AuditEntry{
-				ToolName: name, Caller: caller, Params: serializeParams(params, 300),
-				ResultSummary: resultSummary, DurationMS: float64(time.Since(start).Microseconds()) / 1000,
-				HITLTriggered: hitlTriggered, Error: errorPtr,
-				Timestamp:    float64(time.Now().UnixNano()) / 1e9,
-				RiskLevel:    string(meta.RiskLevel),
-				Status:       status,
-				Gate:         gate,
-				SchemaValid:  schemaValid,
-				HITLDecision: hitlDecision,
-			})
+			r.audit = append(r.audit, audit)
 			r.mu.Unlock()
-		}
-	}()
+		}()
+	}
+	if err := r.authorize(ctx, meta, params, caller, approver, &audit); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		audit.Gate = "cancelled"
+		return nil, fmt.Errorf("[CANCELLED] 工具调用已取消: %w", err)
+	}
+	return entry.execute(params, &audit)
+}
 
+func (r *Registry) authorize(ctx context.Context, meta ToolMeta, params map[string]any, caller string, approver func(string) bool, audit *AuditEntry) error {
 	if !allowedAgent(meta, caller) {
-		status, gate = "error", "rbac"
-		invokeErr = fmt.Errorf("Agent '%s' is not allowed to call tool '%s' (allowed: %v)", caller, name, meta.AllowedAgents)
-		return nil, invokeErr
+		audit.Gate = "rbac"
+		return fmt.Errorf("Agent '%s' is not allowed to call tool '%s' (allowed: %v)", caller, meta.Name, meta.AllowedAgents)
 	}
 	if !meta.Enabled {
-		status, gate = "error", "enabled"
-		invokeErr = fmt.Errorf("Tool '%s' is disabled", name)
-		return nil, invokeErr
+		audit.Gate = "enabled"
+		return fmt.Errorf("Tool '%s' is disabled", meta.Name)
 	}
-	schemaValid = "passed"
 	if len(meta.ParamSchema) > 0 {
 		if err := ValidateSchema(meta.ParamSchema, params); err != nil {
-			status, gate, schemaValid = "error", "schema", "failed"
-			invokeErr = err
-			return nil, err
+			audit.Gate, audit.SchemaValid = "schema", "failed"
+			return err
 		}
+	}
+	audit.SchemaValid = "passed"
+	if err := ctx.Err(); err != nil {
+		audit.Gate = "cancelled"
+		return fmt.Errorf("[CANCELLED] 工具调用已取消: %w", err)
 	}
 	if meta.RateLimitPerMin > 0 {
-		if err := r.checkRate(name, meta.RateLimitPerMin); err != nil {
-			status, gate = "error", "rate_limit"
-			invokeErr = err
-			return nil, err
+		if err := r.checkRate(meta.Name, meta.RateLimitPerMin); err != nil {
+			audit.Gate = "rate_limit"
+			return err
 		}
 	}
-	if meta.RequireHITL {
-		hitlTriggered = true
-		status, gate = "blocked", "hitl"
-		if r.approver == nil {
-			hitlDecision = "no_channel"
-			return "[blocked] 该工具需要人工确认，但当前没有可用的确认通道", nil
-		}
-		summary := fmt.Sprintf("调用者: %s\n工具: %s\n风险: %s\n参数: %s",
-			caller, name, meta.RiskLevel, serializeParams(params, 500))
-		if !r.approver(summary) {
-			hitlDecision = "user_denied"
-			return "[blocked] 用户取消了该工具调用", nil
-		}
-		hitlDecision = "user_allowed"
+	if !meta.RequireHITL {
+		return nil
 	}
+	audit.HITLTriggered = true
+	if approver == nil {
+		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "no_channel"
+		return approvalBlocked("[blocked] 该工具需要人工确认，但当前没有可用的确认通道")
+	}
+	summary := fmt.Sprintf("调用者: %s\n工具: %s\n风险: %s\n参数: %s",
+		caller, meta.Name, meta.RiskLevel, serializeParams(params, 500))
+	if !approver(summary) {
+		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "user_denied"
+		return approvalBlocked("[blocked] 用户取消了该工具调用")
+	}
+	audit.HITLDecision = "user_allowed"
+	return nil
+}
 
+func (entry registeredTool) execute(params map[string]any, audit *AuditEntry) (any, error) {
+	meta := entry.meta
 	timeout := time.Duration(meta.TimeoutSec) * time.Second
 	if meta.TimeoutSec <= 0 {
 		timeout = 30 * time.Second
@@ -290,20 +301,16 @@ func (r *Registry) Invoke(name string, params map[string]any, caller string) (an
 	}()
 	select {
 	case result := <-channel:
-		invokeErr = result.err
 		if result.panicked {
-			status, gate = "error", "panic"
+			audit.Gate = "panic"
 		}
 		if result.err != nil {
-			status = "error"
 			return nil, result.err
 		}
-		invokeResult = result.value
 		return result.value, nil
 	case <-time.After(timeout):
-		status, gate = "error", "timeout"
-		invokeErr = fmt.Errorf("Tool '%s' timed out after %ds", name, meta.TimeoutSec)
-		return nil, invokeErr
+		audit.Gate = "timeout"
+		return nil, fmt.Errorf("Tool '%s' timed out after %ds", meta.Name, int(timeout/time.Second))
 	}
 }
 
