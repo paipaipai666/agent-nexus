@@ -2,135 +2,15 @@ import { createContext, useContext, useState, useRef, useCallback, useEffect, ty
 import { wsPool } from '../../services/ws'
 import type { AttachmentRef, RuntimeStatus } from '../../services/api'
 import { api } from '../../services/api'
-import { parseSubagentEvent, type SubagentStatus } from '../../services/subagentWorkspace'
+import { parseSubagentEvent } from '../../services/subagentWorkspace'
 import { useCollaborationStore } from '../../services/collaborationStore'
 import { getChatDraft, saveChatDraft } from '../../services/chatDrafts'
-import { getPendingSubmission, savePendingSubmission, getRecoveryCopy, saveRecoveryCopy, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
+import { savePendingSubmission, saveRecoveryCopy, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
 import { prependHistoryPage, type HistoryPage } from '../../utils/historyTransform'
+import { commitStep, createEmptySession, type ConfirmationRequest, type Message, type SessionState, type SubagentMeta } from './sessionState'
+import { startTool, finishTool, settleTools } from './sessionTools'
 
-export interface Message {
-  id: string
-  role: 'user' | 'assistant' | 'system' | 'tool'
-  content: string
-  runId?: string
-  clientMessageId?: string
-  toolName?: string
-  toolCallId?: string
-  toolStatus?: 'running' | 'done' | 'error'
-  toolArgs?: Record<string, unknown>
-  toolResult?: string
-  toolDurationMs?: number
-  toolRisk?: string
-  attachments?: AttachmentRef[]
-  reaction?: { emoji: string; comment: string }
-  timestamp: Date
-  timestampEstimated?: boolean
-}
-
-
-interface QueuedMessage {
-  text: string
-  attachments?: AttachmentRef[]
-}
-
-export interface SubagentMeta {
-  id: string
-  name: string
-  role: string
-  task: string
-  status: SubagentStatus
-  currentTool?: string
-  updatedAt?: number
-  latestProgress?: string
-}
-
-interface ConfirmationRequest {
-  summary: string
-  id: string
-  runId: string
-  expiresAt: number
-  status: 'awaiting' | 'sending' | 'timed-out' | 'failed'
-}
-
-interface SessionState {
-  sessionId: string
-  messages: Message[]
-  historyLoaded?: boolean
-  historyReaction?: Message['reaction']
-  historyBefore?: string
-  step: { process: Message[]; answer: Message | null } | null
-  isRunning: boolean
-  currentRunId: string | null
-  confirmRequest: ConfirmationRequest | null
-  msgCounter: number
-  currentAssistantId: string | null
-  currentReasoningId: string | null
-  modelName: string | null
-  runtimeStatus: RuntimeStatus | null
-  cwd: string | null
-  toolCount: number
-  todoCount: number
-  unreadCount: number
-  pendingConfirm: boolean
-  subagents: Map<string, SubagentMeta>
-  animatedIds: Set<string>
-  messageQueue: QueuedMessage[]
-  pendingSubmission: PendingSubmission | null
-  recovery: RunRecovery | null
-  recoveryNotice: string | null
-  connectionState: 'connecting' | 'connected' | 'disconnected'
-  stopState: 'idle' | 'requesting' | 'unknown'
-}
-
-function findPendingTool(messages: Message[], runId: string | undefined, callId: string | undefined, name: string) {
-  return messages.findIndex(m => {
-    if (m.role !== 'tool' || m.runId !== runId || m.toolResult !== undefined) return false
-    if (runId && callId) return m.toolCallId === callId
-    return m.toolStatus === 'running' && (callId ? m.toolCallId === callId : m.toolName === name)
-  })
-}
-
-function commitStep(
-  prev: SessionState,
-  opts: { answerContent?: string; discardAnswer?: boolean } = {},
-): SessionState {
-  if (!prev.step) return prev
-  const { process, answer } = prev.step
-  const committedAnswer = answer && !opts.discardAnswer
-    ? [{ ...answer, content: opts.answerContent !== undefined ? opts.answerContent : answer.content }]
-    : []
-  return { ...prev, messages: [...prev.messages, ...process, ...committedAnswer], step: null }
-}
-
-function createEmptySession(sessionId: string): SessionState {
-  return {
-    sessionId,
-    messages: [],
-    step: null,
-    isRunning: false,
-    currentRunId: null,
-    confirmRequest: null,
-    msgCounter: 0,
-    currentAssistantId: null,
-    currentReasoningId: null,
-    modelName: null,
-    runtimeStatus: null,
-    cwd: null,
-    toolCount: 0,
-    todoCount: 0,
-    unreadCount: 0,
-    pendingConfirm: false,
-    subagents: new Map(),
-    animatedIds: new Set(),
-    messageQueue: [],
-    pendingSubmission: getPendingSubmission(sessionId),
-    recovery: getRecoveryCopy(sessionId),
-    recoveryNotice: null,
-    connectionState: 'connecting',
-    stopState: 'idle',
-  }
-}
-
+export type { Message, SubagentMeta } from './sessionState'
 
 export interface SessionManagerContextType {
   sessionId: string | null
@@ -380,7 +260,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         else if (recovery.answer && !next.messages.slice(lastUser + 1).some(message => message.role === 'assistant' && message.content === recovery.answer)) {
           next = { ...next, messages: [...next.messages, { id: `recovered-${recovery.run_id}`, runId: recovery.run_id, role: 'assistant', content: recovery.answer, timestamp: new Date() }] }
         }
-        next = { ...next, messages: next.messages.map(message => message.role === 'tool' && message.toolStatus === 'running' ? { ...message, toolStatus: recovery.status === 'finished' ? 'done' : 'error' } : message) }
+        next = { ...next, messages: settleTools(next.messages, recovery.run_id, recovery.status === 'finished' ? 'done' : 'error') }
       }
       return { ...next, recovery, recoveryNotice: storageNotice, isRunning: recovery.execution_active,
       currentRunId: recovery.execution_active ? recovery.run_id : null,
@@ -676,44 +556,11 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         if (flushRef) { cancelAnimationFrame(flushRef); tokenFlushRefs.current.delete(sid) }
         currentReasoningIds.current.set(sid, null)
         stepAnswerIds.current.set(sid, null)
-        updateSession(sid, prev => {
-          const runId = data.run_id || prev.currentRunId || undefined
-          if (!data.seq && data.tool_call_id && findPendingTool(prev.messages, runId, data.tool_call_id, data.tool_name) >= 0) return prev
-          const next = commitStep(prev, { discardAnswer: true })
-          return {
-            ...next,
-            messages: [...next.messages, {
-              id: `tc-${getSessionCounter(sid)}`,
-              role: 'tool',
-              runId,
-              content: '',
-              toolName: data.tool_name,
-              toolCallId: data.tool_call_id,
-              toolArgs: (data.arguments && typeof data.arguments === 'object') ? data.arguments : {},
-              toolStatus: 'running',
-              timestamp: new Date(),
-            }],
-          }
-        })
+        const id = `tc-${getSessionCounter(sid)}`
+        const timestamp = new Date()
+        updateSession(sid, prev => startTool(prev, data, id, timestamp))
       }),
-      wsPool.on(sid, 'tool_result', (data) => {
-        updateSession(sid, prev => {
-          const runId = data.run_id || prev.currentRunId || undefined
-          const idx = findPendingTool(prev.messages, runId, data.tool_call_id, data.tool_name)
-          if (idx < 0) return prev
-          const messages = [...prev.messages]
-          const resultText = data.result || ''
-          messages[idx] = {
-            ...messages[idx],
-            toolStatus: data.error ? 'error' : 'done',
-            toolResult: resultText,
-            content: resultText,
-            toolDurationMs: typeof data.duration_ms === 'number' ? data.duration_ms : undefined,
-            toolRisk: data.risk_level || undefined,
-          }
-          return { ...prev, messages }
-        })
-      }),
+      wsPool.on(sid, 'tool_result', data => updateSession(sid, prev => finishTool(prev, data))),
       wsPool.on(sid, 'token', (data) => {
         if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
         const conn = wsPool.getConnection(sid)
@@ -805,7 +652,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
           }
           return {
             ...prev,
-            messages: messages.map(m => m.role === 'tool' && m.toolStatus === 'running' ? { ...m, toolStatus: 'done' as const } : m),
+            messages: settleTools(messages, data.run_id, 'done'),
             step: null,
             isRunning: data.execution_active === true,
             currentRunId: data.execution_active === true ? data.run_id : null,
@@ -826,7 +673,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
           return {
             ...next,
             messages: [
-              ...next.messages.map(m => m.role === 'tool' && m.toolStatus === 'running' ? { ...m, toolStatus: 'error' as const } : m),
+              ...settleTools(next.messages, data.run_id, 'error'),
               { id: `e-${getSessionCounter(sid)}`, role: 'system', content: label, timestamp: new Date() },
             ],
             isRunning: false,
@@ -863,7 +710,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
             recovery,
             confirmRequest: null,
             pendingConfirm: false,
-            messages: next.messages.map(m => m.role === 'tool' && m.toolStatus === 'running' ? { ...m, toolStatus: 'done' as const } : m),
+            messages: settleTools(next.messages, data.run_id, 'done'),
             isRunning: data.execution_active === true,
             currentRunId: data.execution_active === true ? data.run_id : null,
             stopState: data.execution_active === true ? 'unknown' : 'idle',
