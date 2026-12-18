@@ -5,6 +5,22 @@ import { parseCommunication, type SubagentStatus } from './subagentWorkspace'
 import { parseModelCapabilities } from './modelCapabilities'
 export type { ContextCategory, RuntimeStatus } from './runtime-status'
 
+export interface AuditEntry {
+  tool_name: string
+  caller: string
+  params: string
+  result_summary: string
+  duration_ms: number
+  hitl_triggered: boolean
+  hitl_decision?: string
+  error: string | null
+  timestamp: number
+  risk_level?: string
+  status?: string
+  gate?: string
+  schema_validation?: string
+}
+
 export interface Preference {
   scope: 'user' | 'workspace'
   key: string
@@ -423,8 +439,10 @@ export const api = {
   getAlertRules: () =>
     request<{ rules: Array<{ type: string; index: number }>; total: number }>('/api/alerts/rules'),
 
-  getAudit: (limit = 50, tool?: string) =>
-    request<{ entries: any[] }>(`/api/audit?limit=${limit}${tool ? `&tool=${tool}` : ''}`),
+  getAudit: (sessionId: string, limit = 50, tool?: string, signal?: AbortSignal) =>
+    request<{ session_id: string; entries: AuditEntry[]; count: number }>('/api/audit', {
+      query: { session_id: sessionId, limit: String(limit), ...(tool && { tool }) }, signal,
+    }),
 
   getMcpStatus: () => request<Record<string, any>>('/api/mcp/status'),
 

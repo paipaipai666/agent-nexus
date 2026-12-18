@@ -13,6 +13,19 @@ describe('api service', () => {
     mockFetch.mockReset()
   })
 
+  it('encodes the active session and tool in audit requests', async () => {
+    mockFetch.mockReturnValue(mockJsonResponse({ session_id: 's+1', entries: [], count: 0 }))
+    const controller = new AbortController()
+    await api.getAudit('s+1', 20, 'mcp&tool=other', controller.signal)
+    const [url, init] = mockFetch.mock.calls[0]
+    const query = new URL(url).searchParams
+    expect(query.get('session_id')).toBe('s+1')
+    expect(query.getAll('tool')).toEqual(['mcp&tool=other'])
+    expect(query.get('limit')).toBe('20')
+    controller.abort()
+    expect(init.signal.aborted).toBe(true)
+  })
+
   describe('createSession', () => {
     it('sends POST to /api/session', async () => {
       mockFetch.mockReturnValue(mockJsonResponse({ session_id: 'abc' }))
