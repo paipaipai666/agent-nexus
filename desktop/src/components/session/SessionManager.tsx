@@ -1,52 +1,31 @@
-import { createContext, useContext, useState, useRef, useCallback, useEffect, type ReactNode } from 'react'
-import { wsPool } from '../../services/ws'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AttachmentRef, RuntimeStatus } from '../../services/api'
-import { api } from '../../services/api'
-import { parseSubagentEvent } from '../../services/subagentWorkspace'
-import { useCollaborationStore } from '../../services/collaborationStore'
-import { getChatDraft, saveChatDraft } from '../../services/chatDrafts'
-import { createSessionRecovery } from './sessionRecovery'
-import { savePendingSubmission, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
 import { prependHistoryPage, type HistoryPage } from '../../utils/historyTransform'
-import { commitStep, createEmptySession, type ConfirmationRequest, type Message, type SessionState, type SubagentMeta } from './sessionState'
-import { createSessionStreams } from './sessionStreams'
-import { startTool, finishTool, settleTools } from './sessionTools'
+import { createSessionRuntime } from './sessionRuntime'
+import { createEmptySession, type Message, type SessionState, type UpdateSession } from './sessionState'
 
 export type { Message, SubagentMeta } from './sessionState'
 
-export interface SessionManagerContextType {
+type SessionView = Pick<SessionState,
+  'modelName' | 'runtimeStatus' | 'cwd' | 'toolCount' | 'todoCount' | 'messages' | 'historyBefore' |
+  'isRunning' | 'currentRunId' | 'confirmRequest' | 'msgCounter' | 'pendingSubmission' | 'recovery' |
+  'recoveryNotice' | 'connectionState' | 'stopState' | 'animatedIds'>
+
+export interface SessionManagerContextType extends SessionView {
   sessionId: string | null
-  modelName: string | null
-  runtimeStatus: RuntimeStatus | null
-  cwd: string | null
-  toolCount: number
-  todoCount: number
   setSessionId: (id: string | null) => void
   setModelName: (name: string | null) => void
   setRuntimeInfo: (sessionId: string, info: RuntimeStatus | null) => void
   setCwd: (cwd: string | null) => void
   setToolCount: (count: number) => void
   setTodoCount: (count: number) => void
-
-  messages: Message[]
-  historyBefore?: string
   applyHistoryPage: (sid: string, page: HistoryPage, next?: string, before?: string, reload?: boolean) => void
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>
-  isRunning: boolean
-  currentRunId: string | null
-  confirmRequest: ConfirmationRequest | null
-  msgCounter: number
   incrementMsgCounter: () => number
-
   sendMessage: (text: string, attachments?: AttachmentRef[]) => boolean
-  pendingSubmission: PendingSubmission | null
-  recovery: RunRecovery | null
-  recoveryNotice: string | null
-  connectionState: SessionState['connectionState']
   retrySubmission: () => void
   refreshRecovery: () => void
   retrySave: () => void
-  stopState: SessionState['stopState']
   cancelRun: () => void
   confirmToolCall: (approved: boolean) => void
   processQueue: () => void
@@ -54,9 +33,6 @@ export interface SessionManagerContextType {
   resetForSessionSwitch: () => void
   getCachedMessages: (sessionId: string) => Message[] | null
   clearCachedMessages: (sessionId: string) => void
-
-  animatedIds: Set<string>
-
   activateSession: (sessionId: string) => void
   getSessionState: (sessionId: string) => SessionState | null
   getLiveSessionState: (sessionId: string) => SessionState | null
@@ -65,697 +41,171 @@ export interface SessionManagerContextType {
   sessions: Map<string, SessionState>
 }
 
+function displayMessages(state: SessionState): Message[] {
+  if (!state.step) return state.messages
+  const { process, answer } = state.step
+  return [...state.messages, ...process, ...(answer ? [answer] : [])]
+}
+
+function mergeHistory(prev: SessionState, page: HistoryPage, next?: string, before?: string, reload?: boolean): SessionState {
+  if (before && before !== prev.historyBefore) return prev
+  if (!before && !reload && prev.historyLoaded) return prev
+  if (reload && (prev.isRunning || prev.step)) return prev
+  const existing = reload ? { messages: [] } : { messages: prev.messages, leadingReaction: prev.historyReaction }
+  const merged = prependHistoryPage(page, existing, !before)
+  const animatedIds = new Set(prev.animatedIds)
+  for (const row of page.messages) animatedIds.add(row.id)
+  return {
+    ...prev, animatedIds, messages: merged.messages, historyLoaded: true, historyBefore: next,
+    historyReaction: next ? merged.leadingReaction : undefined,
+  }
+}
+
+function sessionView(state?: SessionState): SessionView {
+  return {
+    modelName: state?.modelName ?? null,
+    runtimeStatus: state?.runtimeStatus ?? null,
+    cwd: state?.cwd ?? null,
+    toolCount: state?.toolCount ?? 0,
+    todoCount: state?.todoCount ?? 0,
+    messages: state ? displayMessages(state) : [],
+    historyBefore: state?.historyBefore,
+    isRunning: state?.isRunning ?? false,
+    currentRunId: state?.currentRunId ?? null,
+    pendingSubmission: state?.pendingSubmission ?? null,
+    recovery: state?.recovery ?? null,
+    recoveryNotice: state?.recoveryNotice ?? null,
+    connectionState: state?.connectionState ?? 'disconnected',
+    stopState: state?.stopState ?? 'idle',
+    confirmRequest: state?.confirmRequest ?? null,
+    msgCounter: state?.msgCounter ?? 0,
+    animatedIds: state?.animatedIds ?? new Set(),
+  }
+}
+
+const noop = () => {}
 const SessionContext = createContext<SessionManagerContextType>({
-  sessionId: null,
-  modelName: null,
-  runtimeStatus: null,
-  cwd: null,
-  toolCount: 0,
-  todoCount: 0,
-  setSessionId: () => {},
-  setModelName: () => {},
-  setRuntimeInfo: () => {},
-  setCwd: () => {},
-  setToolCount: () => {},
-  setTodoCount: () => {},
-
-  messages: [],
-  setMessages: () => {},
-  applyHistoryPage: () => {},
-  isRunning: false,
-  currentRunId: null,
-  confirmRequest: null,
-  msgCounter: 0,
-  incrementMsgCounter: () => 0,
-
-  sendMessage: () => false,
-  pendingSubmission: null,
-  recovery: null,
-  recoveryNotice: null,
-  connectionState: 'disconnected',
-  retrySubmission: () => {},
-  refreshRecovery: () => {},
-  retrySave: () => {},
-  stopState: 'idle',
-  cancelRun: () => {},
-  confirmToolCall: () => {},
-  processQueue: () => {},
-  queueMessage: () => {},
-  resetForSessionSwitch: () => {},
-  getCachedMessages: () => null,
-  clearCachedMessages: () => {},
-
-  animatedIds: new Set(),
-
-  activateSession: () => {},
-  getSessionState: () => null,
-  getLiveSessionState: () => null,
-  getLiveDisplayMessages: () => null,
-  isSessionRunning: () => false,
-  sessions: new Map(),
+  ...sessionView(), sessionId: null, sessions: new Map(),
+  setSessionId: noop, setModelName: noop, setRuntimeInfo: noop, setCwd: noop, setToolCount: noop, setTodoCount: noop,
+  setMessages: noop, applyHistoryPage: noop, incrementMsgCounter: () => 0,
+  sendMessage: () => false, retrySubmission: noop, refreshRecovery: noop, retrySave: noop,
+  cancelRun: noop, confirmToolCall: noop, processQueue: noop, queueMessage: noop,
+  resetForSessionSwitch: noop, clearCachedMessages: noop, activateSession: noop,
+  getCachedMessages: () => null, getSessionState: () => null, getLiveSessionState: () => null,
+  getLiveDisplayMessages: () => null, isSessionRunning: () => false,
 })
 
 export function useSession() {
   return useContext(SessionContext)
 }
 
-
 export default function SessionManager({ children }: { children: ReactNode }) {
-  const [sessions, setSessions] = useState<Map<string, SessionState>>(new Map())
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [sessions, setSessions] = useState(() => new Map<string, SessionState>())
+  const [sessionId, setActive] = useState<string | null>(null)
+  const current = useRef({ sessions, sessionId })
+  current.current = { sessions, sessionId }
 
-  const activeSessionIdRef = useRef<string | null>(null)
-  activeSessionIdRef.current = activeSessionId
-
-  const sessionsRef = useRef<Map<string, SessionState>>(new Map())
-  sessionsRef.current = sessions
-
-  const msgCounters = useRef<Map<string, number>>(new Map())
-  const pendingSubmissions = useRef(new Map<string, PendingSubmission>())
-  const submissionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const queueTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const confirmationTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-
-
-  const updateSession = useCallback((sessionId: string, updater: (prev: SessionState) => SessionState) => {
+  const update = useCallback<UpdateSession>((sid, change) => {
     setSessions(prev => {
-      const current = prev.get(sessionId)
-      if (!current) return prev
-      const next = updater(current)
-      return new Map(prev).set(sessionId, next)
+      const state = prev.get(sid)
+      if (!state) return prev
+      const next = change(state)
+      return next === state ? prev : new Map(prev).set(sid, next)
     })
   }, [])
 
+  const getLiveSessionState = useCallback((sid: string) => current.current.sessions.get(sid) ?? null, [])
+  const getLiveDisplayMessages = useCallback((sid: string) => {
+    const state = getLiveSessionState(sid)
+    return state ? displayMessages(state) : null
+  }, [getLiveSessionState])
 
-  const getSessionCounter = useCallback((sessionId: string): number => {
-    const current = msgCounters.current.get(sessionId) ?? 0
-    const next = current + 1
-    msgCounters.current.set(sessionId, next)
-    return next
-  }, [])
-
-
-  const [streams] = useState(() => createSessionStreams(updateSession, getSessionCounter))
-
-  const activateSession = useCallback((sessionId: string) => {
-    streams.flush(sessionId)
-
-    if (!sessionsRef.current.has(sessionId)) {
-      setSessions(prev => new Map(prev).set(sessionId, createEmptySession(sessionId)))
-    }
-
-    updateSession(sessionId, prev => ({ ...prev, unreadCount: 0, pendingConfirm: false }))
-
-    setActiveSessionId(sessionId)
-  }, [updateSession, streams])
-
-
-  const getSessionState = useCallback((sessionId: string): SessionState | null => {
-    return sessions.get(sessionId) ?? null
-  }, [sessions])
-
-  const getLiveSessionState = useCallback((sessionId: string): SessionState | null => {
-    return sessionsRef.current.get(sessionId) ?? null
-  }, [])
-
-  const flattenState = (state: SessionState): Message[] => {
-    if (!state.step) return state.messages
-    return [...state.messages, ...state.step.process, ...(state.step.answer ? [state.step.answer] : [])]
-  }
-
-  const getLiveDisplayMessages = useCallback((sessionId: string): Message[] | null => {
-    const state = sessionsRef.current.get(sessionId)
-    return state ? flattenState(state) : null
-  }, [])
-
-  const isSessionRunning = useCallback((sessionId: string): boolean => {
-    return sessions.get(sessionId)?.isRunning ?? false
-  }, [sessions])
-
-  const clearSubmissionTimer = useCallback((sid: string) => {
-    const timer = submissionTimers.current.get(sid)
-    if (timer) clearTimeout(timer)
-    submissionTimers.current.delete(sid)
-  }, [])
-
-  const setPending = useCallback((sid: string, pending: PendingSubmission | null) => {
-    savePendingSubmission(sid, pending)
-    if (pending) pendingSubmissions.current.set(sid, pending)
-    else { pendingSubmissions.current.delete(sid); clearSubmissionTimer(sid) }
-    updateSession(sid, prev => ({ ...prev, pendingSubmission: pending }))
-  }, [updateSession, clearSubmissionTimer])
-
-  const sendPending = useCallback((sid: string, pending: PendingSubmission) => {
-    clearSubmissionTimer(sid)
-    const connected = wsPool.isConnected(sid)
-    const next: PendingSubmission = connected ? { ...pending, phase: 'waiting_ack', delivery: 'sent' } : { ...pending, phase: 'waiting_connection' }
-    setPending(sid, next)
-    if (next.phase === 'waiting_ack' && !wsPool.sendMessage(sid, next.text, next.attachments, next.id)) {
-      setPending(sid, { ...next, phase: 'unknown', message: '发送回执未确认，原文和附件已保留。请查询发送状态。' })
-      return
-    }
-    submissionTimers.current.set(sid, setTimeout(() => {
-      const current = pendingSubmissions.current.get(sid)
-      if (current?.id !== next.id) return
-      setPending(sid, { ...current, phase: next.phase === 'waiting_connection' ? 'rejected' : 'unknown', message: next.phase === 'waiting_connection' ? '连接等待超时，消息尚未发送。可以重新连接后重试。' : '等待发送回执超时，请先查询发送状态，原文和附件已保留。' })
-    }, 15000))
-  }, [clearSubmissionTimer, setPending])
-
-  const [recovery] = useState(() => createSessionRecovery({
-    update: updateSession, session: getLiveSessionState, streams,
-    pendingId: sid => pendingSubmissions.current.get(sid)?.id,
-    clearPending: sid => setPending(sid, null),
-  }))
-  const { apply: applyRecovery, refresh: refreshSessionRecovery } = recovery
-
-
-  const sendMessageInternal = useCallback((text: string, attachments?: AttachmentRef[], targetSessionId = activeSessionId) => {
-    if (!targetSessionId) return false
-    const sid = targetSessionId
-    if (pendingSubmissions.current.has(sid) || sessionsRef.current.get(sid)?.isRunning) return false
-    const pending: PendingSubmission = { id: crypto.randomUUID(), text, attachments: attachments ?? [], phase: 'waiting_connection', delivery: 'unsent' }
-    try { sendPending(sid, pending) } catch {
-      updateSession(sid, prev => ({ ...prev, recoveryNotice: '无法保留待发送消息，草稿未清除。请检查磁盘空间后重试。' }))
-      return false
-    }
-    recovery.begin(sid)
-    streams.reset(sid)
-
-    updateSession(sid, prev => ({
-      ...prev,
-      step: null,
-      messages: [...prev.messages, { id: `u-${getSessionCounter(sid)}`, clientMessageId: pending.id, role: 'user', content: text, attachments, timestamp: new Date() }],
-      isRunning: false,
-      recovery: null,
-      recoveryNotice: null,
-    }))
-
-    window.dispatchEvent(new Event('session-updated'))
-    return true
-  }, [activeSessionId, updateSession, getSessionCounter, sendPending, streams, recovery])
-
-  const sendMessage = useCallback((text: string, attachments?: AttachmentRef[]) => {
-    return sendMessageInternal(text, attachments)
-  }, [sendMessageInternal])
-
-  const retrySubmission = useCallback(() => {
-    const sid = activeSessionIdRef.current
-    const pending = sid ? pendingSubmissions.current.get(sid) : null
-    if (sid && pending) {
-      try { sendPending(sid, pending) } catch { updateSession(sid, prev => ({ ...prev, recoveryNotice: '无法保留发送状态，请检查存储空间' })) }
-    }
-  }, [sendPending, updateSession])
-
-  const refreshRecovery = useCallback(() => { if (activeSessionIdRef.current) void refreshSessionRecovery(activeSessionIdRef.current) }, [refreshSessionRecovery])
-  const retrySave = useCallback(() => {
-    const sid = activeSessionIdRef.current
-    if (sid) return recovery.retrySave(sid)
-  }, [recovery])
-
-  const queueMessage = useCallback((text: string, attachments?: AttachmentRef[]) => {
-    if (!activeSessionId) return
-    const sid = activeSessionId
-    updateSession(sid, prev => ({
-      ...prev,
-      messageQueue: [...prev.messageQueue, { text, attachments }],
-      messages: [...prev.messages, { id: `q-${getSessionCounter(sid)}`, role: 'system', content: `[Queued] ${text}`, timestamp: new Date() }],
-    }))
-  }, [activeSessionId, updateSession, getSessionCounter])
-
-  const cancelRun = useCallback(() => {
-    if (!activeSessionId) return
-    const sid = activeSessionId
-    const state = sessionsRef.current.get(sid)
-    const pending = pendingSubmissions.current.get(sid)
-    if (pending?.delivery === 'unsent') {
-      const key = `session:${sid}`
-      const draft = getChatDraft(key)
-      saveChatDraft(key, { text: [draft.text, pending.text].filter(Boolean).join('\n\n'), attachments: [...draft.attachments, ...pending.attachments.filter(file => !draft.attachments.some(existing => existing.path === file.path))] })
-      setPending(sid, null)
-      updateSession(sid, prev => ({ ...prev, recoveryNotice: '已取消待发送请求，原文和附件已恢复到草稿。' }))
-      return
-    }
-    if (!pending && !state?.currentRunId) return
-    updateSession(sid, prev => ({ ...prev, stopState: 'requesting', recoveryNotice: '正在请求停止，待当前工具结束后确认结果。' }))
-    if (!wsPool.cancel(sid, state?.currentRunId ?? null, pending?.id)) {
-      if (pending) void api.cancelSubmission(sid, pending.id).then(() => refreshSessionRecovery(sid)).catch(() => updateSession(sid, prev => ({ ...prev, stopState: 'unknown', recoveryNotice: '停止回执未确认，请查询任务状态。' })))
-      else updateSession(sid, prev => ({ ...prev, stopState: 'unknown', recoveryNotice: '连接已断开，请重连后查询任务状态。' }))
-    }
-    clearSubmissionTimer(sid)
-    submissionTimers.current.set(sid, setTimeout(() => {
-      updateSession(sid, prev => ({ ...prev, stopState: prev.isRunning || prev.pendingSubmission ? 'unknown' : 'idle' }))
-      void refreshSessionRecovery(sid)
-    }, 5000))
-  }, [activeSessionId, setPending, updateSession, clearSubmissionTimer, refreshSessionRecovery])
-
-  const confirmToolCall = useCallback((approved: boolean) => {
-    if (!activeSessionId) return
-    const state = sessionsRef.current.get(activeSessionId)
-    const request = state?.confirmRequest
-    if (!request || request.status === 'sending' || request.status === 'timed-out') return
-    if (Date.now() >= request.expiresAt) {
-      updateSession(activeSessionId, prev => ({ ...prev, confirmRequest: { ...request, status: 'timed-out' }, pendingConfirm: false }))
-      return
-    }
-    const sent = wsPool.confirm(activeSessionId, request.runId, approved, request.id)
-    updateSession(activeSessionId, prev => ({ ...prev, confirmRequest: { ...request, status: sent ? 'sending' : 'failed' }, recoveryNotice: sent ? '确认已发送，正在等待服务端回执。' : '确认未发送，请恢复连接后重试。' }))
-  }, [activeSessionId, updateSession])
-
-  const processQueue = useCallback((targetSessionId = activeSessionId) => {
-    if (!targetSessionId) return
-    const state = sessionsRef.current.get(targetSessionId)
-    if (state && state.messageQueue.length > 0) {
-      const next = state.messageQueue[0]
-      if (!sendMessageInternal(next.text, next.attachments, targetSessionId)) return
-      updateSession(targetSessionId, prev => ({
-        ...prev,
-        messageQueue: prev.messageQueue.slice(1),
-      }))
-    }
-  }, [activeSessionId, updateSession, sendMessageInternal])
-
-  const incrementMsgCounter = useCallback(() => {
-    if (!activeSessionId) return 0
-    return getSessionCounter(activeSessionId)
-  }, [activeSessionId, getSessionCounter])
-
-
-  const getCachedMessages = useCallback((sid: string): Message[] | null => {
-    return sessions.get(sid)?.messages ?? null
-  }, [sessions])
-
-  const clearCachedMessages = useCallback((_sid: string) => {
-  }, [])
-
-  const resetForSessionSwitch = useCallback(() => {
-  }, [])
-
-
-
-  const subscribedSessionsRef = useRef(new Map<string, () => void>())
-  const processQueueRef = useRef(processQueue)
-  processQueueRef.current = processQueue
-
-  const subscribeSession = useCallback((sid: string) => {
-    const restoredPending = sessionsRef.current.get(sid)?.pendingSubmission
-    if (restoredPending) pendingSubmissions.current.set(sid, restoredPending)
-    if (!wsPool.hasConnection(sid)) {
-      wsPool.connect(sid)
-    }
-
-    const unsubs = [
-      wsPool.on(sid, 'connected', () => {
-        updateSession(sid, prev => ({ ...prev, connectionState: 'connected' }))
-        const pending = pendingSubmissions.current.get(sid)
-        if (pending?.phase === 'waiting_connection') sendPending(sid, pending)
-        else void refreshSessionRecovery(sid)
-      }),
-      wsPool.on(sid, 'disconnected', () => {
-        updateSession(sid, prev => ({ ...prev, connectionState: 'disconnected', recoveryNotice: prev.isRunning ? '连接已断开，服务端将停止任务。重连后请查询已完成的工作。' : prev.recoveryNotice }))
-      }),
-      wsPool.on(sid, 'connection_error', data => updateSession(sid, prev => ({ ...prev, connectionState: 'disconnected', recoveryNotice: data.message }))),
-      wsPool.on(sid, 'submission_rejected', data => {
-        const pending = pendingSubmissions.current.get(sid)
-        const message = typeof data.message === 'string' && data.message ? data.message : '提交未被接收，原文和附件已保留'
-        const code = typeof data.code === 'string' ? data.code : ''
-        if (!pending || (data.client_message_id && pending.id !== data.client_message_id)) {
-          updateSession(sid, prev => ({
-            ...prev,
-            messages: [...prev.messages, { id: `e-${getSessionCounter(sid)}`, role: 'system' as const, content: message, timestamp: new Date() }],
-            unreadCount: sid !== activeSessionIdRef.current ? prev.unreadCount + 1 : prev.unreadCount,
-          }))
-          return
-        }
-        clearSubmissionTimer(sid)
-        setPending(sid, { ...pending, phase: 'rejected', message, ...(code ? { code } : {}) })
-      }),
-      wsPool.on(sid, 'message_ack', data => {
-        const pending = pendingSubmissions.current.get(sid)
-        if (pending && data.client_message_id === pending.id && data.recovery) {
-          applyRecovery(sid, parseRecovery(data.recovery), true, pending.id)
-          setPending(sid, null)
-        }
-      }),
-      wsPool.on(sid, 'cancelled', data => {
-        if (data.matched !== false && data.status !== 'not_running') void refreshSessionRecovery(sid)
-      }),
-      wsPool.on(sid, 'thinking', data => streams.thought(sid, (data.content || '').trim(), false)),
-      wsPool.on(sid, 'user_reaction', (data) => {
-        if (!data?.emoji) return
-        updateSession(sid, prev => {
-          let idx = -1
-          for (let i = prev.messages.length - 1; i >= 0; i--) {
-            if (prev.messages[i].role === 'user') { idx = i; break }
-          }
-          if (idx === -1) return prev
-          const messages = [...prev.messages]
-          messages[idx] = { ...messages[idx], reaction: { emoji: data.emoji, comment: data.comment || '' } }
-          return { ...prev, messages }
-        })
-      }),
-      wsPool.on(sid, 'skill_auto_selected', (data) => {
-        const skill = data?.skill || 'skill'
-        const source = data?.source || 'auto'
-        const reason = data?.reason || ''
-        const hard = source === 'auto' || source === 'llm' || source === 'deterministic'
-        const label = hard ? 'Auto skill' : 'Skill hint'
-        const suffix = reason ? ` — ${reason}` : ''
-        updateSession(sid, prev => ({
-          ...prev,
-          step: {
-            process: [
-              ...(prev.step?.process ?? []),
-              {
-                id: `sk-${getSessionCounter(sid)}`,
-                role: 'system' as const,
-                content: `${label}: ${skill}${suffix}`,
-                timestamp: new Date(),
-              },
-            ],
-            answer: prev.step?.answer ?? null,
-          },
-        }))
-      }),
-      wsPool.on(sid, 'workflow_step', (data) => {
-        const stepType = data?.step_type || 'step'
-        const stepId = data?.step_id ? `:${data.step_id}` : ''
-        const status = data?.status || ''
-        const summary = data?.summary ? ` — ${data.summary}` : ''
-        const mark = status === 'error' ? 'error' : 'run'
-        updateSession(sid, prev => ({
-          ...prev,
-          step: {
-            process: [
-              ...(prev.step?.process ?? []),
-              {
-                id: `wf-${getSessionCounter(sid)}`,
-                role: 'system' as const,
-                content: `[${mark}] ${stepType}${stepId} ${status}${summary}`,
-                timestamp: new Date(),
-              },
-            ],
-            answer: prev.step?.answer ?? null,
-          },
-        }))
-      }),
-      wsPool.on(sid, 'tool_call', (data) => {
-        streams.reset(sid)
-        const id = `tc-${getSessionCounter(sid)}`
-        const timestamp = new Date()
-        updateSession(sid, prev => startTool(prev, data, id, timestamp))
-      }),
-      wsPool.on(sid, 'tool_result', data => updateSession(sid, prev => finishTool(prev, data))),
-      wsPool.on(sid, 'token', (data) => {
-        if (recovery.hasAnswer(sid, data.run_id)) return
-        streams.token(sid, data, wsPool.getConnection(sid))
-      }),
-      wsPool.on(sid, 'reasoning', data => streams.thought(sid, data.content, true)),
-      wsPool.on(sid, 'answer', (data) => {
-        if (recovery.hasAnswer(sid, data.run_id)) return
-        if (data.status && data.session_id) applyRecovery(sid, parseRecovery(data))
-        streams.reset(sid)
-
-        if (data.error && !(data.content || '').trim()) {
-          updateSession(sid, prev => {
-            const next = commitStep(prev)
-            return {
-              ...next,
-              messages: [...next.messages, {
-                id: `e-${getSessionCounter(sid)}`, role: 'system' as const,
-                content: `Error: ${String(data.error).slice(0, 300)}`, timestamp: new Date(),
-              }],
-            }
-          })
-        } else {
-        const finalContent = data.content || (data.error ? `⚠️ ${data.error}` : data.content)
-        updateSession(sid, prev => {
-          let messages: Message[]
-          if (prev.step) {
-            const { process, answer } = prev.step
-            const finalAnswer = answer
-              ? [{ ...answer, content: finalContent }]
-              : finalContent
-                ? [{ id: `a-${getSessionCounter(sid)}`, runId: data.run_id, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
-                : []
-            messages = [...prev.messages, ...process, ...finalAnswer]
-          } else if (finalContent) {
-            messages = [...prev.messages, { id: `a-${getSessionCounter(sid)}`, runId: data.run_id, role: 'assistant' as const, content: finalContent, timestamp: new Date() }]
-          } else {
-            messages = prev.messages
-          }
-          return {
-            ...prev,
-            messages: settleTools(messages, data.run_id, 'done'),
-            step: null,
-            isRunning: data.execution_active === true,
-            currentRunId: data.execution_active === true ? data.run_id : null,
-            stopState: data.execution_active === true ? 'unknown' : 'idle',
-            unreadCount: sid !== activeSessionIdRef.current ? prev.unreadCount + 1 : prev.unreadCount,
-          }
-        })
-        }
-      }),
-      wsPool.on(sid, 'error', (data) => {
-        if (data.status && data.session_id) applyRecovery(sid, parseRecovery(data))
-        const isCancelled = data.message === 'cancelled'
-        const label = isCancelled ? '⏹ Agent cancelled' : `Error: ${data.message}`
-        streams.finish(sid)
-        updateSession(sid, prev => {
-          const next = commitStep(prev)
-          return {
-            ...next,
-            messages: [
-              ...settleTools(next.messages, data.run_id, 'error'),
-              { id: `e-${getSessionCounter(sid)}`, role: 'system', content: label, timestamp: new Date() },
-            ],
-            isRunning: false,
-            currentRunId: null,
-            unreadCount: sid !== activeSessionIdRef.current ? prev.unreadCount + 1 : prev.unreadCount,
-          }
-        })
-      }),
-      wsPool.on(sid, 'done', (data) => {
-        if (!recovery.complete(sid, data, wsPool.getConnection(sid)?.runId)) return
-        streams.finish(sid)
-        updateSession(sid, prev => {
-          const next = commitStep(prev)
-          return {
-            ...next,
-            confirmRequest: null,
-            pendingConfirm: false,
-            messages: settleTools(next.messages, data.run_id, 'done'),
-            isRunning: data.execution_active === true,
-            currentRunId: data.execution_active === true ? data.run_id : null,
-            stopState: data.execution_active === true ? 'unknown' : 'idle',
-            unreadCount: sid !== activeSessionIdRef.current ? prev.unreadCount + 1 : prev.unreadCount,
-          }
-        })
-        if (!data.execution_active) queueTimers.current.set(sid, setTimeout(() => { queueTimers.current.delete(sid); processQueueRef.current(sid) }, 0))
-      }),
-      wsPool.on(sid, 'save_failed', data => recovery.saveFailed(sid, data)),
-      wsPool.on(sid, 'run_started', (data) => {
-        const pending = pendingSubmissions.current.get(sid)
-        if (pending && data.client_message_id && pending.id !== data.client_message_id) return
-        if (pending) setPending(sid, null)
-        recovery.begin(sid)
-        if (data.run_id) {
-          updateSession(sid, prev => ({ ...prev, currentRunId: data.run_id, isRunning: true }))
-        }
-        window.dispatchEvent(new Event('session-updated'))
-      }),
-      wsPool.on(sid, 'subagent_event', (data) => {
-        try { useCollaborationStore.getState().ingest(sid, [parseSubagentEvent(data)]) } catch { return }
-        const id = data?.subagent_id
-        if (!id) return
-        if (data.kind === 'token' || data.kind === 'reasoning') return
-        updateSession(sid, prev => {
-          const subs = new Map(prev.subagents)
-          const cur: SubagentMeta = subs.get(id) ?? {
-            id, name: data.name || id, role: '', task: '',
-            status: 'thinking' as const,
-          }
-          subs.set(id, {
-            ...cur,
-            name: data.name || cur.name,
-            role: data.role || cur.role,
-            task: data.kind === 'started' ? (data.task || cur.task) : cur.task,
-            status: data.status || cur.status,
-            updatedAt: data.updated_at ?? cur.updatedAt,
-            currentTool: data.kind === 'tool_call' ? data.tool_name
-              : (data.status === 'tool_calling' ? cur.currentTool : undefined),
-          })
-          return { ...prev, subagents: subs }
-        })
-      }),
-      wsPool.on(sid, 'confirm_request', (data) => {
-        const id = typeof data.confirmation_id === 'string' ? data.confirmation_id : ''
-        const runId = typeof data.run_id === 'string' ? data.run_id : sessionsRef.current.get(sid)?.currentRunId ?? ''
-        const now = Date.now()
-        const legacyTimeout = typeof data.timeout_sec === 'number' && Number.isFinite(data.timeout_sec) ? Math.max(0, data.timeout_sec) * 1000 : 0
-        const expiresAt = typeof data.expires_at === 'number' && Number.isFinite(data.expires_at) ? data.expires_at : now + legacyTimeout
-        const awaiting = Boolean(id && runId && expiresAt > now)
-        updateSession(sid, prev => ({
-          ...prev,
-          confirmRequest: { summary: typeof data.summary === 'string' ? data.summary : '', id, runId, expiresAt, status: awaiting ? 'awaiting' : 'timed-out' },
-          pendingConfirm: awaiting,
-        }))
-        const previousTimer = confirmationTimers.current.get(sid)
-        if (previousTimer) clearTimeout(previousTimer)
-        if (!awaiting) return
-        confirmationTimers.current.set(sid, setTimeout(() => {
-          confirmationTimers.current.delete(sid)
-          updateSession(sid, prev => prev.confirmRequest && prev.confirmRequest.id === id ? { ...prev, confirmRequest: { ...prev.confirmRequest, status: 'timed-out' }, pendingConfirm: false } : prev)
-        }, expiresAt - now))
-      }),
-      wsPool.on(sid, 'confirm_result', data => {
-        const resolved = data.status === 'accepted' || (data.status === 'rejected' && data.approved === false)
-        updateSession(sid, prev => prev.confirmRequest && prev.confirmRequest.id === data.confirmation_id && (!data.run_id || data.run_id === prev.confirmRequest.runId) ? {
-          ...prev, confirmRequest: resolved ? null : { ...prev.confirmRequest, status: 'timed-out' },
-          pendingConfirm: false, recoveryNotice: resolved ? null : data.message,
-        } : prev)
-      }),
-      wsPool.on(sid, 'confirm_timeout', (data) => {
-        updateSession(sid, prev => ({
-          ...prev,
-          confirmRequest: prev.confirmRequest && (!data.confirmation_id || prev.confirmRequest.id === data.confirmation_id) ? { ...prev.confirmRequest, status: 'timed-out' } : prev.confirmRequest,
-          pendingConfirm: false,
-          messages: [...prev.messages, {
-            id: `ct-${getSessionCounter(sid)}`,
-            role: 'system' as const,
-            content: data.message || '工具确认超时，已自动拒绝',
-            timestamp: new Date(),
-          }],
-        }))
-      }),
-      wsPool.on(sid, 'reconnect_snapshot', (data) => {
-        if (recovery.hasAnswer(sid, data.run_id)) return
-        streams.snapshot(sid, data, wsPool.getConnection(sid))
-      }),
-    ]
-
-    return () => {
-      unsubs.forEach(u => u())
-    }
-  }, [updateSession, getSessionCounter, applyRecovery, setPending, sendPending, refreshSessionRecovery, clearSubmissionTimer, streams, recovery])
-
+  const [runtime] = useState(() => createSessionRuntime({ update, session: getLiveSessionState, active: () => current.current.sessionId }))
   useEffect(() => {
-    for (const sid of sessions.keys()) {
-      if (subscribedSessionsRef.current.has(sid)) continue
-      subscribedSessionsRef.current.set(sid, subscribeSession(sid))
-    }
-  }, [sessions, subscribeSession])
+    for (const sid of sessions.keys()) runtime.connect(sid)
+  }, [sessions, runtime])
+  useEffect(() => runtime.dispose, [runtime])
 
-  useEffect(() => () => {
-    for (const timer of submissionTimers.current.values()) clearTimeout(timer)
-    for (const timer of queueTimers.current.values()) clearTimeout(timer)
-    for (const timer of confirmationTimers.current.values()) clearTimeout(timer)
-    for (const [sid, unsubscribe] of subscribedSessionsRef.current) { unsubscribe(); wsPool.disconnect(sid) }
-    streams.dispose()
-    recovery.dispose()
-  }, [streams, recovery])
+  const activateSession = useCallback((sid: string) => {
+    runtime.flush(sid)
+    const initial = getLiveSessionState(sid) ?? createEmptySession(sid)
+    setSessions(prev => {
+      const state = prev.get(sid) ?? initial
+      return new Map(prev).set(sid, { ...state, unreadCount: 0, pendingConfirm: false })
+    })
+    setActive(sid)
+  }, [runtime, getLiveSessionState])
 
-
-  const handleSetSessionId = useCallback((id: string | null) => {
-    if (id) {
-      activateSession(id)
-    } else {
-      setActiveSessionId(null)
-    }
+  const setSessionId = useCallback((sid: string | null) => {
+    if (sid) activateSession(sid)
+    else setActive(null)
   }, [activateSession])
 
-  const handleSetModelName = useCallback((name: string | null) => {
-    const sid = activeSessionIdRef.current
-    if (sid) updateSession(sid, prev => ({ ...prev, modelName: name }))
-  }, [updateSession])
-
-  const handleSetRuntimeInfo = useCallback((sid: string, info: RuntimeStatus | null) => {
-    updateSession(sid, prev => ({
-      ...prev,
-      runtimeStatus: info,
-      modelName: info ? info.model_id.split('/').pop() || info.model_id : prev.modelName,
+  const setRuntimeInfo = useCallback((sid: string, info: RuntimeStatus | null) => {
+    update(sid, prev => ({
+      ...prev, runtimeStatus: info, modelName: info ? info.model_id.split('/').pop() || info.model_id : prev.modelName,
     }))
-  }, [updateSession])
+  }, [update])
 
-  const handleSetCwd = useCallback((cwd: string | null) => {
-    const sid = activeSessionIdRef.current
-    if (sid) updateSession(sid, prev => ({ ...prev, cwd }))
-  }, [updateSession])
-
-  const handleSetToolCount = useCallback((count: number) => {
-    const sid = activeSessionIdRef.current
-    if (sid) updateSession(sid, prev => ({ ...prev, toolCount: count }))
-  }, [updateSession])
-
-  const handleSetTodoCount = useCallback((count: number) => {
-    const sid = activeSessionIdRef.current
-    if (sid) updateSession(sid, prev => ({ ...prev, todoCount: count }))
-  }, [updateSession])
-
-
-  const handleSetMessages = useCallback((value: React.SetStateAction<Message[]>) => {
-    const sid = activeSessionIdRef.current
-    if (!sid) { console.warn('[setMessages] No activeSessionId!'); return }
-    streams.reset(sid)
-    updateSession(sid, prev => {
-      const newMessages = typeof value === 'function' ? value(prev.messages) : value
+  const setMessages = useCallback((value: React.SetStateAction<Message[]>) => {
+    const sid = current.current.sessionId
+    if (!sid) return
+    runtime.reset(sid)
+    update(sid, prev => {
+      const messages = typeof value === 'function' ? value(prev.messages) : value
       return {
-        ...prev, messages: newMessages, step: null,
-        ...(!newMessages.length && { historyBefore: undefined, historyReaction: undefined, historyLoaded: false }),
+        ...prev, messages, step: null,
+        ...(!messages.length && { historyBefore: undefined, historyReaction: undefined, historyLoaded: false }),
       }
     })
-  }, [updateSession, streams])
+  }, [update, runtime])
 
+  const applyHistoryPage = useCallback<SessionManagerContextType['applyHistoryPage']>((sid, page, next, before, reload) => {
+    update(sid, prev => mergeHistory(prev, page, next, before, reload))
+  }, [update])
 
-  const applyHistoryPage = useCallback((sid: string, page: HistoryPage, next?: string, before?: string, reload?: boolean) => {
-    updateSession(sid, prev => {
-      if (before && before !== prev.historyBefore) return prev
-      if (!before && !reload && prev.historyLoaded) return prev
-      if (reload && (prev.isRunning || prev.step)) return prev
-      const current = reload ? { messages: [] } : { messages: prev.messages, leadingReaction: prev.historyReaction }
-      const merged = prependHistoryPage(page, current, !before)
-      const animatedIds = new Set(prev.animatedIds)
-      for (const row of page.messages) animatedIds.add(row.id)
-      return {
-        ...prev, animatedIds, messages: merged.messages, historyLoaded: true, historyBefore: next,
-        historyReaction: next ? merged.leadingReaction : undefined,
+  const actions = useMemo(() => {
+    function patch(fields: Partial<Pick<SessionState, 'modelName' | 'cwd' | 'toolCount' | 'todoCount'>>) {
+      const sid = current.current.sessionId
+      if (sid) update(sid, prev => ({ ...prev, ...fields }))
+    }
+    function withActive(action: (sid: string) => void) {
+      return () => {
+        const sid = current.current.sessionId
+        if (sid) return action(sid)
       }
-    })
-  }, [updateSession])
+    }
+    return {
+      setModelName: (modelName: string | null) => patch({ modelName }),
+      setCwd: (cwd: string | null) => patch({ cwd }),
+      setToolCount: (toolCount: number) => patch({ toolCount }),
+      setTodoCount: (todoCount: number) => patch({ todoCount }),
+      retrySubmission: withActive(runtime.retrySubmission),
+      refreshRecovery: withActive(runtime.refresh),
+      retrySave: withActive(runtime.retrySave),
+    }
+  }, [runtime, update])
 
-  const activeState = activeSessionId ? sessions.get(activeSessionId) : null
+  const commands = useMemo(() => ({
+    incrementMsgCounter: () => sessionId ? runtime.nextId(sessionId) : 0,
+    sendMessage: (text: string, attachments?: AttachmentRef[]) => !!sessionId && runtime.submit(sessionId, text, attachments),
+    queueMessage: (text: string, attachments?: AttachmentRef[]) => { if (sessionId) runtime.queue(sessionId, text, attachments) },
+    cancelRun: () => { if (sessionId) runtime.cancel(sessionId) },
+    confirmToolCall: (approved: boolean) => { if (sessionId) runtime.confirm(sessionId, approved) },
+    processQueue: () => { if (sessionId) runtime.processQueue(sessionId) },
+  }), [sessionId, runtime])
+
+  const lookup = useMemo(() => ({
+    getSessionState: (sid: string) => sessions.get(sid) ?? null,
+    getCachedMessages: (sid: string) => sessions.get(sid)?.messages ?? null,
+    isSessionRunning: (sid: string) => sessions.get(sid)?.isRunning ?? false,
+  }), [sessions])
 
   return (
     <SessionContext.Provider value={{
-      sessionId: activeSessionId,
-      modelName: activeState?.modelName ?? null,
-      runtimeStatus: activeState?.runtimeStatus ?? null,
-      cwd: activeState?.cwd ?? null,
-      toolCount: activeState?.toolCount ?? 0,
-      todoCount: activeState?.todoCount ?? 0,
-      setSessionId: handleSetSessionId,
-      setModelName: handleSetModelName,
-      setRuntimeInfo: handleSetRuntimeInfo,
-      setCwd: handleSetCwd,
-      setToolCount: handleSetToolCount,
-      setTodoCount: handleSetTodoCount,
-      messages: activeState ? flattenState(activeState) : [],
-      setMessages: handleSetMessages,
-      historyBefore: activeState?.historyBefore, applyHistoryPage,
-      isRunning: activeState?.isRunning ?? false,
-      currentRunId: activeState?.currentRunId ?? null,
-      pendingSubmission: activeState?.pendingSubmission ?? null,
-      recovery: activeState?.recovery ?? null,
-      recoveryNotice: activeState?.recoveryNotice ?? null,
-      connectionState: activeState?.connectionState ?? 'disconnected',
-      stopState: activeState?.stopState ?? 'idle',
-      retrySubmission, refreshRecovery, retrySave,
-      confirmRequest: activeState?.confirmRequest ?? null,
-      msgCounter: activeState?.msgCounter ?? 0,
-      incrementMsgCounter,
-      sendMessage, cancelRun, confirmToolCall, processQueue, queueMessage,
-      resetForSessionSwitch, getCachedMessages, clearCachedMessages,
-      animatedIds: activeState?.animatedIds ?? new Set(),
-      activateSession, getSessionState, getLiveSessionState, getLiveDisplayMessages, isSessionRunning, sessions,
+      ...sessionView(sessionId ? sessions.get(sessionId) : undefined), ...actions, ...commands, ...lookup,
+      sessions, sessionId, activateSession, setSessionId, setRuntimeInfo, setMessages, applyHistoryPage,
+      getLiveSessionState, getLiveDisplayMessages, resetForSessionSwitch: noop, clearCachedMessages: noop,
     }}>
       {children}
     </SessionContext.Provider>

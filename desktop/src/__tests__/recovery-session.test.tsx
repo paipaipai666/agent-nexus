@@ -129,6 +129,46 @@ it('keeps approval visible until its matching acknowledgement and exposes expiry
   expect(latest.confirmRequest).toBe(null)
 })
 
+it('keeps a newer approval pending when an old timeout arrives', async () => {
+  render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  const ws = Socket.instances[0]
+  await act(async () => {
+    ws.receive({ type: 'run_started', run_id: 'approval' })
+    ws.receive({ type: 'confirm_request', run_id: 'approval', confirmation_id: 'new', timeout_sec: 10 })
+    ws.receive({ type: 'confirm_timeout', run_id: 'approval', confirmation_id: 'old' })
+  })
+  expect(latest.getSessionState('pending-session')?.pendingConfirm).toBe(true)
+  expect(latest.messages).toHaveLength(0)
+  await act(async () => { vi.advanceTimersByTime(10000) })
+  expect(latest.confirmRequest?.status).toBe('timed-out')
+})
+
+it('dispatches a queued follow-up only to its original session and releases subscriptions on unmount', async () => {
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue({ recovery: null })
+  const view = render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  const first = Socket.instances[0]
+  await act(async () => {
+    first.open()
+    first.receive({ type: 'run_started', run_id: 'first' })
+    latest.queueMessage('follow up')
+    latest.activateSession('other')
+  })
+  const other = Socket.instances[1]
+  await act(async () => {
+    other.open()
+    first.receive({ type: 'done', run_id: 'first' })
+  })
+  await act(async () => { vi.advanceTimersByTime(1) })
+  expect(first.send).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(first.send.mock.calls[0][0]).content).toBe('follow up')
+  expect(other.send).not.toHaveBeenCalled()
+  view.unmount()
+  expect(wsPool.hasConnection('other')).toBe(false)
+  expect(wsPool.hasConnection('pending-session')).toBe(false)
+})
+
 it('keeps the original prompt when the provider is not configured', async () => {
   render(<SessionManager><Probe /></SessionManager>)
   await act(async () => { screen.getByText('activate').click() })
