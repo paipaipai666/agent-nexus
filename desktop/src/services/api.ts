@@ -478,11 +478,11 @@ export const api = {
       body: JSON.stringify({ server }),
     }),
 
-  getVersionStatus: (sessionId: string) =>
-    request<{ session_id: string; head: VersionCheckpoint | null; can_undo: boolean; can_redo: boolean }>(`/api/version/status?session_id=${sessionId}`),
+  getVersionStatus: (sessionId: string, signal?: AbortSignal) =>
+    request<{ session_id: string; head: VersionCheckpoint | null; can_undo: boolean; can_redo: boolean }>('/api/version/status', { query: { session_id: sessionId }, signal }),
 
-  getVersionLog: (sessionId: string, limit = 10) =>
-    request<{ checkpoints: VersionCheckpoint[]; total: number }>(`/api/version/log?session_id=${sessionId}&limit=${limit}`),
+  getVersionLog: (sessionId: string, limit = 10, signal?: AbortSignal) =>
+    request<{ checkpoints: VersionCheckpoint[]; total: number }>('/api/version/log', { query: { session_id: sessionId, limit: String(limit) }, signal }),
 
   versionUndo: (sessionId: string) =>
     request<{ status: string; checkpoint: VersionCheckpoint }>(`/api/version/undo?session_id=${sessionId}`, { method: 'POST' }),

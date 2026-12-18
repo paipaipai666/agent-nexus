@@ -24,9 +24,8 @@ import RecoveryPanel from '../components/chat/RecoveryPanel'
 import RunResultPanel from '../components/chat/RunResultPanel'
 import ProviderSetupCard from '../components/setup/ProviderSetupCard'
 import { PLAN_REVIEW_MARKER } from '../services/approvals'
+import { useChatCheckpoints } from '../hooks/useChatCheckpoints'
 
-
-interface Checkpoint { id: string; question: string; answer: string; is_head: boolean }
 let didAutoRestoreLastSession = false
 
 type SkillInfo = { id: string; display_name: string; description: string; enabled: boolean }
@@ -38,7 +37,7 @@ interface SlashCtx {
   addSys: (c: string) => void
   skills: SkillInfo[]
   setSkills: React.Dispatch<React.SetStateAction<SkillInfo[]>>
-  refresh: () => Promise<void>
+  move: (action: 'undo' | 'redo') => Promise<string | undefined>
   clearView: () => void
   switchSession: (id: string) => void
 }
@@ -67,17 +66,15 @@ function buildCommandDefs(): CommandDef[] {
     {
       cmd: '/undo', desc: '撤销到上一个检查点', category: 'system', needsSession: true, err: '撤销失败',
       run: async (_args, ctx) => {
-        const r = await api.versionUndo(ctx.sid!)
-        await ctx.refresh()
-        return `Undone to checkpoint: ${r.checkpoint?.id || 'ok'}`
+        const id = await ctx.move('undo')
+        if (id) return `Undone to checkpoint: ${id}`
       },
     },
     {
       cmd: '/redo', desc: '重做到下一个检查点', category: 'system', needsSession: true, err: '重做失败',
       run: async (_args, ctx) => {
-        const r = await api.versionRedo(ctx.sid!)
-        await ctx.refresh()
-        return `Redone to checkpoint: ${r.checkpoint?.id || 'ok'}`
+        const id = await ctx.move('redo')
+        if (id) return `Redone to checkpoint: ${id}`
       },
     },
     {
@@ -227,14 +224,10 @@ export default function ChatPage() {
   const [literalMessage, setLiteralMessage] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [commandNotice, setCommandNotice] = useState<{ tone: 'info' | 'error'; message: string } | null>(null)
-  const [versionBusy, setVersionBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [deadPaths, setDeadPaths] = useState<Set<string>>(new Set())
 
-  const [versionStatus, setVersionStatus] = useState<any>(null)
   const [defaultRuntimeStatus, setDefaultRuntimeStatus] = useState<Awaited<ReturnType<typeof api.getRuntimeStatus>> | null>(null)
-  const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([])
-  const [showCheckpoints, setShowCheckpoints] = useState(false)
 
   const [showPalette, setShowPalette] = useState(false)
   const [paletteFilter, setPaletteFilter] = useState('')
@@ -364,6 +357,10 @@ export default function ChatPage() {
     }
   }, [getLiveSessionState, applyHistoryPage])
 
+  const activeSession = sessionId && sessionId === routeSessionId ? sessionId : null
+  const { status: versionStatus, checkpoints, open: showCheckpoints, setOpen: setShowCheckpoints, busy: versionBusy, move } =
+    useChatCheckpoints(activeSession, isRunning, loadAndDisplayMessages, setActionNotice)
+
   useEffect(() => {
     let cancelled = false
     let pending = false
@@ -386,50 +383,40 @@ export default function ChatPage() {
     return () => { cancelled = true; window.clearInterval(interval) }
   }, [sessionId, isRunning, setRuntimeInfo])
 
-  const fetchDynamicCommands = useCallback(() => {
-    api.listSkills().then(d => setSkills(d.skills || [])).catch(() => {})
-    api.listMcpTools().then(d => setMcpTools(d.tools || [])).catch(() => {})
-  }, [])
+  useEffect(() => {
+    if (routeSessionId && !activeSession) return
+    let cancelled = false
+    const sid = activeSession
+    if (sid) {
+      api.getSession(sid).then(s => { if (!cancelled) setCwd(s.workspace ?? null) }).catch(() => {})
+      api.getTodos(sid).then(d => { if (!cancelled) setTodoCount(d.count || 0) }).catch(() => {})
+    }
+    Promise.all([
+      api.listMcpTools().catch(() => ({ tools: [] })),
+      api.listSkills().catch(() => ({ skills: [] })),
+    ]).then(([mcp, catalog]) => {
+      if (cancelled) return
+      const available = catalog.skills ?? []
+      setMcpTools(mcp.tools ?? [])
+      setSkills(available)
+      if (sid) setToolCount((mcp.tools?.length ?? 0) + available.filter(skill => skill.enabled).length)
+    })
+    return () => { cancelled = true }
+  }, [activeSession, routeSessionId, setCwd, setTodoCount, setToolCount])
 
   const initNew = useCallback((sid: string) => {
     currentSessionIdRef.current = sid
     setGlobalSessionId(sid)
     applyHistoryPage(sid, { messages: [] })
-    api.getSession(sid).then((s) => {
-      if (currentSessionIdRef.current === sid) setCwd(s.workspace ?? null)
-    }).catch(() => {})
-    Promise.all([
-      api.listMcpTools().catch(() => ({ tools: [] })),
-      api.listSkills().catch(() => ({ skills: [] })),
-    ]).then(([mcpData, skillsData]) => {
-      setToolCount((mcpData.tools || []).length + (skillsData.skills || []).filter((s: any) => s.enabled).length)
-    }).catch(() => {})
-    api.getTodos(sid).then(d => setTodoCount(d.count || 0)).catch(() => {})
-    fetchDynamicCommands()
-  }, [fetchDynamicCommands, applyHistoryPage])
+  }, [setGlobalSessionId, applyHistoryPage])
 
   useEffect(() => {
     const isFirstMount = !didAutoRestoreLastSession
     let cancelled = false
     didAutoRestoreLastSession = true
     const initRestore = (sid: string) => {
-      console.log('[initRestore] Restoring session:', sid)
-      currentSessionIdRef.current = sid
       setGlobalSessionId(sid)
       void loadAndDisplayMessages({ sessionId: sid })
-      api.getVersionStatus(sid).then(setVersionStatus).catch(() => {})
-      api.getVersionLog(sid, 5).then(d => setCheckpoints(d.checkpoints || [])).catch(() => {})
-      api.getSession(sid).then((s) => {
-        if (currentSessionIdRef.current === sid) setCwd(s.workspace ?? null)
-      }).catch(() => {})
-      Promise.all([
-        api.listMcpTools().catch(() => ({ tools: [] })),
-        api.listSkills().catch(() => ({ skills: [] })),
-      ]).then(([mcpData, skillsData]) => {
-        setToolCount((mcpData.tools || []).length + (skillsData.skills || []).filter((s: any) => s.enabled).length)
-      }).catch(() => {})
-      api.getTodos(sid).then(d => setTodoCount(d.count || 0)).catch(() => {})
-      fetchDynamicCommands()
     }
 
     if (routeSessionId) {
@@ -454,7 +441,6 @@ export default function ChatPage() {
       resetForSessionSwitch()
       currentSessionIdRef.current = null
       setGlobalSessionId(null)
-      fetchDynamicCommands()
       if (isFirstMount && !location.state?.resumeChat) {
         api.getRecentSessions(5).then((d) => {
           const last = d.sessions?.find((s) => s.preview)
@@ -674,7 +660,9 @@ export default function ChatPage() {
   const handleSlashCommand = async (text: string) => {
     const parts = text.trim().split(/\s+/); const cmd = parts[0].toLowerCase(); const args = parts.slice(1).join(' ')
     const sid = currentSessionIdRef.current
+    const generation = sendGeneration.current
     const addSys = (content: string, failed = false) => {
+      if (generation !== sendGeneration.current || sid !== currentSessionIdRef.current || draftKey !== draftKeyRef.current) return
       if (!sid) setCommandNotice({ tone: failed ? 'error' : 'info', message: content })
       else setMessages(previous => [...previous, { id: `cmd-${incrementMsgCounter()}`, role: 'system', content, timestamp: new Date() }])
     }
@@ -684,11 +672,7 @@ export default function ChatPage() {
       addSys,
       skills, setSkills,
       switchSession: id => navigate(`/chat/${encodeURIComponent(id)}`),
-      refresh: async () => {
-        setVersionStatus(await api.getVersionStatus(sid!))
-        setCheckpoints((await api.getVersionLog(sid!, 5)).checkpoints || [])
-        await loadAndDisplayMessages({ sessionId: sid ?? undefined, reload: true })
-      },
+      move,
       clearView: () => { historyRequest.current?.abort(); setLoadingOlder(false); setHistoryError(null); if (sid) setMessages([]); setCommandNotice(null); animatedIds.clear() },
     }
     ctx.defs = buildCommandDefs()
@@ -748,32 +732,6 @@ export default function ChatPage() {
   const handlePaletteSelect = (cmd: string) => { setInput(cmd + ' '); setShowPalette(false); setPaletteIndex(0); paletteAnimDoneRef.current = false; inputRef.current?.focus() }
   const handleCancel = () => { cancelRun() }
   const handleConfirm = (approved: boolean) => { confirmToolCall(approved) }
-  const handleUndo = async () => {
-    const sid = currentSessionIdRef.current
-    if (!sid || versionBusy) return
-    setVersionBusy(true)
-    setActionNotice(null)
-    try {
-      await api.versionUndo(sid)
-      setVersionStatus(await api.getVersionStatus(sid))
-      setCheckpoints((await api.getVersionLog(sid, 5)).checkpoints || [])
-      await loadAndDisplayMessages({ sessionId: sid, reload: true })
-    } catch (error) { setActionNotice(`撤销失败：${errMsg(error) ?? '请重试'}`) }
-    finally { setVersionBusy(false) }
-  }
-  const handleRedo = async () => {
-    const sid = currentSessionIdRef.current
-    if (!sid || versionBusy) return
-    setVersionBusy(true)
-    setActionNotice(null)
-    try {
-      await api.versionRedo(sid)
-      setVersionStatus(await api.getVersionStatus(sid))
-      setCheckpoints((await api.getVersionLog(sid, 5)).checkpoints || [])
-      await loadAndDisplayMessages({ sessionId: sid, reload: true })
-    } catch (error) { setActionNotice(`重做失败：${errMsg(error) ?? '请重试'}`) }
-    finally { setVersionBusy(false) }
-  }
 
   const allCommands = [
     ...buildCommandDefs(),
@@ -1168,17 +1126,13 @@ export default function ChatPage() {
                 title="查看任务时间线与上下文"
                 onClick={() => sessionId && navigate(`/chat/${sessionId}/timeline`)} />
               <HudAction icon={Undo2} label="撤销" disabled={isRunning || versionBusy || !versionStatus?.can_undo}
-                title="恢复上一个会话检查点，仅恢复对话上下文，不撤销文件修改" onClick={handleUndo} />
+                title="恢复上一个会话检查点，仅恢复对话上下文，不撤销文件修改" onClick={() => void move('undo')} />
               <HudAction icon={Redo2} label="重做" disabled={isRunning || versionBusy || !versionStatus?.can_redo}
-                title="重做到下一个检查点" onClick={handleRedo} />
+                title="重做到下一个检查点" onClick={() => void move('redo')} />
               <HudAction icon={History} label="检查点"
                 title="查看检查点历史"
-                onClick={() => {
-                  setShowCheckpoints(!showCheckpoints)
-                  const sid = currentSessionIdRef.current
-                  if (sid) api.getVersionLog(sid, 10).then(d => setCheckpoints(d.checkpoints || []))
-                    .catch(error => setActionNotice(`检查点加载失败：${errMsg(error) ?? '请重试'}`))
-                }} />
+                disabled={!activeSession}
+                onClick={() => setShowCheckpoints(value => !value)} />
             </div>
           </div>
         </div>

@@ -131,6 +131,67 @@ afterEach(() => {
 })
 
 describe('ChatPage history', () => {
+  it('isolates checkpoint actions and late replies across routes', async () => {
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    let finishStatus!: (value: unknown) => void
+    let finishLog!: (value: unknown) => void
+    apiOverrides.getVersionStatus = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => { finishStatus = resolve }))
+      .mockResolvedValue({ session_id: 'history-b', head: { id: 'b-head' }, can_undo: false })
+    apiOverrides.getVersionLog = vi.fn((sid: string) => sid === 'history-a'
+      ? new Promise(resolve => { finishLog = resolve })
+      : Promise.resolve({ checkpoints: [{ id: 'b-head', question: 'B question' }] }))
+    await renderChat('/chat/history-a', { messages: [], isRunning: false })
+    await waitFor(() => expect(apiOverrides.getVersionStatus).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: '检查点' }))
+    await userEvent.click(screen.getByText('open b'))
+    await screen.findByText(/检查点：b-head/)
+    await act(async () => {
+      finishLog({ checkpoints: [{ id: 'a-head', question: 'A question' }] })
+      finishStatus({ session_id: 'history-a', head: { id: 'a-head' }, can_undo: true })
+    })
+    expect(screen.queryByText('A question')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '关闭检查点' })).not.toBeInTheDocument()
+    expect(screen.getByText(/检查点：b-head/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '撤销' })).toBeDisabled()
+  }, 15000)
+
+  it('reloads history and keeps the new session usable while an old undo finishes', async () => {
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    apiOverrides.getVersionStatus = vi.fn(async session_id => ({ session_id, can_undo: true, can_redo: true }))
+    apiOverrides.listSessionHistory = vi.fn(async () => ({ messages: [] }))
+    let finish!: () => void
+    apiOverrides.versionUndo = vi.fn(() => new Promise(resolve => { finish = () => resolve({ checkpoint: { id: 'old' } }) }))
+    apiOverrides.versionRedo = vi.fn().mockResolvedValue({ checkpoint: { id: 'new' } })
+    await renderChat('/chat/history-a', { messages: [], isRunning: false })
+    await waitFor(() => expect(screen.getByRole('button', { name: '撤销' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: '撤销' }))
+    expect(apiOverrides.versionUndo).toHaveBeenCalledWith('history-a')
+    await userEvent.click(screen.getByText('open b'))
+    await waitFor(() => expect(screen.getByRole('button', { name: '重做' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: '重做' }))
+    await waitFor(() => expect(apiOverrides.versionRedo).toHaveBeenCalledWith('history-b'))
+    await act(async () => finish())
+    const calls = vi.mocked(apiOverrides.listSessionHistory).mock.calls.map(args => args[1])
+    expect(calls).toEqual(['history-a', 'history-b', 'history-b'])
+  }, 15000)
+
+  it('does not append a delayed slash command response to another session', async () => {
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    let finish!: (value: unknown) => void
+    apiOverrides.getVersionLog = vi.fn((_sid: string, limit: number) => limit === 10
+      ? new Promise(resolve => { finish = resolve })
+      : Promise.resolve({ checkpoints: [] }))
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/history-a', probe)
+    await waitFor(() => expect(apiOverrides.restoreSession).toHaveBeenCalledWith('history-a'))
+    await userEvent.type(messageInput(), '/log{Escape}{Enter}')
+    await waitFor(() => expect(finish).toBeDefined())
+    await userEvent.click(screen.getByText('open b'))
+    await waitFor(() => expect(apiOverrides.restoreSession).toHaveBeenCalledWith('history-b'))
+    await act(async () => finish({ checkpoints: [{ id: 'old', question: 'old session question' }] }))
+    expect(probe.messages.some(message => message.content.includes('old session question'))).toBe(false)
+  }, 15000)
   it('prepends a delayed first page without dropping a live step, a repeated question or the cursor', async () => {
     apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'live', restored: true })
     let finish!: (page: unknown) => void
