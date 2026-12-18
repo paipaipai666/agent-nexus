@@ -41,11 +41,6 @@ function SessionAudit({ sessionId }: { sessionId: string }) {
   const filtered = entries.filter(e => !q || [e.tool_name, e.caller, e.gate, e.risk_level, outcome(e), decisions[e.hitl_decision ?? '']]
     .some(value => value?.toLowerCase().includes(q)))
 
-  const formatTime = (ts: number) => {
-    const d = new Date(ts * 1000)
-    return d.toLocaleString()
-  }
-
   const uniqueTools = [...new Set([toolFilter, ...entries.map(e => e.tool_name)].filter(Boolean))].sort()
 
   return (
@@ -113,49 +108,45 @@ function SessionAudit({ sessionId }: { sessionId: string }) {
           </div>
         ) : (
           <div className="space-y-1.5">
-            {filtered.map((entry, i) => {
-              const isError = !!entry.error || entry.status === 'error'
-              const summary = entry.result_summary !== '[REDACTED]' && entry.result_summary
-              const riskColor = riskColors[entry.risk_level || 'low'] || 'var(--fg-faint)'
-              return (
-                <div
-                  key={i}
-                  className="px-3.5 py-3 rounded-lg"
-                  style={{ background: isError ? 'var(--red-muted)' : entry.hitl_triggered ? 'var(--amber-muted)' : 'var(--surface-1)', border: '1px solid var(--border)' }}
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-xs font-mono font-medium px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
-                      {entry.tool_name}
-                    </span>
-                    <span className="text-xs" style={{ color: 'var(--fg-faint)' }}>by {entry.caller}</span>
-                    {entry.risk_level && entry.risk_level !== 'low' && (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: riskColor }}>
-                        {entry.risk_level}
-                      </span>
-                    )}
-                    <span>{outcome(entry)}</span>
-                    {entry.hitl_triggered && (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--amber-muted)', color: 'var(--amber)' }}>{decisions[entry.hitl_decision ?? ''] ?? '人工确认'}</span>
-                    )}
-                    {entry.gate && (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--fg-muted)' }}>{entry.gate}</span>
-                    )}
-                    {entry.schema_validation === 'failed' && (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--red-muted)', color: 'var(--red)' }}>schema fail</span>
-                    )}
-                    <span className="text-xs ml-auto font-mono" style={{ color: 'var(--fg-faint)' }}>
-                      {entry.duration_ms.toFixed(0)}ms
-                    </span>
-                    <span className="text-xs" style={{ color: 'var(--fg-faint)' }}>{formatTime(entry.timestamp)}</span>
-                  </div>
-
-                  {summary && <p className="mt-1.5 text-xs font-mono break-all">{summary}</p>}
-                </div>
-              )
-            })}
+            {filtered.map((entry, i) => <AuditRow key={i} entry={entry} />)}
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+function AuditRow({ entry }: { entry: AuditEntry }) {
+  const isError = !!entry.error || entry.status === 'error'
+  const summary = entry.result_summary !== '[REDACTED]' && entry.result_summary
+  const riskColor = riskColors[entry.risk_level || 'low'] || 'var(--fg-faint)'
+  const background = isError ? 'var(--red-muted)' : entry.hitl_triggered ? 'var(--amber-muted)' : 'var(--surface-1)'
+  return (
+    <div className="px-3.5 py-3 rounded-lg" style={{ background, border: '1px solid var(--border)' }}>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-xs font-mono font-medium px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--accent)' }}>
+          {entry.tool_name}
+        </span>
+        <span className="text-xs" style={{ color: 'var(--fg-faint)' }}>by {entry.caller}</span>
+        {entry.risk_level && entry.risk_level !== 'low' && (
+          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: riskColor }}>
+            {entry.risk_level}
+          </span>
+        )}
+        <span>{outcome(entry)}</span>
+        {entry.hitl_triggered && (
+          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--amber-muted)', color: 'var(--amber)' }}>{decisions[entry.hitl_decision ?? ''] ?? '人工确认'}</span>
+        )}
+        {entry.gate && (
+          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--fg-muted)' }}>{entry.gate}</span>
+        )}
+        {entry.schema_validation === 'failed' && (
+          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--red-muted)', color: 'var(--red)' }}>schema fail</span>
+        )}
+        <span className="text-xs ml-auto font-mono" style={{ color: 'var(--fg-faint)' }}>{entry.duration_ms.toFixed(0)}ms</span>
+        <span className="text-xs" style={{ color: 'var(--fg-faint)' }}>{new Date(entry.timestamp * 1000).toLocaleString()}</span>
+      </div>
+      {summary && <p className="mt-1.5 text-xs font-mono break-all">{summary}</p>}
     </div>
   )
 }
