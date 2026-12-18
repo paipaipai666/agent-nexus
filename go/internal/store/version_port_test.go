@@ -191,6 +191,42 @@ func TestVersionResetPort(t *testing.T) {
 	}
 }
 
+func TestVersionRejectsForeignCheckpointLinks(t *testing.T) {
+	memoryStore, dir := openPortMemory(t)
+	manager := newPortVersionManager(t, memoryStore, "s1", dir)
+	other := newPortVersionManager(t, memoryStore, "s2", filepath.Join(dir, "other"))
+	tip, err := manager.Commit("local", "answer", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := other.Commit("other", "answer", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memoryStore.DB.Exec("UPDATE conversation_checkpoints SET parent_id = ? WHERE id = ?", foreign, tip); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memoryStore.DB.Exec("INSERT INTO conversation_redo (session_id, position, checkpoint_id) VALUES ('s1', 0, ?)", foreign); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := manager.ListCheckpoints(10); err != nil || len(rows) != 1 || rows[0]["id"] != tip {
+		t.Fatalf("unexpected history length %d, err %v", len(rows), err)
+	}
+	if target, err := manager.Undo(); err != nil || target != nil {
+		t.Fatalf("foreign undo target or error %v", err)
+	}
+	if target, err := manager.Redo(); err != nil || target != nil {
+		t.Fatalf("foreign redo target or error %v", err)
+	}
+	status := manager.Status()
+	if status["head"].(map[string]any)["id"] != tip {
+		t.Fatal("foreign link moved session head")
+	}
+	if status["can_undo"] != false || status["can_redo"] != false || status["head"].(map[string]any)["parent_id"] != nil {
+		t.Fatal("foreign links exposed in checkpoint metadata")
+	}
+}
+
 func TestVersionJumpRejectsForeignCheckpointPort(t *testing.T) {
 	memoryStore, dir := openPortMemory(t)
 	manager := newPortVersionManager(t, memoryStore, "s1", dir)

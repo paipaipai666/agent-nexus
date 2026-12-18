@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -570,18 +571,16 @@ func (s *Server) handleExtensions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionStatus(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	writeJSON(w, http.StatusOK, session.Version.Status())
 }
 
 func (s *Server) handleVersionLog(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	checkpoints, err := session.Version.ListCheckpoints(intQuery(r, "limit", 10))
@@ -601,9 +600,8 @@ func rejectBusyHistoryChange(w http.ResponseWriter, err error) bool {
 }
 
 func (s *Server) handleVersionUndo(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	checkpoint, err := session.Undo()
@@ -622,9 +620,8 @@ func (s *Server) handleVersionUndo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionRedo(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	checkpoint, err := session.Redo()
@@ -643,9 +640,8 @@ func (s *Server) handleVersionRedo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionReset(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	err := session.ResetHistory()
@@ -660,9 +656,8 @@ func (s *Server) handleVersionReset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionJump(w http.ResponseWriter, r *http.Request) {
-	session, ok := s.sessionFromQuery(r)
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+	session := s.versionSession(w, r, nil)
+	if session == nil {
 		return
 	}
 	checkpoint, err := session.Jump(r.URL.Query().Get("cp_id"))
@@ -677,27 +672,43 @@ func (s *Server) handleVersionJump(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionCompact(w http.ResponseWriter, r *http.Request) {
-	if session, ok := s.sessionFromQuery(r); ok && session.IsRunning() {
+	var body struct {
+		SessionID *string `json:"session_id"`
+	}
+	if err := decodeBody(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "invalid compact request")
+		return
+	}
+	session := s.versionSession(w, r, body.SessionID)
+	if session == nil {
+		return
+	}
+	if session.IsRunning() {
 		writeError(w, http.StatusConflict, "run_in_progress", "任务执行中，暂不能修改会话历史")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "compacted", "tokens_saved": 0})
 }
 
-func (s *Server) sessionFromQuery(r *http.Request) (*app.Session, bool) {
-	sessionID := r.URL.Query().Get("session_id")
-	if sessionID == "" {
-		session := s.Runtime.FirstSession()
-		return session, session != nil
+func (s *Server) versionSession(w http.ResponseWriter, r *http.Request, bodyID *string) *app.Session {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	sessionID := query.Get("session_id")
+	if bodyID != nil && !query.Has("session_id") {
+		sessionID = *bodyID
+	}
+	if err != nil || len(query["session_id"]) > 1 || strings.TrimSpace(sessionID) == "" || (bodyID != nil && *bodyID != sessionID) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "provide one unambiguous session_id")
+		return nil
 	}
 	if session, ok := s.Runtime.GetSession(sessionID); ok {
-		return session, true
+		return session
 	}
 	session, err := s.Runtime.RestoreSession(sessionID, "")
 	if err != nil {
-		return nil, false
+		writeError(w, http.StatusNotFound, "not_found", "unknown session_id")
+		return nil
 	}
-	return session, true
+	return session
 }
 
 func (s *Server) sessionByPath(r *http.Request) (*app.Session, bool) {

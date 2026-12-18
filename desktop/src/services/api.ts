@@ -209,6 +209,18 @@ async function request<T>(path: string, options: RequestInit & { query?: Record<
   return fetchJson<T>(`${BASE_URL}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()), allowStatuses }, timeoutMs)
 }
 
+function requireCheckpointSession(sessionId: string, checkpoint: VersionCheckpoint) {
+  if (checkpoint.session_id !== undefined && checkpoint.session_id !== sessionId) throw new Error('检查点不属于当前会话')
+}
+
+async function moveCheckpoint(action: 'undo' | 'redo' | 'jump', sessionId: string, checkpointId?: string) {
+  const query: Record<string, string> = { session_id: sessionId }
+  if (checkpointId !== undefined) query.cp_id = checkpointId
+  const result = await request<{ status: string; checkpoint: VersionCheckpoint }>(`/api/version/${action}`, { method: 'POST', query })
+  requireCheckpointSession(sessionId, result.checkpoint)
+  return result
+}
+
 export const api = {
   cancelSubmission: (sessionId: string, id: string) => request<{ status: string; run_id: string }>(`/api/session/${encodeURIComponent(sessionId)}/submissions/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   getRunRecovery: (runId: string) => request<unknown>(`/api/chat/${encodeURIComponent(runId)}/snapshot`),
@@ -478,23 +490,29 @@ export const api = {
       body: JSON.stringify({ server }),
     }),
 
-  getVersionStatus: (sessionId: string, signal?: AbortSignal) =>
-    request<{ session_id: string; head: VersionCheckpoint | null; can_undo: boolean; can_redo: boolean }>('/api/version/status', { query: { session_id: sessionId }, signal }),
+  getVersionStatus: async (sessionId: string, signal?: AbortSignal) => {
+    const status = await request<{ session_id: string; head: VersionCheckpoint | null; can_undo: boolean; can_redo: boolean }>(
+      '/api/version/status', { query: { session_id: sessionId }, signal },
+    )
+    if (status.session_id !== sessionId) throw new Error('版本状态不属于当前会话')
+    if (status.head) requireCheckpointSession(sessionId, status.head)
+    return status
+  },
 
-  getVersionLog: (sessionId: string, limit = 10, signal?: AbortSignal) =>
-    request<{ checkpoints: VersionCheckpoint[]; total: number }>('/api/version/log', { query: { session_id: sessionId, limit: String(limit) }, signal }),
+  getVersionLog: async (sessionId: string, limit = 10, signal?: AbortSignal) => {
+    const page = await request<{ checkpoints: VersionCheckpoint[]; total: number }>(
+      '/api/version/log', { query: { session_id: sessionId, limit: String(limit) }, signal },
+    )
+    for (const row of page.checkpoints) requireCheckpointSession(sessionId, row)
+    return page
+  },
 
-  versionUndo: (sessionId: string) =>
-    request<{ status: string; checkpoint: VersionCheckpoint }>(`/api/version/undo?session_id=${sessionId}`, { method: 'POST' }),
-
-  versionRedo: (sessionId: string) =>
-    request<{ status: string; checkpoint: VersionCheckpoint }>(`/api/version/redo?session_id=${sessionId}`, { method: 'POST' }),
-
-  versionJump: (sessionId: string, cpId: string) =>
-    request<{ status: string; checkpoint: VersionCheckpoint }>(`/api/version/jump?session_id=${sessionId}&cp_id=${cpId}`, { method: 'POST' }),
+  versionUndo: (sessionId: string) => moveCheckpoint('undo', sessionId),
+  versionRedo: (sessionId: string) => moveCheckpoint('redo', sessionId),
+  versionJump: (sessionId: string, cpId: string) => moveCheckpoint('jump', sessionId, cpId),
 
   versionReset: (sessionId: string) =>
-    request<{ status: string }>(`/api/version/reset?session_id=${sessionId}`, { method: 'POST' }),
+    request<{ status: string }>('/api/version/reset', { method: 'POST', query: { session_id: sessionId } }),
 
   compactContext: (sessionId: string, customInstructions = '') =>
     request<{ status: string; tokens_saved: number }>('/api/version/compact', {

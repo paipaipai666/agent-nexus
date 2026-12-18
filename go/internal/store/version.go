@@ -92,7 +92,7 @@ func (m *VersionManager) commit(question, answer string, messageCount int, water
 	defer tx.Rollback()
 	var parentValue sql.NullString
 	var head sql.NullInt64
-	err = tx.QueryRow(`SELECT s.head_checkpoint_id,c.message_count FROM conversation_sessions s LEFT JOIN conversation_checkpoints c ON c.id=s.head_checkpoint_id AND c.session_id=s.session_id WHERE s.session_id=?`, m.SessionID).Scan(&parentValue, &head)
+	err = tx.QueryRow(`SELECT c.id,c.message_count FROM conversation_sessions s LEFT JOIN conversation_checkpoints c ON c.id=s.head_checkpoint_id AND c.session_id=s.session_id WHERE s.session_id=?`, m.SessionID).Scan(&parentValue, &head)
 	if err != nil {
 		return "", err
 	}
@@ -298,8 +298,10 @@ func (m *VersionManager) currentHead() (map[string]any, error) {
 }
 
 func (m *VersionManager) getCheckpoint(id string) (map[string]any, error) {
-	row := m.Store.DB.QueryRow(`SELECT id, session_id, parent_id, stm_snapshot, question, answer,
-		created_at, message_count FROM conversation_checkpoints WHERE id = ?`, id)
+	row := m.Store.DB.QueryRow(`SELECT c.id, c.session_id, parent.id, c.stm_snapshot, c.question, c.answer,
+		c.created_at, c.message_count FROM conversation_checkpoints c
+		LEFT JOIN conversation_checkpoints parent ON parent.id = c.parent_id AND parent.session_id = c.session_id
+		WHERE c.id = ? AND c.session_id = ?`, id, m.SessionID)
 	return scanCheckpoint(row)
 }
 
@@ -377,8 +379,9 @@ func (m *VersionManager) ListCheckpoints(limit int) ([]map[string]any, error) {
 }
 
 func (m *VersionManager) redoIDs() ([]string, error) {
-	rows, err := m.Store.DB.Query(`SELECT checkpoint_id FROM conversation_redo
-		WHERE session_id = ? ORDER BY position`, m.SessionID)
+	rows, err := m.Store.DB.Query(`SELECT r.checkpoint_id FROM conversation_redo r
+		JOIN conversation_checkpoints c ON c.id = r.checkpoint_id AND c.session_id = r.session_id
+		WHERE r.session_id = ? ORDER BY r.position`, m.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -465,7 +468,7 @@ func (m *VersionManager) Redo() (map[string]any, error) {
 
 func (m *VersionManager) Jump(checkpointID string) (map[string]any, error) {
 	target, err := m.getCheckpoint(checkpointID)
-	if err != nil || target == nil || target["session_id"] != m.SessionID {
+	if err != nil || target == nil {
 		return nil, err
 	}
 	current, err := m.currentHead()

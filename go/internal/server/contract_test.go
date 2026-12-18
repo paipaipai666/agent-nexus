@@ -546,6 +546,36 @@ func TestVersionHistoryTargetsSession(t *testing.T) {
 	}
 }
 
+func TestVersionRequiresUnambiguousSession(t *testing.T) {
+	runtime := newTestRuntime(t, map[string]any{})
+	server := newTestServer(t, runtime)
+	id := createSession(t, server.URL)
+	session, _ := runtime.GetSession(id)
+	head, err := session.Version.Commit("original", "answer", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"status", "log", "undo", "redo", "jump", "reset", "compact"} {
+		method := http.MethodPost
+		if action == "status" || action == "log" {
+			method = http.MethodGet
+		}
+		for _, query := range []string{"", "?session_id=", "?session_id=" + id + "&session_id=other"} {
+			status, _ := doJSON(t, method, server.URL+"/api/version/"+action+query, nil)
+			if status != http.StatusBadRequest {
+				t.Errorf("%s%s returned %d", action, query, status)
+			}
+		}
+	}
+	if got, _ := session.Version.Status()["head"].(map[string]any); got["id"] != head {
+		t.Fatal("ambiguous request changed the session head")
+	}
+	status, _ := doJSON(t, http.MethodPost, server.URL+"/api/version/compact?session_id="+id, map[string]any{"session_id": "other"})
+	if status != http.StatusBadRequest {
+		t.Fatalf("conflicting compact session returned %d", status)
+	}
+}
+
 func TestVersionRequiresKnownSession(t *testing.T) {
 	runtime := newTestRuntime(t, map[string]any{})
 	server := newTestServer(t, runtime)
@@ -561,6 +591,7 @@ func TestVersionRequiresKnownSession(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
+		"/api/version/compact?session_id=missing",
 		"/api/version/undo?session_id=missing",
 		"/api/version/redo?session_id=missing",
 		"/api/version/reset?session_id=missing",

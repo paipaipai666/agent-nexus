@@ -4,6 +4,24 @@ import { api, type VersionCheckpoint } from '../services/api'
 type VersionStatus = Awaited<ReturnType<typeof api.getVersionStatus>>
 type Move = 'undo' | 'redo'
 
+function useCheckpointLog(sessionId: string | null, open: boolean, running: boolean, revision: number, notify: (message: string) => void) {
+  const [checkpoints, setCheckpoints] = useState<VersionCheckpoint[]>([])
+  useLayoutEffect(() => { setCheckpoints([]) }, [sessionId, open])
+  useEffect(() => {
+    if (!sessionId || !open) return
+    const controller = new AbortController()
+    api.getVersionLog(sessionId, 10, controller.signal).then(page => {
+      if (!controller.signal.aborted) setCheckpoints(page.checkpoints)
+    }).catch(() => {
+      if (controller.signal.aborted) return
+      setCheckpoints([])
+      notify('检查点加载失败，请重新打开检查点列表。')
+    })
+    return () => controller.abort()
+  }, [sessionId, open, running, revision, notify])
+  return checkpoints
+}
+
 export function useChatCheckpoints(
   sessionId: string | null,
   running: boolean,
@@ -11,15 +29,15 @@ export function useChatCheckpoints(
   notify: (message: string | null) => void,
 ) {
   const [status, setStatus] = useState<VersionStatus | null>(null)
-  const [checkpoints, setCheckpoints] = useState<VersionCheckpoint[]>([])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const pending = useRef<object | null>(null)
 
+  const checkpoints = useCheckpointLog(sessionId, open, running, revision, notify)
+
   useLayoutEffect(() => {
     setStatus(null)
-    setCheckpoints([])
     setOpen(false)
     setBusy(false)
     return () => { pending.current = null }
@@ -29,27 +47,10 @@ export function useChatCheckpoints(
     if (!sessionId || running) return
     const controller = new AbortController()
     api.getVersionStatus(sessionId, controller.signal).then(next => {
-      if (!controller.signal.aborted) setStatus(next.session_id === sessionId ? next : null)
+      if (!controller.signal.aborted) setStatus(next)
     }).catch(() => { if (!controller.signal.aborted) setStatus(null) })
     return () => controller.abort()
   }, [sessionId, running, revision])
-
-  useEffect(() => {
-    if (!sessionId || !open) return
-    const controller = new AbortController()
-    api.getVersionLog(sessionId, 10, controller.signal).then(page => {
-      if (controller.signal.aborted) return
-      const rows = page.checkpoints ?? []
-      if (rows.some(row => row.session_id && row.session_id !== sessionId)) throw new Error('会话不匹配')
-      setCheckpoints(rows)
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        setCheckpoints([])
-        notify('检查点加载失败，请重新打开检查点列表。')
-      }
-    })
-    return () => controller.abort()
-  }, [sessionId, open, running, revision, notify])
 
   const move = useCallback(async (action: Move) => {
     if (!sessionId || running || pending.current) {

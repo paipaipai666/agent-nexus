@@ -26,6 +26,34 @@ describe('api service', () => {
     expect(init.signal.aborted).toBe(true)
   })
 
+  it('rejects checkpoint responses owned by a different session', async () => {
+    const foreign = { id: 'old', session_id: 'other' }
+    mockFetch.mockReturnValueOnce(mockJsonResponse({ session_id: 'other', head: null }))
+      .mockReturnValueOnce(mockJsonResponse({ session_id: 'current', head: foreign }))
+      .mockReturnValueOnce(mockJsonResponse({ checkpoints: [foreign] }))
+      .mockReturnValueOnce(mockJsonResponse({ checkpoint: foreign }))
+    await expect(api.getVersionStatus('current')).rejects.toThrow(/会话/)
+    await expect(api.getVersionStatus('current')).rejects.toThrow(/会话/)
+    await expect(api.getVersionLog('current')).rejects.toThrow(/会话/)
+    await expect(api.versionUndo('current')).rejects.toThrow(/会话/)
+  })
+
+  it('encodes session and checkpoint ids for changes to version history', async () => {
+    const session_id = 'c+1&x=other'
+    const checkpoint = { id: 'id&cp_id=other', session_id }
+    mockFetch.mockImplementation(() => mockJsonResponse({ checkpoint }))
+    await api.versionUndo(session_id)
+    await api.versionRedo(session_id)
+    await api.versionJump(session_id, checkpoint.id)
+    await api.versionReset(session_id)
+    for (const [url, options] of mockFetch.mock.calls) {
+      const query = new URL(url).searchParams
+      expect(query.getAll('session_id')).toEqual([session_id])
+      expect(options.method).toBe('POST')
+      if (url.includes('/jump')) expect(query.getAll('cp_id')).toEqual([checkpoint.id])
+    }
+  })
+
   describe('createSession', () => {
     it('sends POST to /api/session', async () => {
       mockFetch.mockReturnValue(mockJsonResponse({ session_id: 'abc' }))

@@ -77,6 +77,9 @@
 
 ### 请求处理约定
 
+- `GET /api/audit` 要求查询参数 `session_id` 指向已加载的会话。工具筛选先于条数限制，`limit` 默认为 50，可取 1 到 100。返回的审计记录只保留执行元数据。
+- `/api/version/` 下的状态、日志、撤销、重做、重置和跳转均要求在查询参数中提供一个非空的 `session_id`。`compact` 也接受 JSON 请求体中的 `session_id`。两处同时提供时必须一致。缺失、重复的查询参数或相互冲突的标识返回 400，未知会话返回 404。版本操作不会自动选择其他会话。
+
 - 成功响应为 JSON；错误统一为 `{"error":{"code":"...","message":"..."}}`。
 - 请求体通过 `json.Decoder` 解析；`POST /api/chat` 为同步调用，直接返回 `run_id`、`answer`、`status`。流式过程由 WebSocket 推送。
 - 未配置 LLM Provider 时，`POST /api/chat` 返回 409 `provider_not_configured`。
