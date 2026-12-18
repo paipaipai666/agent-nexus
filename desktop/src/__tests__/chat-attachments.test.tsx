@@ -458,6 +458,38 @@ describe('ChatPage attachments', () => {
     expect(MockWebSocket.instances.map(socket => socket.url)).toEqual(['ws://127.0.0.1:18765/api/ws/agent/restore-failure'])
   })
 
+  it('ignores delayed attachment checks from another chat', async () => {
+    let finish!: (stats: unknown[]) => void
+    const file = { path: 'C:/docs/old.txt', name: 'old.txt', size: 10 }
+    const statFiles = vi.fn(() => new Promise(resolve => { finish = resolve }))
+    mockBridge({ statFiles, pickFiles: vi.fn().mockResolvedValue([file]) })
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    const probe: ProbeState = { messages: [], isRunning: false }
+    await renderChat('/chat/history-a', probe)
+    await userEvent.click(await screen.findByRole('button', { name: '添加附件' }))
+    await waitFor(() => expect(statFiles).toHaveBeenCalled())
+    await userEvent.click(screen.getByText('open b'))
+    await waitFor(() => expect(apiOverrides.restoreSession).toHaveBeenCalledWith('history-b'))
+    await act(async () => finish([{ path: file.path, ok: false, size: 0 }]))
+    expect(probe.messages.some(row => row.content.includes('old.txt'))).toBe(false)
+  }, 15000)
+
+  it('retains the draft if the bridge cannot verify every attachment', async () => {
+    const file = { path: 'C:/docs/selected.txt', name: 'selected.txt', size: 10 }
+    const statFiles = vi.fn().mockResolvedValueOnce([{ ...file, ok: true }]).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'))
+    mockBridge({ statFiles, pickFiles: vi.fn().mockResolvedValue([file, file]) })
+    apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
+    await renderChat('/chat/files', { messages: [], isRunning: false })
+    await userEvent.click(await screen.findByRole('button', { name: '添加附件' }))
+    await waitFor(() => expect(screen.getAllByText(file.name)).toHaveLength(1))
+    await userEvent.type(messageInput(), 'keep draft{Enter}')
+    await screen.findByText(/请移除或重新选择后发送/)
+    await userEvent.click(screen.getByRole('button', { name: '发送消息' }))
+    await screen.findByText(/无法检查附件/)
+    expect(messageInput().value).toBe('keep draft')
+    expect(sentPayloads().filter(row => row.type === 'send_message')).toHaveLength(0)
+  }, 15000)
+
   it('keeps edits made while attachment validation is pending', async () => {
     mockBridge()
     apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'validation-draft', restored: true })

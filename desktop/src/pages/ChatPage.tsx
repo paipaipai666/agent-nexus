@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { Send, Square, Undo2, Redo2, History, FolderOpen, BookOpen, Bug, FlaskConical, Wrench, ArrowRight, GitBranch, Paperclip, X, Loader2 } from 'lucide-react'
 import { BorderBeam } from 'border-beam'
-import { api, type AttachmentRef, mimeForPath, humanSize } from '../services/api'
+import { api, type AttachmentRef, humanSize } from '../services/api'
+import { useChatAttachments } from '../hooks/useChatAttachments'
 import { planModeArm } from '../services/planModeArm'
 import { thinkingEffortArm } from '../services/thinkingEffortArm'
 import ThinkEffortControl from '../components/chat/ThinkEffortControl'
@@ -224,8 +225,6 @@ export default function ChatPage() {
   const [literalMessage, setLiteralMessage] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [commandNotice, setCommandNotice] = useState<{ tone: 'info' | 'error'; message: string } | null>(null)
-  const [dragOver, setDragOver] = useState(false)
-  const [deadPaths, setDeadPaths] = useState<Set<string>>(new Set())
 
   const [defaultRuntimeStatus, setDefaultRuntimeStatus] = useState<Awaited<ReturnType<typeof api.getRuntimeStatus>> | null>(null)
 
@@ -299,7 +298,6 @@ export default function ChatPage() {
     setCreatingSession(false)
     pinnedToBottom.current = true
     setHasNewContent(false)
-    setDeadPaths(new Set())
     setSendError(null)
     setLiteralMessage(false)
     setActionNotice(null)
@@ -467,6 +465,14 @@ export default function ChatPage() {
     else setHasNewContent(true)
   }, [messages, scrollToBottom])
 
+  const addSys = useCallback((content: string) => {
+    if (!currentSessionIdRef.current) { setActionNotice(content); return }
+    setMessages(prev => [...prev, { id: `sys-${incrementMsgCounter()}`, role: 'system', content, timestamp: new Date() }])
+  }, [setMessages, incrementMsgCounter])
+
+  const { dragOver, setDragOver, deadPaths, handlePickFiles, handleDrop, validateAttachments, removeAttachment, resetAttachments } =
+    useChatAttachments(draftKey, setAttachments, addSys)
+
   useEffect(() => {
     const handleNewChat = () => {
       sendGeneration.current++
@@ -479,14 +485,14 @@ export default function ChatPage() {
       setActionNotice(null)
       setSendError(null)
       setLiteralMessage(false)
-      setDeadPaths(new Set())
+      resetAttachments()
       currentSessionIdRef.current = null
       pendingFirstMessageRef.current = null
       setGlobalSessionId(null)
     }
     window.addEventListener('new-chat', handleNewChat)
     return () => window.removeEventListener('new-chat', handleNewChat)
-  }, [selectedProject])
+  }, [selectedProject, resetAttachments, setGlobalSessionId])
 
   const pendingFirstMessageRef = useRef<{ text: string; attachments?: AttachmentRef[] } | null>(null)
 
@@ -557,50 +563,6 @@ export default function ChatPage() {
     inputRef.current?.focus()
   }
 
-  const addSys = useCallback((c: string) => {
-    if (!currentSessionIdRef.current) { setActionNotice(c); return }
-    setMessages(prev => [...prev, { id: `sys-${incrementMsgCounter()}`, role: 'system', content: c, timestamp: new Date() }])
-  }, [setMessages, incrementMsgCounter])
-
-  const addAttachments = useCallback(async (candidates: { path: string; name: string; size: number }[]) => {
-    const bridge = window.electronAPI
-    if (!bridge || candidates.length === 0) return
-    const fresh = candidates.filter(c => c.path && !attachments.some(a => a.path === c.path))
-    if (fresh.length === 0) return
-    try {
-      const stats = await bridge.statFiles(fresh.map(c => c.path))
-      const ok: AttachmentRef[] = []
-      const rejected: string[] = []
-      for (const c of fresh) {
-        const s = stats.find(x => x.path === c.path)
-        if (s && s.ok) ok.push({ path: c.path, name: c.name, size: s.size, mime: mimeForPath(c.path) })
-        else rejected.push(c.name)
-      }
-      if (rejected.length > 0) addSys(`附件不可用（不存在或是文件夹）: ${rejected.join(', ')}`)
-      if (ok.length > 0) setAttachments(prev => [...prev, ...ok])
-    } catch {
-      setAttachments(prev => [...prev, ...fresh.map(c => ({ path: c.path, name: c.name, size: c.size, mime: mimeForPath(c.path) }))])
-    }
-  }, [attachments, addSys, setAttachments])
-
-  const handlePickFiles = async () => {
-    const picked = await window.electronAPI?.pickFiles()
-    if (picked) addAttachments(picked)
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault(); setDragOver(false)
-    const bridge = window.electronAPI
-    if (!bridge) return
-    const files = Array.from(e.dataTransfer.files)
-      .map(f => {
-        const p = bridge.getPathForFile(f)
-        return p ? { path: p, name: f.name, size: f.size } : null
-      })
-      .filter((c): c is { path: string; name: string; size: number } => c !== null)
-    addAttachments(files)
-  }
-
   const handleSend = async (asMessage = false) => {
     if (restoreState.kind !== 'idle') return
     if (submitting.current) return
@@ -617,43 +579,32 @@ export default function ChatPage() {
     const request = {}
     submitting.current = request
     try {
-    setSendError(null)
-    setLiteralMessage(false)
-    if (attachments.length > 0 && window.electronAPI) {
-      try {
-        const stats = await window.electronAPI.statFiles(attachments.map(a => a.path))
-        if (!isCurrent()) return
-        if (getChatDraft(draftKey) !== sourceDraft) {
-          setSendError('附件检查期间输入或附件发生了变化，最新草稿已保留，请再次发送。')
-          return
-        }
-        const dead = new Set(stats.filter(s => !s.ok).map(s => s.path))
-        if (dead.size > 0) {
-          setDeadPaths(dead)
-          const names = attachments.filter(a => dead.has(a.path)).map(a => a.name).join(', ')
-          if (currentSessionIdRef.current) addSys(`附件已失效: ${names}。已阻止发送，请移除失效附件后重试。`)
-          setSendError(`附件已失效：${names}。请移除或重新选择后发送。`)
-          return
-        }
-        setDeadPaths(new Set())
-      } catch {  }
-    }
-    if (!isCurrent()) return
-    if (getChatDraft(draftKey) !== sourceDraft) {
-      setSendError('发送检查期间草稿发生了变化，最新内容已保留，请再次发送。')
-      return
-    }
-    const atts = attachments.length > 0 ? attachments : undefined
-    setShowPalette(false); setPaletteDismissed(false); setDeadPaths(new Set())
-    const out = text || '（见附件）'
-    pinnedToBottom.current = true
-    if (!asMessage && buildCommandDefs().some(item => item.cmd === command)) {
-      clearChatDraft(draftKey)
-      await handleSlashCommand(out)
-      return
-    }
-    if (isRunning) { queueMessage(out, atts); clearChatDraft(draftKey) }
-    else await handleSendMessage(out, atts)
+      setSendError(null)
+      setLiteralMessage(false)
+      const attachmentError = attachments.length ? await validateAttachments(sourceDraft) : null
+      if (!isCurrent()) return
+      if (getChatDraft(draftKey) !== sourceDraft) {
+        setSendError('发送检查期间草稿发生了变化，最新内容已保留，请再次发送。')
+        return
+      }
+      if (attachmentError) {
+        setSendError(attachmentError)
+        return
+      }
+      const atts = attachments.length > 0 ? attachments : undefined
+      setShowPalette(false)
+      setPaletteDismissed(false)
+      const out = text || '（见附件）'
+      pinnedToBottom.current = true
+      if (!asMessage && buildCommandDefs().some(item => item.cmd === command)) {
+        clearChatDraft(draftKey)
+        await handleSlashCommand(out)
+        return
+      }
+      if (isRunning) {
+        queueMessage(out, atts)
+        clearChatDraft(draftKey)
+      } else await handleSendMessage(out, atts)
     } finally { if (submitting.current === request) submitting.current = null }
   }
 
@@ -1042,10 +993,7 @@ export default function ChatPage() {
                     <span className="truncate">{a.name}</span>
                     <span style={{ color: 'var(--fg-faint)' }}>{humanSize(a.size)}</span>
                     <button
-                      onClick={() => {
-                        setAttachments(prev => prev.filter(x => x.path !== a.path))
-                        setDeadPaths(prev => { const n = new Set(prev); n.delete(a.path); return n })
-                      }}
+                      onClick={() => removeAttachment(a.path)}
                       className="p-0.5 rounded"
                       style={{ color: 'var(--fg-faint)' }}
                       title="移除附件"
