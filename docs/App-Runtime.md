@@ -82,14 +82,20 @@ type Session struct {
 | 5 | 会话待办 | `tools.NewTodoList(memoryStore.DB, sessionID)` |
 | 6 | LLM 客户端 | `agent.NewLLMClient(cfg)`：解析活动模型，检测/缓存能力 |
 | 7 | 记忆 | `memory.NewShortTerm` + `memory.NewLongTerm` + `memory.NewManager` |
-| 8 | 工具注册表 | `tools.NewRegistry`，设置 HITL approver；`tools.NewToolkit` 注入 Todo/Memory |
+| 8 | 工具注册表 | `tools.NewSessionRegistry` 设置人工确认回调，`tools.NewToolkit` 注入 Todo 和 Memory |
 | 9 | 注册工具 | `RegisterCoreTools` → `RegisterWebTools` → `MCP.RegisterTools` → `registerSubagentTool` |
-| 10 | 创建 Agent | `agent.New(cfg, client, registry, workspace)`，并连接 Todo、Memory、Hooks、确认/计划回调与上下文记录器 |
+| 10 | 创建 Agent | `agent.New(cfg, client, registry, workspace)`，连接 Todo、Memory、Hooks、计划模式与上下文记录器 |
 | 11 | 注入上下文 | MCP 实时上下文 provider、Skill 上下文、计划模式回调、审计统计 |
 | 12 | Skill 路由 | 若启用自动路由，注册 `SkillRouter` 闭包（分数与 margin 门槛） |
 | 13 | 缓存上限 | 记录 `client.Caps.MaxContextTokens` 到 `session.ctxMax` |
 
 `RestoreSession(sessionID, workspace)` 对已存在的内存会话直接返回；否则校验数据库中的会话，恢复工作区与 profile 后走同一套 `initializeSession`。
+
+## 单轮执行与回放
+
+`Session.RunTurn` 先检查重复提交和会话忙状态。新轮次在 `executeTurn` 中绑定附件、记忆来源和事件回调，执行结束后释放这些资源并关闭事件日志。`publishTurn` 保存结果和回执，再发送完成事件。
+
+`steps`、`input_tokens`、`output_tokens` 随轮次恢复记录一起保存。中断时保留已完成的模型步骤。重复提交和保存重试使用该轮记录，后续轮次不会覆盖早先回执中的统计。旧记录没有这些字段时，回放无法补出原始用量。
 
 ## 生命周期
 

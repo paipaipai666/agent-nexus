@@ -71,12 +71,26 @@ func (s *Session) SubmissionReceipt(clientMessageID string) map[string]any {
 	return copy
 }
 
+func recoveryCount(value any) int {
+	switch n := value.(type) {
+	case int:
+		return n
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
 func (s *Session) saveTurn(rec map[string]any) {
 	id, _ := rec["run_id"].(string)
 	question, _ := rec["question"].(string)
 	answer, _ := rec["answer"].(string)
 	rec["persisted"], rec["save_error"] = true, ""
-	err := s.Version.SaveTurn(question, answer, store.CompletedTurn{RunID: id, Recovery: rec, InputTokens: s.Agent.TotalUsage.InputTokens, OutputTokens: s.Agent.TotalUsage.OutputTokens, Steps: s.Agent.StepCount})
+	err := s.Version.SaveTurn(question, answer, store.CompletedTurn{
+		RunID: id, Recovery: rec, Steps: recoveryCount(rec["steps"]),
+		InputTokens: recoveryCount(rec["input_tokens"]), OutputTokens: recoveryCount(rec["output_tokens"]),
+	})
 	if err != nil {
 		rec["persisted"], rec["save_error"] = false, err.Error()
 		if journalErr := s.Version.Store.RecordEvent(s.ID, id, -2, "run_recovery", rec, 0); journalErr != nil {

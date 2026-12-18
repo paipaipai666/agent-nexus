@@ -45,7 +45,6 @@ type Session struct {
 	runDone           <-chan struct{}
 	completion        *RunCompletion
 	lastRunID         string
-	lastUsage         map[string]any
 	ctxMax            int
 	emit              EventEmitter
 	lastRecovery      map[string]any
@@ -457,89 +456,99 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 	if err != nil {
 		return rejection(err)
 	}
-	runID = admission.id
 	if admission.previous != nil {
-		if emit != nil {
-			emit("message_ack", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0, "recovery": admission.previous})
-			if admission.previous["execution_active"] != true {
-				emit("done", cloneMap(admission.previous))
-			}
-		}
-		return turnResultFromRecovery(admission.previous)
+		return admission.replay(clientMessageID, emit)
 	}
-	defer func() {
-		s.mu.Lock()
-		s.running, s.cancel, s.emit, s.runDone = false, nil, nil, nil
-		s.completion.recovery = s.lastRecovery
-		close(s.completion.ready)
-		s.completion = nil
-		s.mu.Unlock()
-	}()
+	defer s.releaseTurn()
+	runID = admission.id
 	if emit != nil {
 		if clientMessageID != "" {
 			emit("message_ack", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
 		}
 		emit("run_started", map[string]any{"run_id": runID, "client_message_id": clientMessageID, "seq": 0})
 	}
+	result, runErr, journalErr := s.executeTurn(cancelCtx, question, admission, emit)
+	recovery := s.turnRecovery(runID, question, result, runErr, journalErr)
+	s.publishTurn(clientMessageID, recovery)
+	emitTurnCompletion(emit, recovery)
+	return turnResultFromRecovery(recovery)
+}
+
+func (a turnAdmission) replay(clientMessageID string, emit EventEmitter) TurnResult {
+	if emit != nil {
+		emit("message_ack", map[string]any{"run_id": a.id, "client_message_id": clientMessageID, "seq": 0, "recovery": cloneMap(a.previous)})
+		if a.previous["execution_active"] != true {
+			emit("done", cloneMap(a.previous))
+		}
+	}
+	return turnResultFromRecovery(a.previous)
+}
+
+func (s *Session) releaseTurn() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.running, s.cancel, s.emit, s.runDone = false, nil, nil, nil
+	s.completion.recovery = s.lastRecovery
+	close(s.completion.ready)
+	s.completion = nil
+}
+
+func (s *Session) executeTurn(ctx context.Context, question string, admission turnAdmission, emit EventEmitter) (result *react.ReActResult, runErr, journalErr error) {
 	if s.Memory != nil {
-		s.Memory.SetRunID(runID)
+		s.Memory.SetRunID(admission.id)
 		defer s.Memory.SetRunID("")
 	}
-	images, attachmentPaths, attachmentNote := admission.images, admission.paths, admission.note
 	_ = s.Version.Store.UpdateSessionPreview(s.ID, question)
-	journal := s.Version.Store.NewRunJournal(s.ID, runID)
-	seq := 0
-	if s.Agent != nil && s.Skill == "" && s.SkillRouter != nil {
+	journal := s.Version.Store.NewRunJournal(s.ID, admission.id)
+	defer func() { journalErr = journal.Close() }()
+	if s.Skill == "" && s.SkillRouter != nil {
 		_ = s.SkillRouter(question)
 	}
-	if s.Agent != nil {
-		s.Agent.Images = images
-		s.Agent.AttachmentNote = attachmentNote
-		defer func() {
-			s.Agent.OnEvent = nil
-			s.Agent.Images = nil
-			s.Agent.AttachmentNote = ""
-		}()
-		if s.Toolkit != nil {
-			s.Toolkit.ExtraPaths = attachmentPaths
-			defer func() { s.Toolkit.ExtraPaths = nil }()
-		}
-		s.Agent.OnEvent = func(event *react.Event, from, to *react.State) {
-			if event == nil {
-				return
-			}
-			name, payload := mapAgentEvent(event)
-			if name == "" {
-				return
-			}
-			seq++
-			persistName := name
-			persistPayload := payload
-			if name == "tool_call" || name == "tool_result" {
-				persistName = "tool_start"
-				if name == "tool_result" {
-					persistName = "tool_done"
-				}
-				persistPayload = cloneMap(payload)
-				if _, ok := persistPayload["name"]; !ok {
-					persistPayload["name"] = payload["tool_name"]
-				}
-				if _, ok := persistPayload["id"]; !ok {
-					persistPayload["id"] = payload["tool_call_id"]
-				}
-			}
-			if emit != nil {
-				frame := cloneMap(payload)
-				frame["run_id"] = runID
-				frame["seq"] = seq
-				emit(name, frame)
-			}
-			journal.Append(seq, persistName, event.StepID, persistPayload)
-		}
+	s.Agent.Images = admission.images
+	s.Agent.AttachmentNote = admission.note
+	s.Agent.OnEvent = turnEventHandler(admission.id, journal, emit)
+	defer func() {
+		s.Agent.OnEvent = nil
+		s.Agent.Images = nil
+		s.Agent.AttachmentNote = ""
+	}()
+	if s.Toolkit != nil {
+		s.Toolkit.ExtraPaths = admission.paths
+		defer func() { s.Toolkit.ExtraPaths = nil }()
 	}
+	result, runErr = s.Agent.Run(ctx, question)
+	return result, runErr, nil
+}
 
-	result, err := s.Agent.Run(cancelCtx, question)
-	journalErr := journal.Close()
+func turnEventHandler(runID string, journal *store.RunJournal, emit EventEmitter) func(*react.Event, *react.State, *react.State) {
+	seq := 0
+	return func(event *react.Event, _, _ *react.State) {
+		if event == nil {
+			return
+		}
+		name, payload := mapAgentEvent(event)
+		if name == "" {
+			return
+		}
+		seq++
+		if emit != nil {
+			frame := cloneMap(payload)
+			frame["run_id"], frame["seq"] = runID, seq
+			emit(name, frame)
+		}
+		if name == "tool_call" || name == "tool_result" {
+			if name == "tool_call" {
+				name = "tool_start"
+			} else {
+				name = "tool_done"
+			}
+			payload["name"], payload["id"] = payload["tool_name"], payload["tool_call_id"]
+		}
+		journal.Append(seq, name, event.StepID, payload)
+	}
+}
+
+func (s *Session) turnRecovery(runID, question string, result *react.ReActResult, err, journalErr error) map[string]any {
 	answer := ""
 	if result != nil && result.Answer != nil {
 		answer = *result.Answer
@@ -565,56 +574,43 @@ func (s *Session) RunTurn(ctx context.Context, question, clientMessageID, runID 
 		"status": status, "reason": "", "detail": errorText, "journal": []string{},
 		"persisted": true, "save_error": "", "started": true,
 		"execution_active": false, "failure_code": failureCode, "next_action": nextAction,
+		"input_tokens": s.Agent.TotalUsage.InputTokens, "output_tokens": s.Agent.TotalUsage.OutputTokens, "steps": s.Agent.StepCount,
 	}
 	if journalErr != nil {
 		recovery["timeline_error"] = journalErr.Error()
 	}
+	return recovery
+}
+
+func (s *Session) publishTurn(clientMessageID string, recovery map[string]any) {
 	s.saveTurn(recovery)
-	persisted, _ := recovery["persisted"].(bool)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.lastRecovery = recovery
-	if clientMessageID != "" && s.submissions != nil {
-		if receipt := s.submissions[clientMessageID]; receipt != nil {
-			receipt["status"] = status
-			receipt["recovery"] = recovery
-		}
+	if receipt := s.submissions[clientMessageID]; receipt != nil {
+		receipt["status"], receipt["recovery"] = recovery["status"], recovery
 	}
-	s.mu.Unlock()
-	if emit != nil {
-		if answer != "" || errorText == "" {
-			answerPayload := cloneMap(recovery)
-			answerPayload["type"] = "answer"
-			answerPayload["content"] = answer
-			answerPayload["error"] = errorText
-			emit("answer", answerPayload)
-		}
-		if errorText != "" {
-			errorPayload := cloneMap(recovery)
-			errorPayload["type"] = "error"
-			errorPayload["message"] = errorText
-			emit("error", errorPayload)
-		}
-		donePayload := map[string]any{}
-		for key, value := range recovery {
-			donePayload[key] = value
-		}
-		donePayload["type"] = "done"
-		emit("done", donePayload)
+}
+
+func emitTurnCompletion(emit EventEmitter, recovery map[string]any) {
+	if emit == nil {
+		return
 	}
-	s.mu.Lock()
-	s.lastUsage = map[string]any{
-		"input_tokens":  s.Agent.TotalUsage.InputTokens,
-		"output_tokens": s.Agent.TotalUsage.OutputTokens,
+	answer, _ := recovery["answer"].(string)
+	errorText, _ := recovery["detail"].(string)
+	if answer != "" || errorText == "" {
+		payload := cloneMap(recovery)
+		payload["type"], payload["content"], payload["error"] = "answer", answer, errorText
+		emit("answer", payload)
 	}
-	s.mu.Unlock()
-	return TurnResult{
-		RunID: runID, Answer: answer, Error: errorText, Status: status,
-		Usage: map[string]any{
-			"input_tokens":  s.Agent.TotalUsage.InputTokens,
-			"output_tokens": s.Agent.TotalUsage.OutputTokens,
-		},
-		Steps: s.Agent.StepCount, Persist: persisted,
+	if errorText != "" {
+		payload := cloneMap(recovery)
+		payload["type"], payload["message"] = "error", errorText
+		emit("error", payload)
 	}
+	done := cloneMap(recovery)
+	done["type"] = "done"
+	emit("done", done)
 }
 
 func (s *Session) LastRunID() string {
@@ -1054,5 +1050,12 @@ func turnResultFromRecovery(recovery map[string]any) TurnResult {
 	result.Error, _ = recovery["detail"].(string)
 	result.Status, _ = recovery["status"].(string)
 	result.Persist, _ = recovery["persisted"].(bool)
+	if _, ok := recovery["steps"]; ok {
+		result.Steps = recoveryCount(recovery["steps"])
+		result.Usage = map[string]any{
+			"input_tokens":  recoveryCount(recovery["input_tokens"]),
+			"output_tokens": recoveryCount(recovery["output_tokens"]),
+		}
+	}
 	return result
 }

@@ -82,14 +82,20 @@ type Session struct {
 | 5 | Session todo | `tools.NewTodoList(memoryStore.DB, sessionID)` |
 | 6 | LLM client | `agent.NewLLMClient(cfg)`: resolve the active model and derive capabilities from config |
 | 7 | Memory | `memory.NewShortTerm` + `memory.NewLongTerm` + `memory.NewManager` |
-| 8 | Tool registry | `tools.NewRegistry` with a HITL approver; `tools.NewToolkit` gets Todo/Memory |
+| 8 | Tool registry | `tools.NewSessionRegistry` handles approval and `tools.NewToolkit` gets Todo and Memory |
 | 9 | Register tools | `RegisterCoreTools` → `RegisterWebTools` → `MCP.RegisterTools` → `registerSubagentTool` |
-| 10 | Create Agent | `agent.New(cfg, client, registry, workspace)`, wiring Todo, Memory, Hooks, confirm/plan callbacks, and context recorder |
+| 10 | Create Agent | `agent.New(cfg, client, registry, workspace)` connects Todo, Memory, Hooks, plan mode and the context recorder |
 | 11 | Inject context | Live MCP context provider, skill context, plan-mode callback, usage stats |
 | 12 | Skill routing | If auto-routing is enabled, register the `SkillRouter` closure (score and margin thresholds) |
 | 13 | Cache limits | Store `client.Caps.MaxContextTokens` in `session.ctxMax` |
 
 `RestoreSession(sessionID, workspace)` returns an existing in-memory session immediately; otherwise it validates the stored session, restores workspace and profile, and runs the same `initializeSession`.
+
+## Turn execution and replay
+
+`Session.RunTurn` checks for duplicate submissions and busy sessions. For a new turn, `executeTurn` binds attachments, memory provenance and event callbacks. It releases these resources and closes the event journal when execution ends. `publishTurn` saves the result and receipt before completion events are emitted.
+
+Each recovery record includes `steps`, `input_tokens` and `output_tokens`. Interrupted runs retain usage for completed model steps. Duplicate submissions and save retries read the original counters even after another turn runs. Older records without those fields cannot recover the original usage.
 
 ## Lifecycle
 
