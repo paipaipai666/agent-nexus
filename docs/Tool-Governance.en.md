@@ -49,9 +49,9 @@ type AuditEntry struct {
 }
 ```
 
-`Params` masks keys such as `api_key`, `token`, `password` and `authorization` and limits the summary to 300 characters. `HITLDecision` distinguishes `no_channel`, `user_denied`, `user_allowed`, `timeout` and `cancelled`. After approval, execution determines whether `Status` is `ok` or `error`.
+Session registries replace parameters, successful results and error text with `[REDACTED]` before recording them. Standalone `NewRegistry()` retains key-based masking for compatibility. `HITLDecision` distinguishes `no_channel`, `user_denied`, `user_allowed`, `timeout` and `cancelled`. After approval, execution determines whether `Status` is `ok` or `error`.
 
-The TUI reads `AuditLog()` from the session registry. `GET /api/audit` reads a separate `Runtime.Audit` list that currently receives no automatic updates from session registries.
+The TUI and `GET /api/audit?session_id=…` read `RecentAudit` from the corresponding session. Each session and its children share the latest 256 entries in memory. A restart clears the history. See [Observability](Observability.en.md) for query parameters.
 
 ## Tool Registration
 

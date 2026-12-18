@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -644,16 +645,9 @@ func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 }
 
 func intQuery(r *http.Request, name string, fallback int) int {
-	value := r.URL.Query().Get(name)
-	if value == "" {
+	parsed, err := strconv.ParseUint(r.URL.Query().Get(name), 10, strconv.IntSize-1)
+	if err != nil {
 		return fallback
 	}
-	parsed := 0
-	for _, char := range value {
-		if char < '0' || char > '9' {
-			return fallback
-		}
-		parsed = parsed*10 + int(char-'0')
-	}
-	return parsed
+	return int(parsed)
 }

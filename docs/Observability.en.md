@@ -126,11 +126,10 @@ With no model configured, `llm` is `degraded`, the overall status degrades, and 
 | Field | Description |
 | --- | --- |
 | `tool_name` / `caller` | Tool and caller |
-| `params` | Serialized parameters (sensitive keys redacted, truncated to 300 chars) |
-| `result_summary` | Result summary (redacted, truncated to 300 chars; empty when the call failed) |
+| `params` / `result_summary` | Session audits replace parameters and successful result text with `[REDACTED]`. Failed calls have an empty result. |
 | `duration_ms` | Execution time |
-| `hitl_triggered` / `hitl_decision` | Whether HITL fired and its result (`user_allowed` / `user_denied` / `no_channel`) |
-| `error` | Error text pointer |
+| `hitl_triggered` / `hitl_decision` | Whether HITL fired and its result (`user_allowed` / `user_denied` / `no_channel` / `cancelled` / `timeout`) |
+| `error` | `[REDACTED]` for errors or `null` otherwise |
 | `status` / `gate` | `ok`/`blocked`/`error` and the gate that rejected or failed the call (`rbac`/`enabled`/`schema`/`rate_limit`/`hitl`/`timeout`/`panic`) |
 | `risk_level` / `schema_validation` | Risk level; `schema_validation` covers parameter validation only (`passed`/`failed`/empty when never checked) |
 | `timestamp` | Unix seconds |
@@ -139,9 +138,13 @@ With no model configured, `llm` is `degraded`, the overall status degrades, and 
 
 | Entry | Source |
 | --- | --- |
-| TUI audit page | `Registry.AuditLog()` for the current session |
-| `GET /api/audit` | `Runtime.Audit` snapshot (`RecordAudit` appends, max 10000) |
+| TUI `/audit` | Latest 20 entries from the current session, newest first |
+| `GET /api/audit?session_id=…` | Recent entries for one session in completion order |
 | `nexus audit` | Scans `tool` spans and prints tool, caller, result summary, and duration, newest first |
+
+Each loaded session keeps its latest 256 entries in memory, shared by the main agent and its children. Only calls reaching the registry with auditing enabled are recorded. Restarting clears this history. Traces are stored separately and may contain tool output.
+
+Supply one `session_id`. A missing or repeated ID returns 400. An unloaded session returns 404. The server matches `tool` by exact name before selecting the latest `limit` entries, default 50, range 1 to 100. Responses include `session_id`, `entries` and the returned `count`. Empty results use `[]`.
 
 ## Observation Entry Points
 
@@ -165,7 +168,7 @@ nexus alerts --days 7          # Alert history
 | `GET /api/stats?days=7` | Token and task stats |
 | `GET /api/logs?days=7` | Trace list (latest 50) |
 | `GET /api/logs/{traceID}` | Trace detail |
-| `GET /api/audit?limit=50&tool=` | Audit snapshot |
+| `GET /api/audit?session_id=…&limit=50&tool=` | Session audit snapshot |
 | `GET /api/alerts?days=7&severity=` | Alert history |
 | `GET /api/alerts/rules` | Alert rule list |
 | `GET /api/runtime/status` | Runtime status |

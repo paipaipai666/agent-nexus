@@ -144,7 +144,7 @@ type AuditEntry struct {
 
 `Status` 取值为 `ok`、`blocked` 或 `error`。`Gate` 记录拦截或失败的关卡，包括 `rbac`、`enabled`、`schema`、`rate_limit`、`review`、`hitl`、`cancelled`、`timeout` 和 `panic`。成功时 `Gate` 为空。`SchemaValid` 在校验通过时为 `passed`，失败时为 `failed`，未到达校验时为空。
 
-`Params` 和结构化结果按键脱敏，计划审批参数整体隐藏。纯文本结果只截取前 300 字符，可能包含敏感内容。TUI 直接调用会话的 `Registry.AuditLog()`。`GET /api/audit` 读取 `Runtime.Audit` 快照，当前不会自动汇总会话审计。
+`NewSessionRegistry()` 在写入时隐藏参数、结果及错误正文。父子代理通过 `NewChildRegistry()` 共享同一份审计历史，工具清单、权限和限流仍各自独立。`RecentAudit` 从最多 256 条记录中按工具名筛选。TUI 读取当前会话，`GET /api/audit?session_id=…` 只读取指定会话。独立使用 `NewRegistry()` 时仍按键脱敏，兼容原有调用方。
 
 ## 告警系统
 

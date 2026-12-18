@@ -126,11 +126,10 @@ AgentNexus 的可观测性围绕**七大观测对象**设计：目标、计划�
 | 字段 | 说明 |
 | --- | --- |
 | `tool_name` / `caller` | 工具与调用者 |
-| `params` | 序列化参数（敏感键已脱敏，截断 300 字符） |
-| `result_summary` | 结果摘要（脱敏、截断 300 字符；调用失败时为空） |
+| `params` / `result_summary` | 会话审计隐藏参数和成功结果正文，显示 `[REDACTED]`。调用失败时结果为空 |
 | `duration_ms` | 执行耗时 |
-| `hitl_triggered` / `hitl_decision` | 是否触发人工确认及结果（`user_allowed` / `user_denied` / `no_channel`） |
-| `error` | 错误文本指针 |
+| `hitl_triggered` / `hitl_decision` | 是否触发人工确认及结果（`user_allowed` / `user_denied` / `no_channel` / `cancelled` / `timeout`） |
+| `error` | 错误正文以 `[REDACTED]` 代替，无错误时为 `null` |
 | `status` / `gate` | `ok`/`blocked`/`error` 与拦下或失败的关卡（`rbac`/`enabled`/`schema`/`rate_limit`/`hitl`/`timeout`/`panic`） |
 | `risk_level` / `schema_validation` | 风险等级；`schema_validation` 仅表示参数校验（`passed`/`failed`/空串=未校验） |
 | `timestamp` | Unix 秒 |
@@ -139,9 +138,13 @@ AgentNexus 的可观测性围绕**七大观测对象**设计：目标、计划�
 
 | 入口 | 来源 |
 | --- | --- |
-| TUI 审计页 | 当前会话的 `Registry.AuditLog()` |
-| `GET /api/audit` | `Runtime.Audit` 快照（`RecordAudit` 追加，最多 10000 条） |
+| TUI `/audit` | 当前会话最近 20 条，最新在前 |
+| `GET /api/audit?session_id=…` | 指定会话最近的工具审计，按完成顺序返回 |
 | `nexus audit` | 扫描 `tool` span，按开始时间倒序显示工具、调用者、结果摘要、耗时 |
+
+每个已加载的会话在内存中保留最近 256 条记录，主代理和所属子代理共用这份历史。只记录到达注册表且启用审计的调用。重启后不会从 Trace 或数据库回填。Trace 独立存储，仍可能包含工具输出。
+
+`session_id` 必填，缺失或重复返回 400，未加载的会话返回 404。`tool` 按名称精确匹配，筛选后取最近 `limit` 条，默认 50，范围 1 到 100。响应包含 `session_id`、`entries` 和本次返回的 `count`。空列表为 `[]`。
 
 ## 观测入口
 
@@ -165,7 +168,7 @@ nexus alerts --days 7          # 告警历史
 | `GET /api/stats?days=7` | Token 与任务统计 |
 | `GET /api/logs?days=7` | Trace 列表（最近 50 个） |
 | `GET /api/logs/{traceID}` | Trace 详情 |
-| `GET /api/audit?limit=50&tool=` | 审计快照 |
+| `GET /api/audit?session_id=…&limit=50&tool=` | 会话审计快照 |
 | `GET /api/alerts?days=7&severity=` | 告警历史 |
 | `GET /api/alerts/rules` | 告警规则列表 |
 | `GET /api/runtime/status` | 运行时状态 |

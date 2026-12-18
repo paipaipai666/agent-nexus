@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,7 +18,6 @@ import (
 	"agentnexus/internal/config"
 	"agentnexus/internal/observability"
 	"agentnexus/internal/react"
-	"agentnexus/internal/tools"
 	"agentnexus/internal/trace"
 )
 
@@ -224,22 +224,27 @@ func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
-	tool := r.URL.Query().Get("tool")
-	limit := intQuery(r, "limit", 50)
-	entries := s.Runtime.AuditSnapshot()
-	if tool != "" {
-		filtered := []toolsAuditEntry{}
-		for _, entry := range entries {
-			if entry.ToolName == tool {
-				filtered = append(filtered, entry)
-			}
+	w.Header().Set("Cache-Control", "no-store")
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query["session_id"]) != 1 || strings.TrimSpace(query.Get("session_id")) == "" || len(query["tool"]) > 1 || len(query["limit"]) > 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "provide one session_id and at most one tool and limit")
+		return
+	}
+	limit := 50
+	if query.Has("limit") {
+		limit = intQuery(r, "limit", 0)
+		if limit < 1 || limit > 100 {
+			writeError(w, http.StatusBadRequest, "invalid_request", "limit must be between 1 and 100")
+			return
 		}
-		entries = filtered
 	}
-	if len(entries) > limit {
-		entries = entries[len(entries)-limit:]
+	session, ok := s.Runtime.GetSession(query.Get("session_id"))
+	if !ok || session.Agent == nil || session.Agent.Registry == nil {
+		writeError(w, http.StatusNotFound, "not_found", "session not found")
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "count": len(entries)})
+	entries := session.Agent.Registry.RecentAudit(query.Get("tool"), limit)
+	writeJSON(w, http.StatusOK, map[string]any{"session_id": session.ID, "entries": entries, "count": len(entries)})
 }
 
 func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
@@ -720,7 +725,6 @@ func intValue(value any) int {
 	}
 }
 
-type toolsAuditEntry = tools.AuditEntry
 type agentsCaps = react.ModelCapabilities
 
 func (s *Server) handlePendingApprove(w http.ResponseWriter, r *http.Request) {

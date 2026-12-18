@@ -81,7 +81,9 @@ type Toolkit struct {
 
 | 方法 | 职责 |
 | --- | --- |
-| `NewRegistry()` | 创建空注册表 |
+| `NewRegistry()` | 创建独立注册表 |
+| `NewSessionRegistry()` | 创建仅记录审计元数据的会话注册表 |
+| `NewChildRegistry()` | 创建独立工具清单并共用父会话的审计历史 |
 | `SetApprovalHandler` | 注入能区分批准、拒绝、超时、取消和缺少通道的回调 |
 | `SetApprover(func(string) bool)` | 兼容返回布尔值的确认回调 |
 | `RegisterWithReview` | 注册需人工确认且自定义审批内容的工具 |
@@ -92,7 +94,7 @@ type Toolkit struct {
 | `ToOpenAITools(caller)` | 生成 OpenAI function-calling 工具定义，移除参数默认值 |
 | `InvokeContext(ctx, name, params, caller)` | 传递轮次上下文，检查取消并返回审批错误 |
 | `Invoke(name, params, caller)` | 保留原有调用方式，审批被拦截时返回提示文本 |
-| `AuditLog()` | 返回审计记录副本 |
+| `AuditLog()` / `RecentAudit(tool, limit)` | 读取最多 256 条审计记录的副本，支持先按工具名筛选再截取最近记录 |
 | `Restrict(names)` | 移除白名单之外的工具 |
 
 ## 注册入口

@@ -49,9 +49,9 @@ type AuditEntry struct {
 }
 ```
 
-`Params` 对 `api_key`、`token`、`password`、`authorization` 等键脱敏，普通工具的参数摘要最多 300 字符。`HITLDecision` 区分 `no_channel`、`user_denied`、`user_allowed`、`timeout` 和 `cancelled`。批准后的执行结果决定 `Status` 是 `ok` 还是 `error`。
+会话注册表记录时直接用 `[REDACTED]` 替代参数、成功结果和错误正文。独立的 `NewRegistry()` 保留按敏感键脱敏的兼容行为。`HITLDecision` 区分 `no_channel`、`user_denied`、`user_allowed`、`timeout` 和 `cancelled`。批准后的执行结果决定 `Status` 是 `ok` 还是 `error`。
 
-TUI 从会话注册表的 `AuditLog()` 读取审计记录。`GET /api/audit` 读取独立的 `Runtime.Audit` 列表，当前没有自动汇总会话注册表的记录。
+TUI 和 `GET /api/audit?session_id=…` 从对应会话的 `RecentAudit` 读取记录。每个会话与其子代理共用最近 256 条记录，进程重启后清空。查询参数见[可观测性文档](Observability.md)。
 
 ## 工具注册
 
