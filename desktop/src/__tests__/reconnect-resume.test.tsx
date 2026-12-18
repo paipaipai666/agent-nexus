@@ -116,6 +116,31 @@ describe('Reconnect resume cursor semantics (desktop)', () => {
     expect(latest.messages.find(m => m.role === 'assistant')?.content).toBe('AB')
   })
 
+  it('flushes buffered output on interruption and isolates the following turn', async () => {
+    await act(async () => {
+      ws._receive({ type: 'run_started', run_id: 'first' })
+      ws._receive({ type: 'token', run_id: 'first', content: 'old-' })
+      ws._receive({ type: 'token', run_id: 'first', content: 'tail' })
+      ws._receive({ type: 'error', run_id: 'first', message: 'cancelled' })
+      ws._receive({ type: 'run_started', run_id: 'second' })
+      ws._receive({ type: 'token', run_id: 'second', content: 'new' })
+      ws._receive({ type: 'done', run_id: 'second' })
+    })
+    expect(latest.messages.filter(m => m.role === 'assistant').map(m => m.content)).toEqual(['old-tail', 'new'])
+  })
+
+  it('starts a new draft from a reconnect snapshot even before the first live token', async () => {
+    await act(async () => {
+      ws._receive({ type: 'run_started', run_id: 'first' })
+      ws._receive({ type: 'answer', run_id: 'first', content: 'previous' })
+      ws._receive({ type: 'run_started', run_id: 'second' })
+      ws._receive({ type: 'reconnect_snapshot', run_id: 'second', cursor: 2, content: 'AB' })
+      ws._receive({ type: 'token', run_id: 'second', tok_seq: 3, content: 'C' })
+      ws._receive({ type: 'done', run_id: 'second' })
+    })
+    expect(latest.messages.filter(m => m.role === 'assistant').map(m => m.content)).toEqual(['previous', 'ABC'])
+  })
+
   it('tokens without tok_seq (older server) keep legacy append behavior', async () => {
     await act(async () => {
       ws._receive({ type: 'run_started', run_id: 'run-1' })
