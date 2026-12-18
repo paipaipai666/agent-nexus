@@ -284,6 +284,7 @@ inboxDrained:
 
 	if decision.Kind == "fault" {
 		if decision.FailPendingCalls {
+			ctx.Tool.PendingToolCalls = completion.ToolCalls
 			return a.failTruncatedToolCalls(ctx)
 		}
 		return []react.Event{{Type: react.EventFault, Payload: map[string]any{
@@ -301,19 +302,17 @@ inboxDrained:
 		return []react.Event{{Type: react.EventAnswerReady, Payload: map[string]any{"text": decision.Text}}}
 	}
 
+	ctx.Tool.PendingToolCalls = decision.ToolCalls
 	if decision.RecoveredProtocolJSON {
 		thought := react.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
-		calls := decision.ToolCalls
-		for index := range calls {
-			calls[index].ID = fmt.Sprintf("recovered_%d_%d", ctx.Run.CurrentStep, index)
+		for index := range ctx.Tool.PendingToolCalls {
+			ctx.Tool.PendingToolCalls[index].ID = fmt.Sprintf("recovered_%d_%d", ctx.Run.CurrentStep, index)
 		}
-		ctx.Tool.PendingToolCalls = ensureToolCallIDs(calls, ctx.Run.CurrentStep)
 		a.recordNativeToolCalls(ctx, thought)
 	} else if ctx.Run.Strategy == react.StrategyNativeTools {
-		ctx.Tool.PendingToolCalls = ensureToolCallIDs(decision.ToolCalls, ctx.Run.CurrentStep)
 		a.recordNativeToolCalls(ctx, decision.Thought)
 	} else {
-		ctx.Tool.PendingToolCalls = ensureToolCallIDs(decision.ToolCalls, ctx.Run.CurrentStep)
+		recordStepCalls(ctx)
 		if decision.Thought == "" {
 			decision.Thought = react.SelectVisibleThought(ctx.LastResponseText, ctx.LastReasoning)
 		}
@@ -655,12 +654,17 @@ func (a *Agent) failTruncatedToolCalls(ctx *react.Context) []react.Event {
 	return []react.Event{{Type: react.EventRoundReady}}
 }
 
-func (a *Agent) recordNativeToolCalls(ctx *react.Context, thought string) {
+func recordStepCalls(ctx *react.Context) {
 	calls := ensureToolCallIDs(ctx.Tool.PendingToolCalls, ctx.Run.CurrentStep)
 	ctx.Tool.PendingToolCalls = calls
 	if len(ctx.Steps) > 0 {
 		ctx.Steps[len(ctx.Steps)-1].ToolCalls = append([]domain.ToolCall(nil), calls...)
 	}
+}
+
+func (a *Agent) recordNativeToolCalls(ctx *react.Context, thought string) {
+	recordStepCalls(ctx)
+	calls := ctx.Tool.PendingToolCalls
 	if thought != "" {
 		ctx.Emit(react.EventAnswerThought, map[string]any{"thought": thought})
 		a.Output("思考: " + thought)
@@ -988,24 +992,23 @@ func (a *Agent) streamHandler(ctx *react.Context) llm.TokenFunc {
 
 func ensureToolCallIDs(calls []domain.ToolCall, step int) []domain.ToolCall {
 	out := make([]domain.ToolCall, 0, len(calls))
-	seen := map[string]struct{}{}
+	used := make(map[string]bool, len(calls))
+	for _, call := range calls {
+		used[strings.TrimSpace(call.ID)] = false
+	}
 	for index, call := range calls {
 		id := strings.TrimSpace(call.ID)
-		if id == "" {
-			id = fmt.Sprintf("call_%d_%d", step, index)
-			suffix := 0
-			for {
-				if _, exists := seen[id]; !exists {
+		if id == "" || used[id] {
+			base := fmt.Sprintf("call_%d_%d", step, index)
+			id = base
+			for suffix := 1; ; suffix++ {
+				if _, reserved := used[id]; !reserved {
 					break
 				}
-				suffix++
-				id = fmt.Sprintf("call_%d_%d_%d", step, index, suffix)
+				id = fmt.Sprintf("%s_%d", base, suffix)
 			}
 		}
-		if _, exists := seen[id]; exists {
-			id = fmt.Sprintf("call_%d_%d", step, index)
-		}
-		seen[id] = struct{}{}
+		used[id] = true
 		call.ID = id
 		out = append(out, call)
 	}
