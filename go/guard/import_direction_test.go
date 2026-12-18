@@ -32,7 +32,7 @@ var allowedInternalImports = map[string][]string{
 	"internal/pii":           {},
 	"internal/prompts":       {"internal/config"},
 	"internal/react":         {"internal/domain", "internal/jsonx"},
-	"internal/server":        {"internal/agent", "internal/app", "internal/config", "internal/observability", "internal/react", "internal/tools", "internal/trace"},
+	"internal/server":        {"internal/agent", "internal/app", "internal/config", "internal/observability", "internal/react", "internal/trace"},
 	"internal/skills":        {},
 	"internal/store":         {},
 	"internal/tools":         {"internal/config", "internal/memory"},
