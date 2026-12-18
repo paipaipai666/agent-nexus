@@ -65,12 +65,25 @@ type Registry struct {
 	order    []string
 	tools    map[string]registeredTool
 	rate     map[string][]time.Time
-	audit    []AuditEntry
+	audit    *auditHistory
 	approver func(string) ApprovalDecision
 }
 
 func NewRegistry() *Registry {
+	return newRegistry(&auditHistory{})
+}
+
+func NewSessionRegistry() *Registry {
+	return newRegistry(&auditHistory{metadataOnly: true})
+}
+
+func (r *Registry) NewChildRegistry() *Registry {
+	return newRegistry(r.audit)
+}
+
+func newRegistry(history *auditHistory) *Registry {
 	return &Registry{
+		audit: history,
 		tools: map[string]registeredTool{},
 		rate:  map[string][]time.Time{},
 	}
@@ -245,25 +258,12 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 	audit := AuditEntry{ToolName: name, Caller: caller, RiskLevel: string(meta.RiskLevel), Status: "ok"}
 	if meta.AuditEnabled {
 		start := time.Now()
-		if entry.review != nil {
-			audit.Params = "[REDACTED]"
+		if r.audit.metadataOnly || entry.review != nil {
+			audit.Params = hiddenAuditText
 		} else {
 			audit.Params = serializeParams(params, 300)
 		}
-		defer func() {
-			audit.DurationMS = float64(time.Since(start).Microseconds()) / 1000
-			audit.Timestamp = float64(time.Now().UnixNano()) / 1e9
-			if err == nil {
-				audit.ResultSummary = summarizeResult(value)
-			} else if audit.Status != "blocked" {
-				audit.Status = "error"
-				text := err.Error()
-				audit.Error = &text
-			}
-			r.mu.Lock()
-			r.audit = append(r.audit, audit)
-			r.mu.Unlock()
-		}()
+		defer func() { r.audit.record(audit, start, value, err) }()
 	}
 	if err := r.authorize(ctx, entry, params, caller, approver, &audit); err != nil {
 		return nil, err
@@ -409,12 +409,6 @@ func (r *Registry) checkRate(name string, limit int) error {
 	}
 	r.rate[name] = append(kept, now)
 	return nil
-}
-
-func (r *Registry) AuditLog() []AuditEntry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]AuditEntry(nil), r.audit...)
 }
 
 func allowedAgent(meta ToolMeta, caller string) bool {

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"agentnexus/internal/tools"
 )
 
 func TestCancelSubagentPreservesTerminalResult(t *testing.T) {
@@ -45,7 +47,7 @@ func TestCancelSubagentStatusSurvivesWorkerExit(t *testing.T) {
 	workspace := t.TempDir()
 	done := make(chan error, 1)
 	go func() {
-		_, err := runtime.runSubagent(workspace, map[string]any{"task": "wait", "subagent_id": "sub_1"})
+		_, err := runtime.runSubagent(workspace, tools.NewSessionRegistry(), map[string]any{"task": "wait", "subagent_id": "sub_1"})
 		done <- err
 	}()
 	select {

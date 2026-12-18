@@ -174,7 +174,7 @@ func (m *bubbleModel) handleExtendedSlash(fields []string) (string, bool) {
 		}
 		return strings.Join(lines, "\n"), true
 	case "/audit":
-		entries := m.session.Agent.Registry.AuditLog()
+		entries := m.session.Agent.Registry.RecentAudit("", 20)
 		lines := []string{}
 		for index := len(entries) - 1; index >= 0 && len(lines) < 20; index-- {
 			entry := entries[index]

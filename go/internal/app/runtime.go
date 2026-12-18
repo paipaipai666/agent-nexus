@@ -295,7 +295,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 	if err := session.restoreVisibleContext(); err != nil {
 		return err
 	}
-	registry := tools.NewRegistry()
+	registry := tools.NewSessionRegistry()
 	registry.SetApprovalHandler(func(summary string) tools.ApprovalDecision {
 		return r.requestConfirmation(session, summary)
 	})

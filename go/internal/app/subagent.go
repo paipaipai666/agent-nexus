@@ -37,7 +37,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 	_ = registry.Register(meta, func(params map[string]any) (any, error) {
 		params["session_id"] = session.ID
 		params["run_id"] = session.CurrentRunID()
-		return runtime.runSubagent(workspace, params)
+		return runtime.runSubagent(workspace, registry, params)
 	})
 	if !runtime.Settings().SubagentCollaborationEnabled {
 		return
@@ -54,7 +54,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 		params["session_id"] = session.ID
 		params["run_id"] = session.CurrentRunID()
 		go func() {
-			_, _ = runtime.runSubagent(workspace, params)
+			_, _ = runtime.runSubagent(workspace, registry, params)
 		}()
 		payload, _ := json.Marshal(map[string]any{
 			"status": "started", "subagent_id": subagentID, "role": params["role"],
@@ -151,7 +151,7 @@ func registerSubagentTool(registry *tools.Registry, runtime *Runtime, workspace 
 	})
 }
 
-func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (any, error) {
+func (r *Runtime) runSubagent(parentWorkspace string, parent *tools.Registry, params map[string]any) (any, error) {
 	task, _ := params["task"].(string)
 	if task == "" {
 		return nil, fmt.Errorf("task is required")
@@ -222,7 +222,7 @@ func (r *Runtime) runSubagent(parentWorkspace string, params map[string]any) (an
 	}
 	r.publishSubagentState(sessionID, subagentID)
 	client := agent.NewLLMClient(settings)
-	childRegistry := tools.NewRegistry()
+	childRegistry := parent.NewChildRegistry()
 	childToolkit := tools.NewToolkit(settings, parentWorkspace)
 	childToolkit.NonInteractive = true
 	if err := tools.RegisterCoreTools(childRegistry, childToolkit); err != nil {
