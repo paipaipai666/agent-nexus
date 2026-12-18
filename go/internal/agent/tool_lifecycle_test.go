@@ -49,6 +49,48 @@ func TestAgentStopsDeniedAndCancelledCallsAtApproval(t *testing.T) {
 	}
 }
 
+func TestSkippedCallsKeepRiskAndStepResults(t *testing.T) {
+	for _, reason := range []string{"PLAN_MODE_BLOCKED", "CANCELLED"} {
+		t.Run(reason, func(t *testing.T) {
+			registry := tools.NewRegistry()
+			if err := registry.Register(tools.ToolMeta{Name: "write", Enabled: true, RiskLevel: tools.RiskHigh}, func(map[string]any) (any, error) {
+				t.Error("unexpected execution")
+				return nil, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			f := newToolFixture(t, registry)
+			f.agent.PlanMode = func() bool { return true }
+			f.ctx.Run.CancelChecker = func() bool { return reason == "CANCELLED" }
+			f.ctx.Tool.PendingToolCalls = []domain.ToolCall{{ID: "a", Name: "write"}, {ID: "b", Name: "write"}}
+			f.run()
+			if len(f.events) != 4 || len(f.ctx.Messages) != 2 || len(f.ctx.Steps[0].ToolOutputs) != 2 {
+				t.Fatalf("events=%d messages=%d outputs=%v", len(f.events), len(f.ctx.Messages), f.ctx.Steps[0].ToolOutputs)
+			}
+			for i, id := range []string{"a", "b"} {
+				start, done := f.events[i], f.events[i+2]
+				if start.Type != react.EventToolStart || done.Type != react.EventToolDone || start.Payload["id"] != id || done.Payload["id"] != id || done.Payload["risk_level"] != "high" || done.Payload["error"] != true {
+					t.Fatalf("events: %+v %+v", start, done)
+				}
+				message := f.ctx.Messages[i]
+				if message.ToolCallID != id || !strings.Contains(domain.ContentText(message.Content), reason) || message.Content != f.ctx.Steps[0].ToolOutputs[i]["output"] {
+					t.Fatalf("wrong observation: %+v", message)
+				}
+			}
+		})
+	}
+}
+
+func TestFailedTodoUpdateCannotFinishFromOldState(t *testing.T) {
+	f := newToolFixture(t, tools.NewRegistry())
+	f.agent.Todo = &tools.TodoList{Items: []tools.TodoItem{{ID: 1, Status: "done"}}}
+	f.ctx.Tool.PendingToolCalls = []domain.ToolCall{{ID: "missing", Name: "todo_update"}}
+	events := f.agent.onToolsRequested(f.ctx, &react.Event{Payload: map[string]any{"text": "premature"}})
+	if len(events) != 1 || events[0].Type != react.EventToolsDone || f.ctx.LastAnswer != nil {
+		t.Fatalf("failed update ended the turn: %+v", events)
+	}
+}
+
 func TestJSONToolRoundRecordsCallsAndOutputs(t *testing.T) {
 	provider := &scriptedProvider{results: []llm.StreamResult{
 		{Text: `{"type":"tool_call","tool":"file_read","params":{"path":"note.txt"}}`, FinishReason: "stop"},

@@ -55,8 +55,9 @@ type AuditEntry struct {
 type ToolFunc func(map[string]any) (any, error)
 
 type registeredTool struct {
-	meta ToolMeta
-	fn   ToolFunc
+	meta   ToolMeta
+	fn     ToolFunc
+	review func(map[string]any) (string, error)
 }
 
 type Registry struct {
@@ -82,12 +83,25 @@ func (r *Registry) SetApprover(approver func(string) bool) {
 }
 
 func (r *Registry) Register(meta ToolMeta, fn ToolFunc) error {
+	return r.register(registeredTool{meta: meta, fn: fn})
+}
+
+func (r *Registry) RegisterWithReview(meta ToolMeta, review func(map[string]any) (string, error), fn ToolFunc) error {
+	if review == nil {
+		return fmt.Errorf("missing review for tool %q", meta.Name)
+	}
+	meta.RequireHITL = true
+	return r.register(registeredTool{meta: meta, fn: fn, review: review})
+}
+
+func (r *Registry) register(entry registeredTool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.tools[meta.Name]; !exists {
-		r.order = append(r.order, meta.Name)
+	name := entry.meta.Name
+	if _, exists := r.tools[name]; !exists {
+		r.order = append(r.order, name)
 	}
-	r.tools[meta.Name] = registeredTool{meta: meta, fn: fn}
+	r.tools[name] = entry
 	return nil
 }
 
@@ -208,7 +222,11 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 	audit := AuditEntry{ToolName: name, Caller: caller, RiskLevel: string(meta.RiskLevel), Status: "ok"}
 	if meta.AuditEnabled {
 		start := time.Now()
-		audit.Params = serializeParams(params, 300)
+		if entry.review != nil {
+			audit.Params = "[REDACTED]"
+		} else {
+			audit.Params = serializeParams(params, 300)
+		}
 		defer func() {
 			audit.DurationMS = float64(time.Since(start).Microseconds()) / 1000
 			audit.Timestamp = float64(time.Now().UnixNano()) / 1e9
@@ -224,7 +242,7 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 			r.mu.Unlock()
 		}()
 	}
-	if err := r.authorize(ctx, meta, params, caller, approver, &audit); err != nil {
+	if err := r.authorize(ctx, entry, params, caller, approver, &audit); err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -234,7 +252,8 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 	return entry.execute(params, &audit)
 }
 
-func (r *Registry) authorize(ctx context.Context, meta ToolMeta, params map[string]any, caller string, approver func(string) bool, audit *AuditEntry) error {
+func (r *Registry) authorize(ctx context.Context, entry registeredTool, params map[string]any, caller string, approver func(string) bool, audit *AuditEntry) error {
+	meta := entry.meta
 	if !allowedAgent(meta, caller) {
 		audit.Gate = "rbac"
 		return fmt.Errorf("Agent '%s' is not allowed to call tool '%s' (allowed: %v)", caller, meta.Name, meta.AllowedAgents)
@@ -263,13 +282,23 @@ func (r *Registry) authorize(ctx context.Context, meta ToolMeta, params map[stri
 	if !meta.RequireHITL {
 		return nil
 	}
+	var summary string
+	if entry.review != nil {
+		text, err := entry.review(params)
+		if err != nil {
+			audit.Gate = "review"
+			return err
+		}
+		summary = text
+	} else {
+		summary = fmt.Sprintf("调用者: %s\n工具: %s\n风险: %s\n参数: %s",
+			caller, meta.Name, meta.RiskLevel, serializeParams(params, 500))
+	}
 	audit.HITLTriggered = true
 	if approver == nil {
 		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "no_channel"
 		return approvalBlocked("[blocked] 该工具需要人工确认，但当前没有可用的确认通道")
 	}
-	summary := fmt.Sprintf("调用者: %s\n工具: %s\n风险: %s\n参数: %s",
-		caller, meta.Name, meta.RiskLevel, serializeParams(params, 500))
 	if !approver(summary) {
 		audit.Status, audit.Gate, audit.HITLDecision = "blocked", "hitl", "user_denied"
 		return approvalBlocked("[blocked] 用户取消了该工具调用")

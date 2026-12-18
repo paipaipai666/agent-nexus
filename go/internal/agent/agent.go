@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -45,8 +44,6 @@ type Agent struct {
 	Memory              *memory.Manager
 	Hooks               *hooks.Manager
 	PlanMode            func() bool
-	Confirm             func(summary string) bool
-	ApprovePlan         func(plan string) string
 	ContextRecorder     func(step int, messages []domain.Message)
 	Images              []map[string]any
 	Inbox               <-chan InboxMessage
@@ -325,183 +322,6 @@ inboxDrained:
 	}}}
 }
 
-func (a *Agent) onToolsRequested(ctx *react.Context, event *react.Event) []react.Event {
-	thought, _ := event.Payload["thought"].(string)
-	isNative := event.Payload["strategy"] == react.StrategyNativeTools.String()
-	if thought != "" && !isNative {
-		a.Output("思考: " + thought)
-	}
-	for _, call := range ctx.Tool.PendingToolCalls {
-		risk := ""
-		if meta, ok := a.Registry.GetMeta(call.Name); ok {
-			risk = string(meta.RiskLevel)
-		}
-		ctx.Emit(react.EventToolStart, map[string]any{
-			"name": call.Name, "arguments": call.Arguments, "id": call.ID, "risk_level": risk,
-		})
-		a.Output(fmt.Sprintf("行动: %s(%s)", call.Name, formatArguments(call.Arguments)))
-	}
-	calls := ctx.Tool.PendingToolCalls
-	ctx.Tool.PendingToolCalls = nil
-	a.maybeWarnLoop(ctx)
-	for _, call := range calls {
-		start := time.Now()
-		if ctx.Run.CancelChecker != nil && ctx.Run.CancelChecker() {
-			observation := "[CANCELLED] 工具调用已取消"
-			ctx.Emit(react.EventToolDone, map[string]any{
-				"name": call.Name, "arguments": call.Arguments, "result": observation,
-				"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": true,
-			})
-			ctx.Messages = append(ctx.Messages, domain.Message{Role: "tool", ToolCallID: call.ID, Content: observation})
-			continue
-		}
-		planActive := a.PlanMode != nil && a.PlanMode()
-		if planActive && call.Name == "exit_plan_mode" {
-			plan, _ := call.Arguments["plan"].(string)
-			observation := ""
-			if plan == "" {
-				observation = "[exit_plan_mode] 计划文档不能为空。请把完整计划作为 plan 参数重新提交。"
-			} else if a.Confirm != nil && !a.Confirm("[PLAN_REVIEW]\n"+plan) {
-				observation = "[exit_plan_mode] 用户拒绝了该计划，本轮已结束，等待用户给出修改意见。请勿立即自动重新提交。"
-			} else {
-				note := ""
-				if a.ApprovePlan != nil {
-					note = a.ApprovePlan(plan)
-				}
-				observation = "[exit_plan_mode] 计划已获批准，计划模式已退出。" + note + "现在可以执行写入工具，请按计划实施。"
-			}
-			ctx.Emit(react.EventToolDone, map[string]any{
-				"name": call.Name, "arguments": call.Arguments, "result": observation,
-				"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": false,
-			})
-			ctx.Messages = append(ctx.Messages, domain.Message{Role: "tool", ToolCallID: call.ID, Content: observation})
-			a.Output("观察: " + observation)
-			continue
-		}
-		if planActive {
-			meta, ok := a.Registry.GetMeta(call.Name)
-			if !ok || !meta.ReadOnly {
-				observation := "[PLAN_MODE_BLOCKED] 计划模式下禁止调用写入/执行类工具 '" + call.Name + "'，只允许只读工具。"
-				ctx.Emit(react.EventToolDone, map[string]any{
-					"name": call.Name, "arguments": call.Arguments, "result": observation,
-					"id": call.ID, "duration_ms": 0.0, "risk_level": "low", "error": true,
-				})
-				ctx.Messages = append(ctx.Messages, domain.Message{Role: "tool", ToolCallID: call.ID, Content: observation})
-				a.Output("观察: " + observation)
-				continue
-			}
-		}
-		var toolSpan *trace.Span
-		if a.Tracer != nil {
-			toolSpan = a.Tracer.StartSpan(a.TraceContext, "tool", map[string]any{
-				"tool_name": call.Name, "caller": a.AgentID,
-			})
-		}
-		blocked := false
-		var result any
-		var err error
-		if a.Hooks != nil {
-			hookResult := a.Hooks.Run("before_tool_call", map[string]any{
-				"name": call.Name, "arguments": call.Arguments, "session_id": a.TraceID(),
-			})
-			if hookResult.Blocked {
-				blocked = true
-				result = "Hook blocked tool call: " + hookResult.Reason
-				err = fmt.Errorf("%s", result)
-			} else if len(hookResult.Payload) > 0 {
-				if arguments, ok := hookResult.Payload["arguments"].(map[string]any); ok {
-					call.Arguments = arguments
-				}
-			}
-		}
-		if !blocked {
-			result, err = a.Registry.InvokeContext(a.context(), call.Name, call.Arguments, a.AgentID)
-		}
-		observation := result
-		if a.Hooks != nil {
-			eventName := "after_tool_call"
-			if err != nil {
-				eventName = "on_tool_error"
-			}
-			_ = a.Hooks.Run(eventName, map[string]any{
-				"name": call.Name, "arguments": call.Arguments, "result": observation,
-				"session_id": a.TraceID(), "error": err != nil,
-			})
-		}
-		if err != nil {
-			observation = err.Error()
-		}
-		if call.Name == "subagent_run" && err == nil {
-			switch value := result.(type) {
-			case map[string]any:
-				ctx.Tool.LastSubagentPayload = value
-			case string:
-				payload := map[string]any{}
-				if json.Unmarshal([]byte(value), &payload) == nil {
-					ctx.Tool.LastSubagentPayload = payload
-				} else {
-					ctx.Tool.LastSubagentPayload = nil
-				}
-			default:
-				ctx.Tool.LastSubagentPayload = nil
-			}
-		}
-		risk := ""
-		if meta, ok := a.Registry.GetMeta(call.Name); ok {
-			risk = string(meta.RiskLevel)
-		}
-		ctx.Emit(react.EventToolDone, map[string]any{
-			"name": call.Name, "arguments": call.Arguments, "result": observation,
-			"id": call.ID, "duration_ms": float64(time.Since(start).Microseconds()) / 1000,
-			"risk_level": risk, "error": err != nil,
-		})
-		rendered := summarizeToolResult(observation)
-		if a.Tracer != nil {
-			a.Tracer.EndSpan(a.TraceContext, toolSpan, map[string]any{"result_summary": truncate(rendered, 500)},
-				map[string]any{"status": map[bool]string{true: "ok", false: "error"}[err == nil]})
-		}
-		a.Output("观察: " + rendered)
-		if a.Memory != nil {
-			a.Memory.Append("tool", toolMemoryContent(call.Name, rendered), nil)
-		}
-		ctx.Messages = append(ctx.Messages, domain.Message{
-			Role: "tool", ToolCallID: call.ID, Content: rendered,
-		})
-		if len(ctx.Steps) > 0 {
-			ctx.Steps[len(ctx.Steps)-1].ToolOutputs = append(ctx.Steps[len(ctx.Steps)-1].ToolOutputs, map[string]any{
-				"tool": call.Name, "output": rendered,
-			})
-		}
-		_ = start
-	}
-	ctx.Run.JSONRetries = 0
-	if a.Todo != nil && a.Todo.AllDone() {
-		closed := false
-		for _, call := range calls {
-			if call.Name == "todo_update" {
-				closed = true
-				break
-			}
-		}
-		if closed {
-			text, _ := event.Payload["text"].(string)
-			if strings.TrimSpace(text) != "" {
-				answer := strings.TrimSpace(text)
-				ctx.LastAnswer = &answer
-				return []react.Event{{Type: react.EventAnswerReady}}
-			}
-		}
-	}
-	if isNative {
-		ctx.Messages = append(ctx.Messages, domain.Message{
-			Role: "user",
-			Content: "根据以上工具结果决定下一步。任务尚未完成或验证时继续执行；" +
-				"任务完成后给出完整答案，说明验证结果或尚未解决的限制。",
-		})
-	}
-	return []react.Event{{Type: react.EventToolsDone}}
-}
-
 func (a *Agent) onRecover(ctx *react.Context, event *react.Event) []react.Event {
 	payload := event.Payload
 	if unsupported, ok := payload["unsupported_capability"].(string); ok && (unsupported == "tool_calling" || unsupported == "json_mode") {
@@ -641,14 +461,7 @@ func (a *Agent) failTruncatedToolCalls(ctx *react.Context) []react.Event {
 	a.recordNativeToolCalls(ctx, thought)
 	errorText := "工具调用未执行：模型响应达到输出长度上限，工具参数可能被截断。请用更短、完整的参数重新发起调用。"
 	for _, call := range ctx.Tool.PendingToolCalls {
-		ctx.Messages = append(ctx.Messages, domain.Message{
-			Role: "tool", ToolCallID: call.ID, Content: errorText,
-		})
-		if len(ctx.Steps) > 0 {
-			ctx.Steps[len(ctx.Steps)-1].ToolOutputs = append(ctx.Steps[len(ctx.Steps)-1].ToolOutputs, map[string]any{
-				"tool": call.Name, "output": errorText,
-			})
-		}
+		appendToolOutput(ctx, call, errorText)
 	}
 	ctx.Tool.PendingToolCalls = nil
 	return []react.Event{{Type: react.EventRoundReady}}

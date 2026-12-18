@@ -330,17 +330,7 @@ func (r *Runtime) initializeSession(session *Session) error {
 		instance.StepCount = stats["step_count"]
 	}
 	instance.Hooks = r.Hooks
-	instance.PlanMode = func() bool {
-		session.mu.Lock()
-		defer session.mu.Unlock()
-		return session.PlanMode
-	}
-	instance.Confirm = func(summary string) bool {
-		return r.requestConfirmation(session, summary)
-	}
-	instance.ApprovePlan = func(plan string) string {
-		return approvePlan(session, plan)
-	}
+	instance.PlanMode = session.PlanModeEnabled
 	instance.ContextRecorder = func(step int, messages []domain.Message) {
 		converted := make([]map[string]any, 0, len(messages))
 		for _, message := range messages {
