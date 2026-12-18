@@ -151,6 +151,29 @@ it('writes a rejection without a matching submission into the transcript', async
   expect(latest.pendingSubmission).toMatchObject({ phase: 'waiting_ack' })
 })
 
+it('ignores a late retry-save response once a new turn has started', async () => {
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue({ recovery: null })
+  let resolveSave!: (value: unknown) => void
+  vi.spyOn(api, 'retryRunSave').mockReturnValue(new Promise(resolve => { resolveSave = resolve }))
+  render(<SessionManager><Probe /></SessionManager>)
+  await act(async () => { screen.getByText('activate').click() })
+  const ws = Socket.instances[0]
+  const previous = { run_id: 'previous', session_id: 'pending-session', status: 'finished', question: 'old', answer: 'old answer', persisted: false }
+  await act(async () => {
+    ws.open()
+    ws.receive({ type: 'run_started', run_id: 'previous' })
+    ws.receive({ type: 'answer', ...previous, content: previous.answer })
+    ws.receive({ type: 'done', run_id: 'previous' })
+  })
+  await act(async () => {
+    latest.retrySave()
+    ws.receive({ type: 'run_started', run_id: 'current' })
+    resolveSave({ ...previous, persisted: true })
+  })
+  expect(latest.currentRunId).toBe('current')
+  expect(latest.isRunning).toBe(true)
+})
+
 it('replaces a partial streamed answer with the recovered final answer', async () => {
   const recovery = vi.spyOn(api, 'getSessionRecovery').mockResolvedValue({ recovery: null })
   render(<SessionManager><Probe /></SessionManager>)

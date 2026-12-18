@@ -5,7 +5,8 @@ import { api } from '../../services/api'
 import { parseSubagentEvent } from '../../services/subagentWorkspace'
 import { useCollaborationStore } from '../../services/collaborationStore'
 import { getChatDraft, saveChatDraft } from '../../services/chatDrafts'
-import { savePendingSubmission, saveRecoveryCopy, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
+import { createSessionRecovery } from './sessionRecovery'
+import { savePendingSubmission, parseRecovery, type PendingSubmission, type RunRecovery } from '../../services/recovery'
 import { prependHistoryPage, type HistoryPage } from '../../utils/historyTransform'
 import { commitStep, createEmptySession, type ConfirmationRequest, type Message, type SessionState, type SubagentMeta } from './sessionState'
 import { createSessionStreams } from './sessionStreams'
@@ -134,9 +135,6 @@ export default function SessionManager({ children }: { children: ReactNode }) {
   const submissionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const queueTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const confirmationTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const recoveryGenerations = useRef(new Map<string, number>())
-  const recoveredAnswers = useRef(new Map<string, string>())
-  const replayCompletions = useRef(new Map<string, string>())
 
 
   const updateSession = useCallback((sessionId: string, updater: (prev: SessionState) => SessionState) => {
@@ -223,61 +221,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     }, 15000))
   }, [clearSubmissionTimer, setPending])
 
-  const applyRecovery = useCallback((sid: string, recovery: RunRecovery, reconcile = false, submissionId?: string) => {
-    if (recovery.session_id !== sid) throw new Error('任务恢复信息属于其他会话')
-    let storageNotice: string | null = recovery.timeline_error ? '事件记录不完整，断线回放可能缺少部分内容。' : null
-    try { saveRecoveryCopy(recovery) } catch { storageNotice = '无法保存本地副本，请复制当前结果并检查磁盘空间。' }
-    if (reconcile && !recovery.execution_active) {
-      if (recovery.answer) recoveredAnswers.current.set(sid, recovery.run_id)
-      streams.reset(sid)
-    }
-    updateSession(sid, prev => {
-      let next = prev
-      const fromDisk = submissionId && recovery.persisted && !prev.messages.some(m => m.clientMessageId === submissionId)
-      if (reconcile && !recovery.execution_active && !fromDisk) {
-        next = commitStep(prev, { answerContent: recovery.answer || undefined })
-        let lastUser = -1
-        for (let index = next.messages.length - 1; index >= 0; index--) {
-          if (next.messages[index].role === 'user') { lastUser = index; break }
-        }
-        const answerIndex = next.messages.findIndex(message => message.role === 'assistant' && message.runId === recovery.run_id)
-        if (answerIndex >= 0 && recovery.answer) next = { ...next, messages: next.messages.map((message, index) => index === answerIndex ? { ...message, content: recovery.answer } : message) }
-        else if (recovery.answer && !next.messages.slice(lastUser + 1).some(message => message.role === 'assistant' && message.content === recovery.answer)) {
-          next = { ...next, messages: [...next.messages, { id: `recovered-${recovery.run_id}`, runId: recovery.run_id, role: 'assistant', content: recovery.answer, timestamp: new Date() }] }
-        }
-        next = { ...next, messages: settleTools(next.messages, recovery.run_id, recovery.status === 'finished' ? 'done' : 'error') }
-      }
-      return { ...next, recovery, recoveryNotice: storageNotice, isRunning: recovery.execution_active,
-      currentRunId: recovery.execution_active ? recovery.run_id : null,
-      stopState: recovery.execution_active ? prev.stopState : 'idle',
-      confirmRequest: recovery.execution_active ? prev.confirmRequest : null,
-      pendingConfirm: recovery.execution_active && prev.pendingConfirm,
-      }
-    })
-  }, [updateSession, streams])
-
-  const refreshSessionRecovery = useCallback(async (sid: string) => {
-    const generation = recoveryGenerations.current.get(sid) ?? 0
-    try {
-      const pending = pendingSubmissions.current.get(sid)
-      if (pending) {
-        const receipt = await api.getSubmissionReceipt(sid, pending.id)
-        if ((recoveryGenerations.current.get(sid) ?? 0) !== generation || pendingSubmissions.current.get(sid)?.id !== pending.id) return
-        const recovery = parseRecovery(receipt.recovery)
-        applyRecovery(sid, recovery, true, pending.id)
-        setPending(sid, null)
-      } else {
-        const result = await api.getSessionRecovery(sid)
-        if ((recoveryGenerations.current.get(sid) ?? 0) !== generation || result.recovery == null) return
-        const recovery = parseRecovery(result.recovery)
-        const active = sessionsRef.current.get(sid)
-        applyRecovery(sid, recovery, !recovery.persisted || active?.currentRunId === recovery.run_id || !!active?.step)
-      }
-    } catch (error) {
-      if ((recoveryGenerations.current.get(sid) ?? 0) !== generation) return
-      updateSession(sid, prev => ({ ...prev, recoveryNotice: error instanceof Error ? error.message : '任务状态查询失败，请重试' }))
-    }
-  }, [applyRecovery, setPending, updateSession])
+  const [recovery] = useState(() => createSessionRecovery({
+    update: updateSession, session: getLiveSessionState, streams,
+    pendingId: sid => pendingSubmissions.current.get(sid)?.id,
+    clearPending: sid => setPending(sid, null),
+  }))
+  const { apply: applyRecovery, refresh: refreshSessionRecovery } = recovery
 
 
   const sendMessageInternal = useCallback((text: string, attachments?: AttachmentRef[], targetSessionId = activeSessionId) => {
@@ -289,8 +238,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       updateSession(sid, prev => ({ ...prev, recoveryNotice: '无法保留待发送消息，草稿未清除。请检查磁盘空间后重试。' }))
       return false
     }
-    recoveryGenerations.current.set(sid, (recoveryGenerations.current.get(sid) ?? 0) + 1)
-
+    recovery.begin(sid)
     streams.reset(sid)
 
     updateSession(sid, prev => ({
@@ -304,7 +252,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
 
     window.dispatchEvent(new Event('session-updated'))
     return true
-  }, [activeSessionId, updateSession, getSessionCounter, sendPending, streams])
+  }, [activeSessionId, updateSession, getSessionCounter, sendPending, streams, recovery])
 
   const sendMessage = useCallback((text: string, attachments?: AttachmentRef[]) => {
     return sendMessageInternal(text, attachments)
@@ -319,13 +267,10 @@ export default function SessionManager({ children }: { children: ReactNode }) {
   }, [sendPending, updateSession])
 
   const refreshRecovery = useCallback(() => { if (activeSessionIdRef.current) void refreshSessionRecovery(activeSessionIdRef.current) }, [refreshSessionRecovery])
-  const retrySave = useCallback(async () => {
+  const retrySave = useCallback(() => {
     const sid = activeSessionIdRef.current
-    const recovery = sid ? sessionsRef.current.get(sid)?.recovery : null
-    if (!sid || !recovery) return
-    try { applyRecovery(sid, parseRecovery(await api.retryRunSave(recovery.run_id))) }
-    catch (error) { updateSession(sid, prev => ({ ...prev, recoveryNotice: error instanceof Error ? error.message : '重试保存失败，请复制结果' })) }
-  }, [applyRecovery, updateSession])
+    if (sid) return recovery.retrySave(sid)
+  }, [recovery])
 
   const queueMessage = useCallback((text: string, attachments?: AttachmentRef[]) => {
     if (!activeSessionId) return
@@ -521,12 +466,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
       }),
       wsPool.on(sid, 'tool_result', data => updateSession(sid, prev => finishTool(prev, data))),
       wsPool.on(sid, 'token', (data) => {
-        if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
+        if (recovery.hasAnswer(sid, data.run_id)) return
         streams.token(sid, data, wsPool.getConnection(sid))
       }),
       wsPool.on(sid, 'reasoning', data => streams.thought(sid, data.content, true)),
       wsPool.on(sid, 'answer', (data) => {
-        if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
+        if (recovery.hasAnswer(sid, data.run_id)) return
         if (data.status && data.session_id) applyRecovery(sid, parseRecovery(data))
         streams.reset(sid)
 
@@ -590,28 +535,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         })
       }),
       wsPool.on(sid, 'done', (data) => {
-        if (data.recovery) {
-          const run = wsPool.getConnection(sid)?.runId
-          if (!run || data.run_id !== run || data.session_id !== sid || replayCompletions.current.get(sid) === run || pendingSubmissions.current.has(sid)) return
-          const recovery = parseRecovery(data.recovery)
-          if (recovery.session_id !== sid || recovery.run_id !== run || recovery.execution_active) return
-          replayCompletions.current.set(sid, run)
-          applyRecovery(sid, recovery, true)
-        }
+        if (!recovery.complete(sid, data, wsPool.getConnection(sid)?.runId)) return
         streams.finish(sid)
-        recoveryGenerations.current.set(sid, (recoveryGenerations.current.get(sid) ?? 0) + 1)
         updateSession(sid, prev => {
           const next = commitStep(prev)
-          let recovery = prev.recovery
-          if (recovery && (!data.run_id || recovery.run_id === data.run_id)) {
-            const persisted = typeof data.persisted === 'boolean' ? data.persisted : recovery.persisted
-            const saveError = typeof data.save_error === 'string' && data.save_error ? data.save_error : recovery.save_error
-            recovery = { ...recovery, persisted, save_error: persisted ? '' : saveError, execution_active: data.execution_active === true }
-          }
-          if (recovery) { try { saveRecoveryCopy(recovery) } catch { } }
           return {
             ...next,
-            recovery,
             confirmRequest: null,
             pendingConfirm: false,
             messages: settleTools(next.messages, data.run_id, 'done'),
@@ -623,18 +552,12 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         })
         if (!data.execution_active) queueTimers.current.set(sid, setTimeout(() => { queueTimers.current.delete(sid); processQueueRef.current(sid) }, 0))
       }),
-      wsPool.on(sid, 'save_failed', data => {
-        updateSession(sid, prev => {
-          const recovery = prev.recovery ? { ...prev.recovery, persisted: false, save_error: data.save_error || '结果尚未保存', execution_active: false } : null
-          if (recovery) { try { saveRecoveryCopy(recovery) } catch { } }
-          return { ...prev, recovery, isRunning: false, currentRunId: null, confirmRequest: null, pendingConfirm: false }
-        })
-      }),
+      wsPool.on(sid, 'save_failed', data => recovery.saveFailed(sid, data)),
       wsPool.on(sid, 'run_started', (data) => {
         const pending = pendingSubmissions.current.get(sid)
         if (pending && data.client_message_id && pending.id !== data.client_message_id) return
         if (pending) setPending(sid, null)
-        recoveryGenerations.current.set(sid, (recoveryGenerations.current.get(sid) ?? 0) + 1)
+        recovery.begin(sid)
         if (data.run_id) {
           updateSession(sid, prev => ({ ...prev, currentRunId: data.run_id, isRunning: true }))
         }
@@ -705,7 +628,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
         }))
       }),
       wsPool.on(sid, 'reconnect_snapshot', (data) => {
-        if (data.run_id && recoveredAnswers.current.get(sid) === data.run_id) return
+        if (recovery.hasAnswer(sid, data.run_id)) return
         streams.snapshot(sid, data, wsPool.getConnection(sid))
       }),
     ]
@@ -713,7 +636,7 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     return () => {
       unsubs.forEach(u => u())
     }
-  }, [updateSession, getSessionCounter, applyRecovery, setPending, sendPending, refreshSessionRecovery, clearSubmissionTimer, streams])
+  }, [updateSession, getSessionCounter, applyRecovery, setPending, sendPending, refreshSessionRecovery, clearSubmissionTimer, streams, recovery])
 
   useEffect(() => {
     for (const sid of sessions.keys()) {
@@ -728,7 +651,8 @@ export default function SessionManager({ children }: { children: ReactNode }) {
     for (const timer of confirmationTimers.current.values()) clearTimeout(timer)
     for (const [sid, unsubscribe] of subscribedSessionsRef.current) { unsubscribe(); wsPool.disconnect(sid) }
     streams.dispose()
-  }, [streams])
+    recovery.dispose()
+  }, [streams, recovery])
 
 
   const handleSetSessionId = useCallback((id: string | null) => {
