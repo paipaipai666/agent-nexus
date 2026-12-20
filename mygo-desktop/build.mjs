@@ -22,3 +22,8 @@ execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mod
 })
 build(resolve(root, '../go'), './cmd/agentnexus', 'agentnexus')
 build(root, '.', 'mygo-desktop')
+if (process.argv.includes('--run')) {
+  execFileSync(join(output, 'mygo-desktop' + suffix), [], {
+    stdio: 'inherit', env: { ...process.env, AGENTNEXUS_MYGO_PROFILE: join(output, 'development-profile') },
+  })
+}

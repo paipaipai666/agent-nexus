@@ -2,257 +2,150 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: ['release/mygo-*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-backend:
-    runs-on: ubuntu-latest
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: macos-15-intel
+            target: macos-x64
+          - os: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-      - name: Validate version tag matches Go CLI version
-        shell: bash
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          FILE_VERSION=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' go/internal/cli/root.go)
-          echo "Tag: $TAG_VERSION | Go CLI: $FILE_VERSION"
-          if [ "$TAG_VERSION" != "$FILE_VERSION" ]; then
-            echo "::error::Version mismatch! Tag=$TAG_VERSION, Go CLI=$FILE_VERSION"
-            exit 1
-          fi
-          echo "Versions match: $TAG_VERSION"
-      - name: Build Go backend binaries
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          mkdir -p dist/agentnexus-windows-x64 dist/agentnexus-linux-x64 dist/agentnexus-macos-x64 dist/agentnexus-macos-arm64
-          GOOS=windows GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-windows-x64/agentnexus.exe ./cmd/agentnexus
-          GOOS=linux GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-linux-x64/agentnexus ./cmd/agentnexus
-          GOOS=darwin GOARCH=amd64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-x64/agentnexus ./cmd/agentnexus
-          GOOS=darwin GOARCH=arm64 go -C go build -trimpath -ldflags="-s -w" -o ../dist/agentnexus-macos-arm64/agentnexus ./cmd/agentnexus
-      - name: List dist contents
-        shell: bash
-        run: ls -lh dist/agentnexus-*/*
-      - name: Upload backend binaries
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-binaries
-          path: dist/agentnexus-*
-
-  build-desktop:
-    needs: build-backend
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
+          go-version-file: mygo-desktop/go.mod
+          cache-dependency-path: |
+            go/go.sum
+            mygo-desktop/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - name: Install desktop dependencies
-        working-directory: desktop
-        run: npm ci
-      - name: Download backend binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-binaries
-          path: dist/
-      - name: Make backend executable (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: chmod +x dist/agentnexus-*/agentnexus
-      - name: Verify backend binary
-        shell: bash
-        run: |
-          echo "=== dist/ contents ==="
-          ls -lh dist/
-          echo "=== file type ==="
-          file dist/agentnexus-*/agentnexus* || true
-          echo "=== size ==="
-          du -sh dist/agentnexus* || true
-      - name: Stage backend directory for electron-builder
-        shell: bash
-        run: |
-          mkdir -p desktop/backend
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cp dist/agentnexus-windows-x64/agentnexus.exe desktop/backend/agentnexus.exe
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            cp dist/agentnexus-macos-x64/agentnexus desktop/backend/agentnexus-x64
-            cp dist/agentnexus-macos-arm64/agentnexus desktop/backend/agentnexus-arm64
-            chmod +x desktop/backend/agentnexus-x64 desktop/backend/agentnexus-arm64
-          else
-            cp dist/agentnexus-linux-x64/agentnexus desktop/backend/agentnexus
-            chmod +x desktop/backend/agentnexus
-          fi
-          echo "=== staged backend ==="
-          ls -lh desktop/backend/
-          file desktop/backend/agentnexus* || true
-      - name: TypeScript compile
-        working-directory: desktop
-        run: npx tsc --noEmit
-      - name: Vite build
-        working-directory: desktop
-        run: npx vite build
-      - name: Electron-builder package (Linux)
-        if: runner.os == 'Linux'
-        working-directory: desktop
-        run: npx electron-builder --linux --publish never
-      - name: Electron-builder package (Windows)
-        if: runner.os == 'Windows'
-        working-directory: desktop
-        run: npx electron-builder --win --publish never
-      - name: Electron-builder package (macOS)
-        if: runner.os == 'macOS'
-        working-directory: desktop
-        run: npx electron-builder --mac --publish never
-      - name: Upload desktop artifacts (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-windows
-          path: desktop/release/*.exe
-      - name: Upload desktop artifacts (macOS)
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-macos
-          path: desktop/release/*.dmg
-      - name: Upload desktop artifacts (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-linux
-          path: |
-            desktop/release/*.AppImage
-            desktop/release/*.deb
-
-  smoke-test:
-    needs: [build-backend]
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Download backend binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-binaries
-          path: dist/
-      - name: Make executable (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: chmod -R +x dist/agentnexus-*/
-      - name: Binary starts and shows version
-        shell: bash
-        run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            if [ "$(uname -m)" = "arm64" ]; then
-              BIN=./dist/agentnexus-macos-arm64/agentnexus
-            else
-              BIN=./dist/agentnexus-macos-x64/agentnexus
-            fi
-          else
-            BIN=./dist/agentnexus-linux-x64/agentnexus
-          fi
-          "$BIN" version
-      - name: Liveness and readiness probes stay decoupled
+      - name: Verify platform and version
         shell: bash
         run: |
           set -euo pipefail
-          PORT=18799
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            if [ "$(uname -m)" = "arm64" ]; then
-              BIN=./dist/agentnexus-macos-arm64/agentnexus
-            else
-              BIN=./dist/agentnexus-macos-x64/agentnexus
-            fi
-          else
-            BIN=./dist/agentnexus-linux-x64/agentnexus
-          fi
-          export AGENTNEXUS_HOME="$(mktemp -d)"
-          "$BIN" serve --port "$PORT" --no-auth >server.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-          if ! node scripts/probe_backend.mjs --port "$PORT"; then
-            echo "::error::probe smoke test failed"
-            tail -n 40 server.log || true
-            exit 1
-          fi
-
-      - name: Smoke test a packaged turn
+          test "$(node -p process.arch)" = "$(echo '${{ matrix.target }}' | cut -d- -f2)"
+          version=$(node -p "require('./desktop/package.json').version")
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4 squashfs-tools xvfb dbus-x11
+      - run: npm --prefix desktop ci
+      - run: go -C mygo-desktop vet ./...
+      - name: Build and launch MyGo packages
         shell: bash
         run: |
           set -euo pipefail
-          PORT=18798
-          STUB_PORT=18801
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            BIN=./dist/agentnexus-windows-x64/agentnexus.exe
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            if [ "$(uname -m)" = "arm64" ]; then
-              BIN=./dist/agentnexus-macos-arm64/agentnexus
-            else
-              BIN=./dist/agentnexus-macos-x64/agentnexus
-            fi
+          if [[ "$RUNNER_OS" = Linux ]]; then
+            dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 npm --prefix desktop run build
           else
-            BIN=./dist/agentnexus-linux-x64/agentnexus
+            npm --prefix desktop run build
           fi
+      - run: go -C mygo-desktop test -count=1 ./...
+      - name: Smoke test packaged backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=./mygo-desktop/build/agentnexus
+          if [[ "$RUNNER_OS" = Windows ]]; then bin=$bin.exe; fi
           export AGENTNEXUS_HOME="$(mktemp -d)"
-          export AGENTNEXUS_LLM_API_KEY=sk-stub
-          export AGENTNEXUS_LLM_BASE_URL="http://127.0.0.1:$STUB_PORT/v1"
+          export AGENTNEXUS_LLM_API_KEY=local-stub
+          export AGENTNEXUS_LLM_BASE_URL=http://127.0.0.1:18801/v1
           export AGENTNEXUS_LLM_MODEL_ID=stub-model
-          node scripts/smoke_provider.mjs --port "$STUB_PORT" >stub.log 2>&1 &
-          STUB_PID=$!
-          "$BIN" serve --port "$PORT" --no-auth >turn.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" "$STUB_PID" 2>/dev/null || true' EXIT
-          if node scripts/smoke_turn.mjs --port "$PORT"; then
-            echo "packaged turn smoke test passed"
-          else
-            tail -n 40 turn.log || true
-            tail -n 20 stub.log || true
-            exit 1
-          fi
-
-  release:
-    needs: [build-backend, build-desktop, smoke-test]
+          node scripts/smoke_provider.mjs --port 18801 >stub.log 2>&1 &
+          stub=$!
+          "$bin" serve --port 18798 --no-auth >turn.log 2>&1 &
+          service=$!
+          trap 'kill "$service" "$stub" 2>/dev/null || true' EXIT
+          node scripts/smoke_turn.mjs --port 18798
+      - name: Verify liveness without a provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=./mygo-desktop/build/agentnexus
+          if [[ "$RUNNER_OS" = Windows ]]; then bin=$bin.exe; fi
+          export AGENTNEXUS_HOME="$(mktemp -d)"
+          "$bin" serve --port 18799 --no-auth >probe.log 2>&1 &
+          service=$!
+          trap 'kill "$service" 2>/dev/null || true' EXIT
+          node scripts/probe_backend.mjs --port 18799
+      - if: runner.os == 'Windows'
+        run: |
+          node mygo-desktop/smoke.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node mygo-desktop/smoke.mjs --crash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            mygo-desktop/build/packages/*.exe
+            mygo-desktop/build/packages/*.dmg
+            mygo-desktop/build/packages/*.AppImage
+            mygo-desktop/build/packages/*.deb
+  verify:
+    needs: desktop
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-      - name: List release files
-        run: find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name 'agentnexus*' \) ! -path '*/node_modules/*' | sort
-      - name: Generate SHA256 checksums
-        run: |
-          cd backend-ubuntu-latest || true
-          cd ..
-          find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name 'agentnexus*' \) \
-            ! -path '*/node_modules/*' ! -name 'SHA256SUMS.txt' \
-            -exec sha256sum {} \; > SHA256SUMS.txt
-          echo "=== Checksums ==="
-          cat SHA256SUMS.txt
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
         with:
-          files: |
-            desktop-*/*
-            SHA256SUMS.txt
-          generate_release_notes: true
+          pattern: desktop-*
+          merge-multiple: true
+          path: packages
+      - name: Require all five packages and record checksums
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./desktop/package.json').version")
+          cd packages
+          test "$(find . -type f | wc -l)" -eq 5
+          sha256sum "AgentNexus.Setup.$version.exe" "AgentNexus-$version.dmg" "AgentNexus-$version-arm64.dmg" "AgentNexus-$version.AppImage" "agentnexus-desktop_${version}_amd64.deb" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-desktop
+          path: packages/*
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-desktop
+          path: packages
+      - name: Publish verified MyGo installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd packages && sha256sum -c SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file mygo-desktop/RELEASE.md --generate-notes packages/*

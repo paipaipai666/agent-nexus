@@ -1,6 +1,6 @@
 {
   "name": "agentnexus-desktop",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "AgentNexus Desktop — local AI agent framework GUI",
   "homepage": "https://github.com/paipaipai666/agent-nexus",
   "author": {
@@ -11,7 +11,8 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:backend && tsc && vite build && electron-builder",
+    "build": "tsc --noEmit && node ../mygo-desktop/build.mjs && node ../mygo-desktop/package.mjs",
+    "mygo:dev": "node ../mygo-desktop/build.mjs --run",
     "preview": "vite preview",
     "electron:dev": "npm run build:backend && vite --mode electron",
     "test": "vitest run",

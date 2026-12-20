@@ -1,0 +1,17 @@
+appId: com.agentnexus.desktop
+productName: AgentNexus
+icon: public/agentnexus-mark.png
+directories:
+  output: ../mygo-desktop/build/packages
+win:
+  target: nsis
+  artifactName: AgentNexus.Setup.${version}.exe
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  packElevateHelper: false
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
