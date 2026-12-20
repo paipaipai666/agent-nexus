@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -31,14 +32,28 @@ func shutdownOnEOF(parent io.Reader, server *http.Server) {
 	_ = server.Shutdown(context.Background())
 }
 
+func desktopHandler(next http.Handler, token string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		socket := strings.HasPrefix(r.URL.Path, "/api/ws/agent/") && r.URL.Query().Get("api_key") == token
+		if r.URL.Path != "/alive" && !socket && r.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func newServeCommand() *cobra.Command {
 	var port int
 	var host string
-	var noAuth, exitOnEOF bool
+	var noAuth, exitOnEOF, desktop bool
 	command := &cobra.Command{
 		Use:   "serve",
 		Short: "启动桌面 GUI 的 HTTP/WebSocket API 服务。",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if desktop && noAuth {
+				return fmt.Errorf("--desktop requires authentication")
+			}
 			listener, boundPort, err := listenBackend(host, port)
 			if err != nil {
 				return err
@@ -65,6 +80,9 @@ func newServeCommand() *cobra.Command {
 			}
 			handler := server.New(runtime, host, boundPort, token)
 			httpServer := &http.Server{Addr: listener.Addr().String(), Handler: handler.Handler()}
+			if desktop {
+				httpServer.Handler = desktopHandler(httpServer.Handler, token)
+			}
 			if exitOnEOF {
 				go shutdownOnEOF(cmd.InOrStdin(), httpServer)
 			}
@@ -85,6 +103,7 @@ func newServeCommand() *cobra.Command {
 			return nil
 		},
 	}
+	command.Flags().BoolVar(&desktop, "desktop", false, "仅允许已认证的桌面服务请求和存活探测")
 	command.Flags().BoolVar(&exitOnEOF, "exit-on-stdin-close", false, "父进程关闭输入管道后退出")
 	command.Flags().IntVar(&port, "port", 18765, "监听端口")
 	command.Flags().StringVar(&host, "host", "127.0.0.1", "监听地址")

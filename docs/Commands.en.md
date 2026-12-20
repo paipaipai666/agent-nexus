@@ -21,6 +21,7 @@ The Cobra command tree has 20 top-level commands: 10 direct commands, 8 subcomma
 | `nexus tui` | Launch the terminal chat UI |
 | `nexus --continue[=<session_id>]` | Resume the latest or a specific TUI session in this directory |
 | `nexus serve [--host H] [--port N] [--no-auth]` | Start the HTTP/WebSocket API server; defaults to `127.0.0.1:18765`; `--no-auth` disables WebSocket token validation |
+| `nexus serve --desktop --port 0 --exit-on-stdin-close` | Desktop host mode binds an available port, requires a bearer token for HTTP except `/alive`, accepts `api_key` on WebSocket connections and exits on stdin EOF. Incompatible with `--no-auth` |
 | `nexus stats [-d N]` | Token cost statistics; default last 7 days |
 | `nexus audit [-n N] [-t TOOL]` | Tool audit log; default 20 entries |
 | `nexus health` | System health checks (LLM/MCP/Memory/Disk) |

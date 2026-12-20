@@ -36,4 +36,4 @@ rtk node mygo-desktop/smoke.mjs --crash
 
 ## 宿主行为
 
-宿主只允许一个实例。Go 后端在回环地址绑定动态端口，桌面页面通过同源路径访问 HTTP，WebSocket 使用每次启动随机生成的令牌。窗口退出时宿主请求服务关闭，后端也监听父进程的输入管道。Windows 额外使用 Job Object。Windows 默认保留 GPU 加速并关闭 Skia Graphite，设置 `AGENTNEXUS_MYGO_SYSTEM_RENDERER=1` 可恢复系统默认路径。已有 WebView2 特性参数时保留调用方配置。
+宿主只允许一个实例。Go 后端在回环地址绑定动态端口，桌面页面通过同源路径访问 HTTP。除 `/alive` 外，宿主会为 HTTP 请求附加 Bearer 令牌，WebSocket 使用 `api_key`，令牌在每次启动后端时重新生成。窗口退出时宿主请求服务关闭，后端也监听父进程的输入管道。Windows 额外使用 Job Object。Windows 默认保留 GPU 加速并关闭 Skia Graphite，设置 `AGENTNEXUS_MYGO_SYSTEM_RENDERER=1` 可恢复系统默认路径。已有 WebView2 特性参数时保留调用方配置。

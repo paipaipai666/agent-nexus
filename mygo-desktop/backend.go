@@ -53,6 +53,7 @@ func (p *child) request(method, path string) bool {
 	if err != nil {
 		return false
 	}
+	req.Header.Set("Authorization", "Bearer "+p.Token)
 	res, err := localClient.Do(req)
 	if err != nil {
 		return false
@@ -103,7 +104,7 @@ func (b *Backend) start() (Connection, error) {
 	if b.closed {
 		return Connection{}, errors.New("窗口正在关闭")
 	}
-	cmd := exec.Command(b.binary, "serve", "--host", "127.0.0.1", "--port", "0", "--exit-on-stdin-close")
+	cmd := exec.Command(b.binary, "serve", "--host", "127.0.0.1", "--port", "0", "--desktop", "--exit-on-stdin-close")
 	cmd.Dir = b.home
 	cmd.Env = b.env
 	cmd.Stderr = os.Stderr
@@ -202,6 +203,7 @@ func (b *Backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Transport: localTransport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(&url.URL{Scheme: "http", Host: p.address()})
+			pr.Out.Header.Set("Authorization", "Bearer "+p.Token)
 			pr.Out.Header.Del("Cookie")
 		},
 	}

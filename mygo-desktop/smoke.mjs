@@ -156,7 +156,11 @@ try {
   await expect(input).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('[data-attachment-drop] + span[aria-hidden="true"]')).toHaveCount(0)
   console.log('First turn complete, composer pulse stopped')
-  const stopped = await fetch(`http://127.0.0.1:${initial.port}/api/runtime/shutdown`, { method: 'POST', signal: AbortSignal.timeout(3000) })
+  const endpoint = `http://127.0.0.1:${initial.port}/api/runtime/shutdown`
+  const denied = await fetch(endpoint, { method: 'POST', signal: AbortSignal.timeout(3000) })
+  assert.equal(denied.status, 401)
+  const authorization = async () => `Bearer ${await page.evaluate(() => new URL(window.electronAPI.transport.socketURL('/')).searchParams.get('api_key'))}`
+  const stopped = await fetch(endpoint, { method: 'POST', headers: { Authorization: await authorization() }, signal: AbortSignal.timeout(3000) })
   assert.ok(stopped.ok)
   await expect.poll(() => alive(initial.port)).toBe(false)
   const restart = page.getByRole('button', { name: '重启后端' })
@@ -177,13 +181,14 @@ try {
   await page.getByRole('button', { name: '发送消息', exact: true }).click()
   await expect(page.getByText('重启成功', { exact: true })).toBeVisible({ timeout: 20000 })
   if (process.argv.includes('--crash')) {
+    const auth = await authorization()
     app.kill()
     await exited
     try {
       await expect.poll(() => alive(restarted.port)).toBe(false)
     } finally {
       if (await alive(restarted.port)) {
-        await fetch(`http://127.0.0.1:${restarted.port}/api/runtime/shutdown`, { method: 'POST', signal: AbortSignal.timeout(3000) })
+        await fetch(`http://127.0.0.1:${restarted.port}/api/runtime/shutdown`, { method: 'POST', headers: { Authorization: auth }, signal: AbortSignal.timeout(3000) })
       }
     }
   } else {

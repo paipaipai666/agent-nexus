@@ -21,6 +21,7 @@ Cobra 命令树包含 20 个顶层命令：10 个直接命令、8 个子命令�
 | `nexus tui` | 启动终端聊天界面 |
 | `nexus --continue[=<session_id>]` | 恢复当前目录最近或指定的 TUI 会话 |
 | `nexus serve [--host H] [--port N] [--no-auth]` | 启动 HTTP/WebSocket API 服务，默认 `127.0.0.1:18765`；`--no-auth` 关闭 WebSocket token 校验 |
+| `nexus serve --desktop --port 0 --exit-on-stdin-close` | 供桌面宿主调用。系统分配端口，除 `/alive` 外的 HTTP 请求需 Bearer 令牌，WebSocket 使用 `api_key`，父进程关闭输入管道后退出。禁止与 `--no-auth` 合用 |
 | `nexus stats [-d N]` | Token 成本统计，默认最近 7 天 |
 | `nexus audit [-n N] [-t TOOL]` | 工具审计日志，默认 20 条 |
 | `nexus health` | 系统健康检查（LLM/MCP/Memory/磁盘） |
