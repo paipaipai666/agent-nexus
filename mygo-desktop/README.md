@@ -6,7 +6,7 @@
 
 - Windows 10/11 x64 需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。先关闭旧版，再运行 Setup。Windows 安装包没有发布者数字签名。
 - macOS 13+ 使用系统 WKWebView。Apple Silicon 选 arm64 DMG，Intel 选无架构后缀的 DMG。应用仅使用 ad hoc 签名，未经 Apple 公证，系统安全策略可能阻止运行。
-- Linux x64 需要 GTK 4.14+ 和 WebKitGTK 6.0。Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`。AppImage 同样依赖这些系统库，下载后需要 `chmod +x`。构建 AppImage 还需要 `squashfs-tools`、`curl` 和网络连接。
+- Linux x64 需要 GTK 4.14+ 和 WebKitGTK 6.0。Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`。限制非特权用户命名空间的系统优先使用 deb，内附限定到安装路径的 AppArmor 规则，便于 WebKit 启动沙箱。这类系统可能阻止 AppImage 启动。AppImage 同样依赖这些系统库，下载后需要 `chmod +x`。构建 AppImage 还需要 `squashfs-tools`、`curl` 和网络连接。
 
 升级前退出所有 AgentNexus 桌面和服务进程。备份整个 `~/.agentnexus`（自定义时为 `AGENTNEXUS_HOME`）和旧桌面配置目录，包括外部配置中另行指定的数据库与附件。Windows 的桌面配置根目录为 `%APPDATA%`，macOS 为 `~/Library/Application Support`，Linux 为 `$XDG_CONFIG_HOME` 或 `~/.config`。旧目录名为 `AgentNexus` 或 `agentnexus-desktop`。
 

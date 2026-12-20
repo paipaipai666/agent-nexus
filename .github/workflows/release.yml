@@ -99,9 +99,16 @@ jobs:
       - name: Install, upgrade, launch and uninstall on Windows
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $setup = (Get-ChildItem mygo-desktop/build/packages/*.exe -File).FullName
           $dir = Join-Path $env:RUNNER_TEMP 'AgentNexusTest'
+          $previous = Join-Path $env:RUNNER_TEMP 'AgentNexus.Setup.0.2.19.exe'
+          gh release download v0.2.19 --pattern 'AgentNexus.Setup.0.2.19.exe' --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne '5034738b4e9844ab7e5eaa83edaeb23c6cadf49f2e82a3c13972081d12533576') { throw 'Unexpected legacy installer' }
+          $legacy = Start-Process -FilePath $previous -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($legacy.ExitCode -ne 0 -or !(Test-Path "$dir/resources/app.asar")) { throw 'Legacy installation failed' }
           foreach ($pass in 1..2) {
             $proc = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw "Setup failed on pass $pass" }
@@ -168,3 +175,6 @@ jobs:
           set -euo pipefail
           (cd packages && sha256sum -c SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file mygo-desktop/RELEASE.md --generate-notes packages/*
+          gh release download "$GITHUB_REF_NAME" --dir published
+          cmp packages/SHA256SUMS.txt published/SHA256SUMS.txt
+          (cd published && sha256sum -c SHA256SUMS.txt)

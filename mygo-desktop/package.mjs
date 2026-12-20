@@ -106,7 +106,7 @@ fi
   const bytes = readFileSync(runtime)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46')
   const squash = join(workspace, 'filesystem')
-  run('mksquashfs', [appdir, squash, '-root-owned', '-noappend', '-comp', 'xz'])
+  run('mksquashfs', [appdir, squash, '-root-owned', '-noappend', '-comp', 'zstd'])
   const image = join(output, `AgentNexus-${version}.AppImage`)
   writeFileSync(image, Buffer.concat([bytes, readFileSync(squash)]), { mode: 0o755 })
   run(image, ['--appimage-extract'], { cwd: workspace })
