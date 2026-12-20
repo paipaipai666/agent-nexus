@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { OrbState } from 'thinking-orbs'
 
+export const isDesktopBuild = import.meta.env.MODE === 'mygo' || import.meta.env.ELECTRON === '1'
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'

@@ -11,7 +11,7 @@ import { useProjects, pickAndAddProject, workspaceKey } from '../services/projec
 import { useChatDraft, clearChatDraft, getChatDraft, saveChatDraft } from '../services/chatDrafts'
 import InlineNotice from '../components/InlineNotice'
 import { transformHistoryPage } from '../utils/historyTransform'
-import { usePrefersReducedMotion } from '../utils/effects'
+import { isDesktopBuild, usePrefersReducedMotion } from '../utils/effects'
 import { useSession, type Message } from '../components/session/SessionProvider'
 import { useTheme } from '../components/theme/ThemeProvider'
 import InfoPanel from '../components/layout/InfoPanel'
@@ -27,6 +27,7 @@ import ProviderSetupCard from '../components/setup/ProviderSetupCard'
 import { PLAN_REVIEW_MARKER } from '../services/approvals'
 import { useChatCheckpoints } from '../hooks/useChatCheckpoints'
 
+const emptyMessages: Message[] = []
 let didAutoRestoreLastSession = false
 
 type SkillInfo = { id: string; display_name: string; description: string; enabled: boolean }
@@ -198,6 +199,28 @@ const STARTERS = [
   },
 ]
 
+function ComposerFrame({ active, theme, children }: {
+  active: boolean
+  theme: 'light' | 'dark'
+  children: React.ReactNode
+}) {
+  const style = { maxWidth: 720, margin: '0 auto' }
+  if (isDesktopBuild) {
+    return (
+      <div className="relative" style={style}>
+        {children}
+        {active && <span aria-hidden="true" className="pointer-events-none absolute inset-0 animate-pulse"
+          style={{ border: '1px solid var(--accent)', borderRadius: 'var(--radius-xl)' }} />}
+      </div>
+    )
+  }
+  return (
+    <BorderBeam size="md" theme={theme} active={active} strength={0.85} borderRadius={12} style={style}>
+      {children}
+    </BorderBeam>
+  )
+}
+
 export default function ChatPage() {
   const { sessionId: routeSessionId } = useParams<{ sessionId?: string }>()
   const location = useLocation()
@@ -216,12 +239,13 @@ export default function ChatPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const pinnedToBottom = useRef(true)
+  const positionedSession = useRef<string | null>(null)
   const submitting = useRef<object | null>(null)
   const [creatingSession, setCreatingSession] = useState(false)
   const [hasNewContent, setHasNewContent] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
-  const [restoreState, setRestoreState] = useState<{ kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; message: string }>({ kind: 'idle' })
+  const [restoreState, setRestoreState] = useState<{ kind: 'idle'; sessionId?: string } | { kind: 'loading' } | { kind: 'failed'; message: string }>({ kind: 'idle' })
   const [literalMessage, setLiteralMessage] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [commandNotice, setCommandNotice] = useState<{ tone: 'info' | 'error'; message: string } | null>(null)
@@ -239,9 +263,13 @@ export default function ChatPage() {
 
   const {
     sessionId, cwd, runtimeStatus: sessionRuntimeStatus, setSessionId: setGlobalSessionId, setRuntimeInfo, setCwd, setToolCount, setTodoCount,
-    messages, setMessages, historyBefore, applyHistoryPage, isRunning, pendingSubmission, stopState, confirmRequest,
+    messages: sessionMessages, setMessages, historyBefore: sessionBefore, applyHistoryPage, isRunning, pendingSubmission, stopState, confirmRequest,
     sendMessage, cancelRun, confirmToolCall, queueMessage, animatedIds, incrementMsgCounter, resetForSessionSwitch, getLiveSessionState,
   } = useSession()
+  const restored = restoreState.kind === 'idle' && restoreState.sessionId === routeSessionId
+  const activeSession = restored && sessionId && sessionId === routeSessionId ? sessionId : null
+  const messages = activeSession ? sessionMessages : emptyMessages
+  const historyBefore = activeSession ? sessionBefore : undefined
   const runtimeStatus = sessionId ? sessionRuntimeStatus : defaultRuntimeStatus
   const [llmReady, setLlmReady] = useState<boolean | null>(null)
   const [connectedModel, setConnectedModel] = useState<string | null>(null)
@@ -355,7 +383,6 @@ export default function ChatPage() {
     }
   }, [getLiveSessionState, applyHistoryPage])
 
-  const activeSession = sessionId && sessionId === routeSessionId ? sessionId : null
   const { status: versionStatus, checkpoints, open: showCheckpoints, setOpen: setShowCheckpoints, busy: versionBusy, move } =
     useChatCheckpoints(activeSession, isRunning, loadAndDisplayMessages, setActionNotice)
 
@@ -404,6 +431,7 @@ export default function ChatPage() {
 
   const initNew = useCallback((sid: string) => {
     currentSessionIdRef.current = sid
+    setRestoreState({ kind: 'idle', sessionId: sid })
     setGlobalSessionId(sid)
     applyHistoryPage(sid, { messages: [] })
   }, [setGlobalSessionId, applyHistoryPage])
@@ -430,7 +458,7 @@ export default function ChatPage() {
           if (cancelled) return
           if (restored === false || session_id !== routeSessionId) throw new Error('请求的会话未能恢复，请检查会话列表')
           currentSessionIdRef.current = session_id
-          setRestoreState({ kind: 'idle' })
+          setRestoreState({ kind: 'idle', sessionId: session_id })
           initRestore(session_id)
         })
         .catch(error => { if (!cancelled) setRestoreState({ kind: 'failed', message: `恢复会话失败：${errMsg(error) ?? '请检查后端连接'}。草稿已保留。` }) })
@@ -453,8 +481,20 @@ export default function ChatPage() {
   }, [routeSessionId, restoreAttempt])
 
   useLayoutEffect(() => {
+    if (!activeSession || !messages.length) {
+      positionedSession.current = null
+      return
+    }
     const anchor = historyAnchor.current
     const container = scrollContainerRef.current
+    if (container && positionedSession.current !== activeSession) {
+      positionedSession.current = activeSession
+      historyAnchor.current = null
+      pinnedToBottom.current = true
+      setHasNewContent(false)
+      container.scrollTop = container.scrollHeight
+      return
+    }
     if (anchor && container && anchor.sid === currentSessionIdRef.current) {
       historyAnchor.current = null
       pinnedToBottom.current = false
@@ -463,7 +503,7 @@ export default function ChatPage() {
     }
     if (pinnedToBottom.current) scrollToBottom()
     else setHasNewContent(true)
-  }, [messages, scrollToBottom])
+  }, [activeSession, messages, scrollToBottom])
 
   const addSys = useCallback((content: string) => {
     if (!currentSessionIdRef.current) { setActionNotice(content); return }
@@ -564,7 +604,7 @@ export default function ChatPage() {
   }
 
   const handleSend = async (asMessage = false) => {
-    if (restoreState.kind !== 'idle') return
+    if (!restored) return
     if (submitting.current) return
     const sourceDraft = getChatDraft(draftKey)
     const generation = sendGeneration.current
@@ -718,14 +758,17 @@ export default function ChatPage() {
             </button>
           </div>
         )}
-        {messages.length === 0 && !historyBefore && (
+        {restored && messages.length === 0 && !historyBefore && (
           <div className="flex flex-col items-center justify-center h-full gap-6 animate-empty-in px-6">
             <div className="text-center">
               <h1
                 className="text-[27px] font-semibold mb-3"
                 style={{ letterSpacing: '-0.025em' }}
               >
-                <span className="metal-heading">今天要完成什么？</span>
+                <span
+                  className="metal-heading"
+                  style={isDesktopBuild ? { animationIterationCount: 1, animationDuration: '2s' } : undefined}
+                >今天要完成什么？</span>
               </h1>
               {!hasSession && !selectedProject && <button type="button" onClick={handleWorkspacePick} className="btn-primary inline-flex items-center gap-2 px-3 py-2">
                 <FolderOpen size={16} aria-hidden="true" />
@@ -790,7 +833,7 @@ export default function ChatPage() {
             }
           }
           return groups.map((g) => g.kind === 'msg' ? (
-            <MessageBubble key={g.msg.id} msg={g.msg} animatedIds={animatedIds} />
+            <MessageBubble key={g.msg.id} msg={g.msg} animatedIds={animatedIds.has(g.msg.id) ? undefined : animatedIds} />
           ) : (
             <ToolGroup
               key={g.msgs[0].id}
@@ -799,7 +842,7 @@ export default function ChatPage() {
             />
           ))
         })()}
-        <RunResultPanel sessionId={routeSessionId} />
+        <RunResultPanel sessionId={activeSession} />
         <div ref={messagesEndRef} />
       </div>
       {hasNewContent && <button type="button" className="absolute bottom-3 left-1/2 -translate-x-1/2 btn-primary text-sm"
@@ -916,14 +959,7 @@ export default function ChatPage() {
             })()}
           </div>
         )}
-        <BorderBeam
-          size="md"
-          theme={theme}
-          active={isRunning && !reducedMotion}
-          strength={0.85}
-          borderRadius={12}
-          style={{ maxWidth: 720, margin: '0 auto' }}
-        >
+        <ComposerFrame theme={theme} active={isRunning && !reducedMotion}>
         <div
           className="transition-all"
           style={{
@@ -937,6 +973,7 @@ export default function ChatPage() {
           }}
           onDragOver={e => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
+          data-attachment-drop
           onDrop={handleDrop}
           onFocusCapture={e => { e.currentTarget.style.borderColor = 'var(--accent-ring)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--accent-glow), var(--shadow-float)' }}
           onBlurCapture={e => { e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.boxShadow = 'var(--shadow-float)' }}
@@ -1038,7 +1075,7 @@ export default function ChatPage() {
                 onClick={() => handleSend()}
                 aria-label="发送消息"
                 title="发送消息（Enter）；换行（Shift+Enter）"
-                disabled={!!pendingSubmission || restoreState.kind !== 'idle' || creatingSession || (!input.trim() && attachments.length === 0)}
+                disabled={!!pendingSubmission || !restored || creatingSession || (!input.trim() && attachments.length === 0)}
                 className="w-8 h-8 flex items-center justify-center rounded-lg transition-all shrink-0 disabled:opacity-60"
                 style={{
                   background: 'var(--accent)',
@@ -1084,7 +1121,7 @@ export default function ChatPage() {
             </div>
           </div>
         </div>
-        </BorderBeam>
+        </ComposerFrame>
       </div>
 
       {}

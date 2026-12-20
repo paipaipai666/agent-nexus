@@ -1,3 +1,15 @@
+const STARTUP_POLL_MS = 75
+const STARTUP_TIMEOUT_MS = 120_000
+
+export async function waitForBackend(alive: () => boolean, healthy: () => Promise<boolean>): Promise<boolean> {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS
+  while (alive() && Date.now() < deadline) {
+    if (await healthy()) return alive()
+    await new Promise(resolve => setTimeout(resolve, STARTUP_POLL_MS))
+  }
+  return false
+}
+
 interface BackendActions {
   healthy: () => Promise<boolean>
   stop: () => Promise<void>

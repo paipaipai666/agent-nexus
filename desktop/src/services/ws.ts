@@ -33,7 +33,7 @@ class WebSocketPool {
     conn.runId = existing?.runId ?? null
     this.connections.set(sessionId, conn)
 
-    let url = `${this.baseUrl}/api/ws/agent/${sessionId}`
+    let path = `/api/ws/agent/${sessionId}`
     const params: string[] = []
     if (options?.resumeFrom != null && options.resumeFrom > 0) {
       params.push(`resumeFrom=${options.resumeFrom}`)
@@ -43,8 +43,9 @@ class WebSocketPool {
       params.push(`resumeEventsFrom=${prevEventSeq}`)
     }
     if (params.length > 0) {
-      url += `?${params.join('&')}`
+      path += `?${params.join('&')}`
     }
+    const url = window.electronAPI?.transport?.socketURL(path) ?? `${this.baseUrl}${path}`
     conn.ws = new WebSocket(url)
 
     conn.ws.onopen = () => {

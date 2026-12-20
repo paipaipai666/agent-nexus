@@ -22,15 +22,17 @@ function completion(): string {
   })
 }
 
-function stream(): string {
+function stream(): string[] {
   const chunks = [
     { id: 'stub-completion', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: 'stub-model', choices: [{ index: 0, delta: { role: 'assistant', content: ANSWER }, finish_reason: null }] },
     { id: 'stub-completion', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model: 'stub-model', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
   ]
-  return chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n'
+  return [...chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n']
 }
 
-async function startStub(): Promise<{ url: string; close: () => Promise<void> }> {
+async function startStub(): Promise<{ url: string; finishReply: () => void; close: () => Promise<void> }> {
+  let finishReply!: () => void
+  const released = new Promise<void>(resolve => { finishReply = resolve })
   const server = http.createServer((request, response) => {
     if (request.method === 'GET' && request.url?.endsWith('/models')) {
       response.writeHead(200, { 'Content-Type': 'application/json' })
@@ -45,7 +47,9 @@ async function startStub(): Promise<{ url: string; close: () => Promise<void> }>
       try { payload = JSON.parse(raw) as Record<string, unknown> } catch { payload = {} }
       if (payload.stream) {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
-        response.end(stream())
+        const [first, ...rest] = stream()
+        response.write(first)
+        void released.then(() => response.end(rest.join('')))
       } else {
         response.writeHead(200, { 'Content-Type': 'application/json' })
         response.end(completion())
@@ -60,6 +64,7 @@ async function startStub(): Promise<{ url: string; close: () => Promise<void> }>
   const port = typeof address === 'object' && address ? address.port : 0
   return {
     url: `http://127.0.0.1:${port}/v1`,
+    finishReply,
     close: () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
   }
 }
@@ -112,12 +117,39 @@ test('real Electron renderer completes a turn against the real Go backend', asyn
         return 0
       }
     }, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(200)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const newChat = page.getByRole('button', { name: '新建聊天', exact: true })
+    const beam = page.locator('[data-beam]').filter({ has: newChat })
+    const settled = () => expect.poll(() => beam.evaluate(el => !el.matches('[data-active], [data-fading]'))).toBe(true)
+    await expect(newChat).toBeVisible()
+    await settled()
+    await newChat.focus()
+    await expect(beam).toHaveAttribute('data-active', '')
+    await settled()
+    await expect(newChat).toBeFocused()
     await page.getByRole('button', { name: '打开项目文件夹', exact: true }).click()
     await expect(page.getByRole('button', { name: `更换项目文件夹 ${workspace}` })).toBeVisible()
     await input.fill('你好，做个自我介绍')
     await page.getByRole('button', { name: '发送消息', exact: true }).click()
+    const border = page.locator('[data-attachment-drop] + span[aria-hidden="true"]')
+    try {
+      await expect(input).toHaveAttribute('aria-busy', 'true', { timeout: 20_000 })
+      await expect(border).toBeVisible()
+      await expect(border).toHaveCSS('pointer-events', 'none')
+      await input.focus()
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await expect(border).toHaveCount(0)
+      await expect(input).toBeFocused()
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(border).toBeVisible()
+    } finally {
+      stub.finishReply()
+    }
     await expect(page.getByText(ANSWER, { exact: true })).toBeVisible({ timeout: 120_000 })
+    await expect(input).toHaveAttribute('aria-busy', 'false')
+    await expect(border).toHaveCount(0)
   } finally {
+    stub.finishReply()
     if (app) await app.close()
     await stub.close()
     fs.rmSync(home, { recursive: true, force: true })

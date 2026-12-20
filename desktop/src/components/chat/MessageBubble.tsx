@@ -4,9 +4,13 @@ import remarkGfm from 'remark-gfm'
 import { ChevronDown, ChevronRight, Paperclip } from 'lucide-react'
 import type { Message } from '../session/SessionManager'
 import { humanSize } from '../../services/api'
+import { isDesktopBuild } from '../../utils/effects'
 import { animateMessage } from '../../utils/animations'
 import { unwrapStreamingAnswer } from '../../utils/unwrapAnswer'
 import ToolCard from './ToolCard'
+
+const AnswerMarkdown = isDesktopBuild ? React.memo(ReactMarkdown) : ReactMarkdown
+const answerPlugins = [remarkGfm]
 
 function Collapsible({ header, children, defaultExpanded = false, className = '' }: {
   header: React.ReactNode
@@ -34,15 +38,15 @@ function Collapsible({ header, children, defaultExpanded = false, className = ''
   )
 }
 
-const MessageBubble = React.memo(function MessageBubble({ msg, animatedIds }: { msg: Message; animatedIds: Set<string> }) {
+const MessageBubble = React.memo(function MessageBubble({ msg, animatedIds }: { msg: Message; animatedIds?: Set<string> }) {
   return (
     <div
-      ref={(el) => {
+      ref={animatedIds ? (el) => {
         if (el && !animatedIds.has(msg.id)) {
           animatedIds.add(msg.id)
           animateMessage(el, msg.role)
         }
-      }}
+      } : undefined}
       className="py-3"
     >
       <div className="max-w-3xl mx-auto px-6">
@@ -108,9 +112,9 @@ const MessageBubble = React.memo(function MessageBubble({ msg, animatedIds }: { 
           </Collapsible>
         ) : (
           <div className="markdown-body">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            <AnswerMarkdown remarkPlugins={answerPlugins}>
               {unwrapStreamingAnswer(msg.content)}
-            </ReactMarkdown>
+            </AnswerMarkdown>
           </div>
         )}
       </div>

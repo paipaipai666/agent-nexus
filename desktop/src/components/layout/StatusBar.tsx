@@ -1,10 +1,13 @@
 import { useSession } from '../session/SessionProvider'
 import { Folder, Wrench, ListTodo } from 'lucide-react'
+import { isDesktopBuild } from '../../utils/effects'
 import ContextMeter from './ContextMeter'
 
 export default function StatusBar() {
   const { sessionId, connectionState, runtimeStatus, cwd, toolCount, todoCount } = useSession()
   const usage = runtimeStatus?.total_usage
+  const connecting = Boolean(sessionId) && connectionState === 'connecting'
+  const pulse = !isDesktopBuild || connecting
 
   return (
     <div
@@ -19,10 +22,10 @@ export default function StatusBar() {
     >
       <StatusItem>
         <span
-          className="w-[6px] h-[6px] rounded-full animate-pulse"
+          className={`w-[6px] h-[6px] rounded-full${pulse ? ' animate-pulse' : ''}`}
           style={{ background: connectionState === 'connected' ? 'var(--green)' : 'var(--fg-faint)' }}
         />
-        {connectionState === 'connected' ? '已连接' : sessionId && connectionState === 'connecting' ? '正在连接' : '未连接'}
+        {connectionState === 'connected' ? '已连接' : connecting ? '正在连接' : '未连接'}
       </StatusItem>
       <Sep />
 

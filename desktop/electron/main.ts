@@ -4,7 +4,7 @@ import os from 'os'
 import { spawn, ChildProcess } from 'child_process'
 import http from 'http'
 import fs from 'fs'
-import { BackendRecovery } from './backendRecovery'
+import { BackendRecovery, waitForBackend } from './backendRecovery'
 
 let mainWindow: BrowserWindow | null = null
 let backendProcess: ChildProcess | null = null
@@ -28,8 +28,6 @@ function withResolvers<T>(): { promise: Promise<T>; resolve: (value: T) => void 
 
 const BACKEND_PORT = Number(process.env.AGENTNEXUS_BACKEND_PORT) || 18765
 const ALIVE_URL = `http://127.0.0.1:${BACKEND_PORT}/alive`
-const HEALTH_CHECK_INTERVAL_MS = 500
-const HEALTH_CHECK_TIMEOUT_MS = 120_000
 
 function isDev(): boolean {
   return !!process.env.VITE_DEV_SERVER_URL
@@ -121,16 +119,6 @@ function checkLiveness(): Promise<boolean> {
   })
 }
 
-async function waitForBackend(alive: () => boolean): Promise<boolean> {
-  const deadline = Date.now() + HEALTH_CHECK_TIMEOUT_MS
-  while (Date.now() < deadline) {
-    if (!alive()) return false
-    if (await checkLiveness()) return true
-    await new Promise((r) => setTimeout(r, HEALTH_CHECK_INTERVAL_MS))
-  }
-  return false
-}
-
 function startBackend(): Promise<boolean> {
   return new Promise((resolve) => {
     const binaryPath = getBackendBinaryPath()
@@ -179,7 +167,7 @@ function startBackend(): Promise<boolean> {
       if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('backend-error', backendError)
     })
 
-    waitForBackend(() => backendProcess === child).then((ready) => {
+    waitForBackend(() => backendProcess === child, checkLiveness).then((ready) => {
       if (backendProcess !== child) { resolve(false); return }
       backendReady = ready
       if (!ready && backendProcess) {

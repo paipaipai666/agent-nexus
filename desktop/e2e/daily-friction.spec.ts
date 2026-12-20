@@ -222,6 +222,37 @@ test('多行输入自动增高，超出上限后保留完整内容', async ({ pa
   await expect(input).toHaveValue(Array.from({ length: 12 }, (_, index) => `第 ${index + 1} 行要求`).join('\n'))
 })
 
+test('分页保留阅读位置，切回缓存会话只显示一次完整历史并定位到末尾', async ({ page }) => {
+  let requests = 0
+  await page.route('**/api/memory/short/history*', route => {
+    requests++
+    const older = new URL(route.request().url()).searchParams.has('before_id')
+    const messages = Array.from({ length: 50 }, (_, index) => {
+      const id = index + (older ? 1 : 51)
+      return { id: String(id), role: id % 2 ? 'user' : 'assistant', content: `消息 ${id}`, ts: id }
+    })
+    return route.fulfill({ json: { messages, count: messages.length, has_more: !older, before_id: older ? undefined : '51' } })
+  })
+  await page.goto('/chat/long')
+  const scroll = page.getByTestId('chat-scroll')
+  const last = scroll.getByText('消息 100', { exact: true })
+  await expect(last).toBeInViewport()
+  await scroll.evaluate(el => { el.scrollTop = 0 })
+  const anchor = scroll.getByText('消息 51', { exact: true })
+  await expect(anchor).toBeInViewport()
+  const top = await anchor.evaluate(el => el.getBoundingClientRect().top)
+  await scroll.getByRole('button', { name: '加载更早的消息' }).click()
+  await expect(scroll.getByText('消息 1', { exact: true })).toBeAttached()
+  await expect.poll(() => anchor.evaluate((el, y) => Math.abs(el.getBoundingClientRect().top - y), top)).toBeLessThanOrEqual(1)
+  await openPage(page, '设置')
+  await expect(scroll).toHaveCount(0)
+  await page.goBack()
+  await expect(last).toBeInViewport()
+  await expect(scroll.getByText('消息 1', { exact: true })).toBeAttached()
+  await expect(scroll.locator('.markdown-body')).toHaveCount(50)
+  expect(requests).toBe(2)
+})
+
 test('阅读历史时保持滚动位置，用户可回到最新输出', async ({ page }) => {
   await page.getByRole('textbox', { name: '消息输入' }).fill('输出长文')
   await page.getByRole('button', { name: '发送消息', exact: true }).click()

@@ -103,7 +103,9 @@ async function renderChat(path: string, probe: ProbeState) {
         <Routes>
           <Route path="/" element={<ChatPage />} />
           <Route path="/chat/:sessionId" element={<ChatPage />} />
+          <Route path="/settings" element={<p>preferences</p>} />
         </Routes>
+        <Link to="/settings">settings</Link>
         <Probe />
         <Link to="/chat/history-a">open a</Link>
         <Link to="/chat/history-b">open b</Link>
@@ -130,7 +132,160 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('ChatPage streaming feedback', () => {
+  it.each([
+    ['production', false],
+    ['production', true],
+    ['mygo', false],
+    ['mygo', true],
+  ] as const)('keeps %s running feedback with reduced motion %s', async (mode, reduced) => {
+    vi.stubEnv('MODE', mode)
+    vi.stubEnv('ELECTRON', mode === 'production' ? '1' : undefined)
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    vi.stubGlobal('matchMedia', (query: string) => ({ ...media, matches: reduced && query.includes('prefers-reduced-motion') }))
+    vi.doMock('border-beam', () => ({
+      BorderBeam: ({ children, active, size }: import('border-beam').BorderBeamProps) => (
+        <div data-size={size} data-active={active}>{children}</div>
+      ),
+    }))
+    try {
+      mockBridge()
+      apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'live', restored: true })
+      apiOverrides.listSessionHistory = vi.fn().mockResolvedValue({ messages: [] })
+      await renderChat('/chat/live', { messages: [], isRunning: false })
+      await waitFor(() => expect(apiOverrides.listSessionHistory).toHaveBeenCalled())
+      const heading = screen.getByText('今天要完成什么？')
+      expect(heading.style.animationIterationCount).toBe('1')
+      expect(heading.style.animationDuration).toBe('2s')
+      const input = messageInput()
+      const checkFeedback = (running: boolean) => {
+        expect(messageInput()).toBe(input)
+        const beam = input.closest('[data-size]')
+        const pulse = input.closest('[data-attachment-drop]')?.parentElement?.querySelector('[aria-hidden="true"].animate-pulse')
+        expect(beam).toBeNull()
+        if (running && !reduced) expect(pulse).toHaveClass('pointer-events-none')
+        else expect(pulse).toBeNull()
+      }
+      checkFeedback(false)
+      await userEvent.click(screen.getByTestId('send-warmup'))
+      await act(async () => lastWs()._receive({ type: 'run_started', run_id: 'first' }))
+      expect(messageInput()).toHaveAttribute('aria-busy', 'true')
+      checkFeedback(true)
+      await act(async () => {
+        lastWs()._receive({ type: 'token', run_id: 'first', seq: 1, content: 'hello' })
+        lastWs()._receive({ type: 'done', session_id: 'live', run_id: 'first' })
+      })
+      checkFeedback(false)
+      expect(screen.getByTestId('chat-scroll')).toHaveTextContent('hello')
+    } finally {
+      vi.doUnmock('border-beam')
+      vi.unstubAllEnvs()
+    }
+  })
+})
+
 describe('ChatPage history', () => {
+  it('mounts cached answers only after a successful restore and keeps all previously loaded pages', async () => {
+    const markdown = await vi.importActual<typeof import('react-markdown')>('react-markdown')
+    const parse = vi.fn(markdown.default)
+    vi.doMock('react-markdown', () => ({ default: parse }))
+    try {
+      const restored = { session_id: 'history-a', restored: true }
+      apiOverrides.restoreSession = vi.fn().mockResolvedValueOnce(restored)
+        .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(restored)
+      apiOverrides.listSessionHistory = vi.fn()
+        .mockResolvedValueOnce({ messages: [{ id: '2', role: 'assistant', content: 'last' }], has_more: true, before_id: '2' })
+        .mockResolvedValueOnce({ messages: [{ id: '1', role: 'assistant', content: 'first' }] })
+      await renderChat('/chat/history-a', { messages: [], isRunning: false })
+      await userEvent.click(await screen.findByRole('button', { name: '加载更早的消息' }))
+      await screen.findByText('first')
+      await userEvent.click(screen.getByText('settings'))
+      await screen.findByText('preferences')
+      parse.mockClear()
+      await userEvent.click(screen.getByText('open a'))
+      const retry = await screen.findByRole('button', { name: '重试恢复会话' })
+      expect(parse).not.toHaveBeenCalled()
+      expect(screen.queryByText('last')).toBeNull()
+      await userEvent.click(retry)
+      expect(await screen.findByText('last')).toBeVisible()
+      expect(parse.mock.calls.map(([props]) => props?.children)).toEqual(['first', 'last'])
+      expect(apiOverrides.listSessionHistory).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.doUnmock('react-markdown')
+    }
+  })
+
+  it('does not revisit an unchanged answer when prepending an older page', async () => {
+    const unwrap = vi.fn((answer: string) => answer)
+    vi.doMock('../utils/unwrapAnswer', () => ({ unwrapStreamingAnswer: unwrap }))
+    try {
+      apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'paged', restored: true })
+      apiOverrides.listSessionHistory = vi.fn()
+        .mockResolvedValueOnce({ messages: [{ id: '2', role: 'assistant', content: 'newer' }], has_more: true, before_id: '2' })
+        .mockResolvedValueOnce({ messages: [{ id: '1', role: 'assistant', content: 'older' }] })
+      await renderChat('/chat/paged', { messages: [], isRunning: false })
+      await screen.findByText('newer')
+      unwrap.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+      await screen.findByText('older')
+      expect(unwrap.mock.calls).toEqual([['older']])
+    } finally {
+      vi.doUnmock('../utils/unwrapAnswer')
+    }
+  })
+  it.each(['production', 'mygo'])('parses only new %s history rows and still formats changing answers', async mode => {
+    vi.stubEnv('MODE', mode)
+    vi.stubEnv('ELECTRON', mode === 'production' ? '1' : undefined)
+    const markdown = await vi.importActual<typeof import('react-markdown')>('react-markdown')
+    const parse = vi.fn(markdown.default)
+    vi.doMock('react-markdown', () => ({ default: parse }))
+    try {
+      apiOverrides.restoreSession = vi.fn().mockResolvedValue({ session_id: 'paged', restored: true })
+      apiOverrides.listSessionHistory = vi.fn()
+        .mockResolvedValueOnce({ messages: [{ id: '2', role: 'assistant', content: '~~recent~~' }], has_more: true, before_id: '2' })
+        .mockResolvedValueOnce({ messages: [{ id: '1', role: 'assistant', content: '**earlier**' }] })
+      await renderChat('/chat/paged', { messages: [], isRunning: false })
+      expect((await screen.findByText('recent')).tagName).toBe('DEL')
+      parse.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: '加载更早的消息' }))
+      expect((await screen.findByText('earlier')).tagName).toBe('STRONG')
+      expect(parse.mock.calls.map(([props]) => props?.children)).toEqual(['**earlier**'])
+      await userEvent.click(screen.getByTestId('send-warmup'))
+      await act(async () => {
+        lastWs()._receive({ type: 'run_started', run_id: 'live' })
+        lastWs()._receive({ type: 'token', run_id: 'live', content: 'live' })
+      })
+      expect(await screen.findByText('live')).toBeVisible()
+      await act(async () => lastWs()._receive({ type: 'token', run_id: 'live', content: ' **update**' }))
+      expect((await screen.findByText('update')).tagName).toBe('STRONG')
+      expect(screen.getByText('recent')).toBeVisible()
+    } finally {
+      vi.doUnmock('react-markdown')
+      vi.unstubAllEnvs()
+    }
+  })
+  it('accepts native path drops only over the composer and unsubscribes on unmount', async () => {
+    let drop!: (event: { paths: string[]; x: number; y: number }) => void
+    const unsubscribe = vi.fn()
+    const statFiles = vi.fn().mockResolvedValue([{ path: 'D:\\files\\a.png', ok: true, size: 42 }])
+    mockBridge({ onFileDrop: (fn: typeof drop) => { drop = fn; return unsubscribe }, statFiles })
+    await renderChat('/', { messages: [], isRunning: false })
+    const input = messageInput()
+    const target = vi.fn().mockReturnValueOnce(document.body).mockReturnValue(input)
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: target })
+    try {
+      const event = { paths: ['D:\\files\\a.png'], x: 50, y: 60 }
+      drop(event)
+      expect(statFiles).not.toHaveBeenCalled()
+      await act(async () => drop(event))
+      expect(await screen.findByRole('button', { name: '移除附件 a.png' })).toBeInTheDocument()
+      cleanup()
+      expect(unsubscribe).toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint')
+    }
+  })
+
   it('isolates checkpoint actions and late replies across routes', async () => {
     apiOverrides.restoreSession = vi.fn(async session_id => ({ session_id, restored: true }))
     let finishStatus!: (value: unknown) => void

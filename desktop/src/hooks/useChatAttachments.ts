@@ -61,13 +61,20 @@ export function useChatAttachments(
     }
   }
 
+  useLayoutEffect(() => window.electronAPI?.onFileDrop?.(({ paths, x, y }) => {
+    if (!document.elementFromPoint(x, y)?.closest('[data-attachment-drop]')) return
+    setDragOver(false)
+    const files = paths.map(path => ({ path, name: path.split(/[\\/]/).pop() || path, size: 0 }))
+    void addFiles(files, generation.current)
+  }), [draftKey])
+
   function handleDrop(event: DragEvent) {
     event.preventDefault()
     setDragOver(false)
-    const bridge = window.electronAPI
-    if (!bridge) return
+    const getPath = window.electronAPI?.getPathForFile
+    if (!getPath) return
     const files = Array.from(event.dataTransfer.files, file => ({
-      path: bridge.getPathForFile(file), name: file.name, size: file.size,
+      path: getPath(file), name: file.name, size: file.size,
     }))
     void addFiles(files, generation.current)
   }

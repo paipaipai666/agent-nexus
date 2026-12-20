@@ -29,7 +29,7 @@ function fromHealth(health: ProbeResult | null): BackendStatus | null {
 }
 
 export async function probeBackend(port: number): Promise<BackendStatus> {
-  const base = `http://127.0.0.1:${port}`
+  const base = window.electronAPI?.transport?.httpBase ?? `http://127.0.0.1:${port}`
   const [alive, health] = await Promise.all([fetchStatus(`${base}/alive`), fetchStatus(`${base}/health`)])
   if (alive?.ok) return fromHealth(health) ?? 'degraded'
   return fromHealth(health) ?? 'offline'

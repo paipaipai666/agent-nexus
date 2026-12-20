@@ -19,6 +19,8 @@ interface FileStatResult {
 }
 
 interface ElectronAPI {
+  transport?: { httpBase: string; socketURL: (path: string) => string }
+  onFileDrop?: (listener: (drop: { paths: string[]; x: number; y: number }) => void) => () => void
   minimize: () => void
   maximize: () => void
   close: () => void
@@ -29,7 +31,7 @@ interface ElectronAPI {
   setLastProject: (path: string) => Promise<ElectronProjectStore>
   pickFiles: () => Promise<PickedFile[] | null>
   statFiles: (paths: string[]) => Promise<FileStatResult[]>
-  getPathForFile: (file: File) => string
+  getPathForFile?: (file: File) => string
 
   getBackendStatus: () => Promise<BackendStatus>
   restartBackend?: () => Promise<BackendStatus>

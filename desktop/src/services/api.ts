@@ -206,7 +206,8 @@ async function request<T>(path: string, options: RequestInit & { query?: Record<
   const headers = new Headers(optsHeaders)
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const qs = query ? `?${new URLSearchParams(query).toString()}` : ''
-  return fetchJson<T>(`${BASE_URL}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()), allowStatuses }, timeoutMs)
+  const base = window.electronAPI?.transport?.httpBase ?? BASE_URL
+  return fetchJson<T>(`${base}${path}${qs}`, { ...rest, headers: Object.fromEntries(headers.entries()), allowStatuses }, timeoutMs)
 }
 
 function requireCheckpointSession(sessionId: string, checkpoint: VersionCheckpoint) {

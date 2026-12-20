@@ -7,7 +7,7 @@ import { isUnresolvedApproval } from '../../services/approvals'
 import { useSession } from '../session/SessionProvider'
 import { useProjects, selectProject, addProject, removeProject, pickAndAddProject, workspaceKey } from '../../services/projects'
 import { useTheme } from '../theme/ThemeProvider'
-import { usePrefersReducedMotion } from '../../utils/effects'
+import { isDesktopBuild, usePrefersReducedMotion } from '../../utils/effects'
 import InlineNotice from '../InlineNotice'
 
 interface RecentSession {
@@ -50,6 +50,10 @@ export default function Sidebar() {
   const navigate = useNavigate()
   const { theme } = useTheme()
   const reducedMotion = usePrefersReducedMotion()
+  const [highlightNewChat, setHighlightNewChat] = useState(true)
+  const pulseNewChat = isDesktopBuild && !reducedMotion
+    ? () => setHighlightNewChat(true)
+    : undefined
   const { isSessionRunning, activateSession, sessions } = useSession()
   const [recentSessions, setRecentSessions] = useState<RecentSession[]>([])
   const [loading, setLoading] = useState(false)
@@ -187,13 +191,16 @@ export default function Sidebar() {
         <BorderBeam
           size="pulse-inner"
           theme={theme}
-          active={!reducedMotion}
+          active={!reducedMotion && highlightNewChat}
+          onActivate={isDesktopBuild ? () => setHighlightNewChat(false) : undefined}
           strength={0.75}
           borderRadius={8}
           style={{ display: 'block' }}
         >
           <button
             onClick={handleNewChat}
+            onPointerEnter={pulseNewChat}
+            onFocus={pulseNewChat}
             className="btn-primary w-full flex items-center justify-center gap-1.5 text-[13.5px]"
             style={{ height: 36 }}
           >

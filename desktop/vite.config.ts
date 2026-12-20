@@ -6,6 +6,7 @@ import renderer from 'vite-plugin-electron-renderer'
 import path from 'path'
 
 export default defineConfig({
+  define: { 'import.meta.env.ELECTRON': JSON.stringify('1') },
   plugins: [
     react(),
     ...(process.env.VITEST ? [] : [

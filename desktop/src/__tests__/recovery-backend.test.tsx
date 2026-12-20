@@ -1,9 +1,51 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { BackendRecovery } from '../../electron/backendRecovery'
+import { BackendRecovery, waitForBackend } from '../../electron/backendRecovery'
 import BackendRecoveryBanner from '../components/BackendRecoveryBanner'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+it('probes immediately and retries after 75 ms only until the backend is ready', async () => {
+  vi.useFakeTimers()
+  const healthy = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+  const ready = waitForBackend(() => true, healthy)
+  expect(healthy).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(74)
+  expect(healthy).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(healthy).toHaveBeenCalledTimes(2)
+  await expect(ready).resolves.toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('stops startup probes when the original process exits', async () => {
+  vi.useFakeTimers()
+  let alive = true
+  const healthy = vi.fn().mockResolvedValue(false)
+  const ready = waitForBackend(() => alive, healthy)
+  await vi.advanceTimersByTimeAsync(1)
+  alive = false
+  await vi.advanceTimersByTimeAsync(75)
+  await expect(ready).resolves.toBe(false)
+  expect(healthy).toHaveBeenCalledTimes(1)
+})
+
+it('rejects a successful probe from a process replaced while the request was pending', async () => {
+  let alive = true
+  const ready = waitForBackend(() => alive, async () => true)
+  alive = false
+  await expect(ready).resolves.toBe(false)
+})
+
+it('ends startup polling at the two minute deadline', async () => {
+  vi.useFakeTimers()
+  const healthy = vi.fn().mockResolvedValue(false)
+  const ready = waitForBackend(() => true, healthy)
+  await vi.advanceTimersByTimeAsync(120_000)
+  await expect(ready).resolves.toBe(false)
+  expect(healthy).toHaveBeenCalledTimes(1600)
+  expect(vi.getTimerCount()).toBe(0)
+})
 
 it('shares concurrent restart attempts and leaves a healthy backend running', async () => {
   let starts = 0
