@@ -4,7 +4,7 @@
 
 ## 环境搭建
 
-Go 后端是发布目标，桌面端仍使用 Electron/React。
+桌面端使用 MyGo、React 和本地 Go 后端。桌面构建需要 Go 1.27.3+ 和 Node.js 22，系统依赖见 [MyGo 构建指南](../mygo-desktop/README.md)。
 
 ```bash
 cd go
@@ -33,11 +33,10 @@ go build ./cmd/nexus ./cmd/agentnexus
 ```bash
 cd desktop
 npm run build:backend   # 当前平台 Go 后端 → desktop/backend
-npm run electron:dev    # 构建后端并启动 Electron 开发模式
+npm run mygo:dev
 npx tsc --noEmit
 npx vitest run
-npm run test:electron:real # 真实 Electron + Go 后端联调
-npm run build           # Go 后端 + Vite + electron-builder
+npm run build
 ```
 
 ## 测试目录
@@ -57,13 +56,13 @@ Go 测试使用 `t.TempDir()` 隔离数据目录，使用 `httptest` 模拟 LLM 
 
 ## 发布构建
 
-`desktop/scripts/build-backend.mjs` 用交叉编译生成 Go 后端。`electron-builder` 只复制 Go 二进制。
+`mygo-desktop/build.mjs` 构建当前平台的宿主、页面与后端。`mygo-desktop/package.mjs` 将安装包写到 `mygo-desktop/build/packages/`。Windows 仅用 electron-builder 的 NSIS 打包工具封装预构建的 MyGo 文件。
 
 CI 流程：
 
 ```
 push/PR → Go fmt/vet/test/race → desktop typecheck/unit/e2e → eval validate
-tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → smoke test
+tag v* → 各平台构建 MyGo、运行安装包验证 → 校验五个文件 → GitHub Release
 ```
 
 ## 同步清单
@@ -73,7 +72,7 @@ tag v* → 交叉编译 Windows/Linux/macOS Go 后端 → electron-builder → s
 | 新 CLI 命令 | `docs/Commands.md` |
 | 新配置项 | `docs/Configuration.md` |
 | 新 shell 后端 | `go/internal/tools/shell_native_*.go` 和对应测试 |
-| 新桌面资源 | `desktop/electron-builder.yml` 与 `desktop/scripts/build-backend.mjs` |
+| 新桌面资源 | `mygo-desktop/package.mjs` 与 `mygo-desktop/build.mjs` |
 | 新工具 | `docs/Architecture.md` 工具表 |
 
 ## 已知问题

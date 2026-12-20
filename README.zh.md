@@ -32,7 +32,7 @@ AgentNexus 提供桌面应用和终端界面。会话、记忆与执行日志保
 | **安全测试** | `go/security` 62 项测试，覆盖路径、Shell、MCP、记忆与服务端边界 | 临时或无安全测试 |
 | **可观测性** | Trace、Token 与延迟统计、漂移检测、告警规则、健康检查、审计日志 | 基础日志 |
 | **评估体系** | 内置评估器（Agent、轨迹、幻觉、代码、记忆...） | 手动或无评估 |
-| **交互方式** | TUI + 桌面端 (Electron) + API Server | 单一界面 |
+| **交互方式** | TUI + 桌面端 (MyGo) + API Server | 单一界面 |
 
 ## 功能
 
@@ -72,7 +72,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 | 🧠 [记忆系统](docs/Memory-System.md) | STM/LTM 架构、压缩金字塔、评分驱逐 |
 | 🎭 [Persona 系统](docs/Persona.md) | Agent 身份、行为原则、任务地图 |
 | ⌨️ [CLI & TUI](docs/CLI-TUI-Detailed.md) | CLI 命令、TUI 界面、快捷键 |
-| 🖥️ [应用运行时](docs/App-Runtime.md) | 桌面应用运行时、Electron 集成 |
+| 🖥️ [应用运行时](docs/App-Runtime.md) | 桌面应用运行时、MyGo 集成 |
 | ⚙️ [配置参考](docs/Configuration.md) | 全部配置项速查 |
 | ⌨️ [命令参考](docs/Commands.md) | 命令树、参数与子命令 |
 | 📊 [评估体系](docs/Evaluation.md) | 评估器、套件与指标 |
@@ -91,7 +91,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 │                        AgentNexus                                │
 ├──────────────┬──────────────┬──────────────┬────────────────────┤
 │  CLI/TUI     │  桌面端       │  API Server  │  MCP Client        │
-│  (Cobra)     │  (Electron)  │  (net/http)   │  (stdio/HTTP)      │
+│  (Cobra)     │  (MyGo)      │  (net/http)   │  (stdio/HTTP)      │
 ├──────────────┴──────────────┴──────────────┴────────────────────┤
 │                    ReAct Agent 核心                              │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────────┐        │
@@ -119,7 +119,7 @@ nexus eval agent --days 1        # 运行 Agent 质量评估
 
 **后端**: Go 1.26 · OpenAI 兼容 + Anthropic Messages 编解码 · Cobra · Bubble Tea · net/http · SQLite
 
-**桌面端**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
+**桌面端**: MyGo · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
 **测试**: Go · 28 个包 574 个测试；桌面端 · 249 个 Vitest 测试和 42 个 Playwright 测试
 

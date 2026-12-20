@@ -1,54 +1,39 @@
-# AgentNexus MyGo 验证版
+# AgentNexus Desktop
 
-这个独立 Go 模块使用 MyGo `v1.0.0-beta.14` 启动系统 WebView。它复用 `desktop/src` 和 `go/cmd/agentnexus`，保留后端进程及 HTTP、WebSocket 协议。现有 Electron 入口、CI 和发布流程保持原样。
+桌面发行版使用 MyGo `v1.0.0-beta.14` 和系统 WebView。Windows 安装器、两种 macOS DMG、Linux AppImage 和 deb 使用同一套 React 源码与本地 Go 服务。旧 Electron 入口保留用于升级对照，不进入运行包。
 
-## 在 Windows 上运行
+## 安装与升级
 
-使用 Go 1.27.3 或更高版本、Node.js、npm 和 WebView2 Runtime。在仓库根目录执行下列命令。已有 `desktop/node_modules` 时可跳过安装依赖。
+- Windows 10/11 x64 需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。先关闭旧版，再运行 Setup。Windows 安装包没有发布者数字签名。
+- macOS 13+ 使用系统 WKWebView。Apple Silicon 选 arm64 DMG，Intel 选无架构后缀的 DMG。应用仅使用 ad hoc 签名，未经 Apple 公证，系统安全策略可能阻止运行。
+- Linux x64 需要 GTK 4.14+ 和 WebKitGTK 6.0。Ubuntu 24.04 可安装 `libgtk-4-1 libwebkitgtk-6.0-4`。AppImage 同样依赖这些系统库，下载后需要 `chmod +x`。构建 AppImage 还需要 `squashfs-tools`、`curl` 和网络连接。
 
-```powershell
+升级前退出所有 AgentNexus 桌面和服务进程。备份整个 `~/.agentnexus`（自定义时为 `AGENTNEXUS_HOME`）和旧桌面配置目录，包括外部配置中另行指定的数据库与附件。Windows 的桌面配置根目录为 `%APPDATA%`，macOS 为 `~/Library/Application Support`，Linux 为 `$XDG_CONFIG_HOME` 或 `~/.config`。旧目录名为 `AgentNexus` 或 `agentnexus-desktop`。
+
+正式版沿用后端数据目录，配置、会话、记忆和追踪记录继续由同一个 Go 后端管理。请勿同时运行旧版和新版。桌面项目保存在配置根目录的 `AgentNexus MyGo/workspace.json`。新目录不存在项目文件时会导入旧项目列表，兼容单项目 `workspace` 字段。首次进入 WebView 前，从旧版 Chromium 本地存储的临时副本读取主题、强调色、面板偏好、草稿、待提交信息与恢复记录。已存在的新值优先。附件只保存引用，移动过的文件需要重新选择。导入失败时可关闭旧版后重试。旧版的 WebView 预览隔离目录不自动合并。
+
+回退前先另存新草稿，关闭应用并备份当前数据目录。重新安装先前的正式版会使用保留的旧桌面配置。若旧后端无法打开更新后的数据，先保留新数据，再从升级前备份恢复到独立目录，设置 `AGENTNEXUS_HOME` 指向该目录后启动旧版。旧备份没有升级之后的新增内容。桌面端新增草稿、主题和项目选择不会自动写回旧版。
+
+## 构建与验证
+
+使用 Go 1.27.3+ 和 Node.js 22。在仓库根目录执行下列命令。`mygo:dev` 使用 `mygo-desktop/build/development-profile`，打包检查另建临时配置。
+
+```sh
 rtk npm --prefix desktop ci
-rtk node mygo-desktop/build.mjs
-rtk .\mygo-desktop\build\mygo-desktop.exe
-```
-
-也可以直接双击 `mygo-desktop/build/mygo-desktop.exe`。请将同目录的 `agentnexus.exe` 和 `web/` 一起保留。构建只更新 `mygo-desktop/build/`，不覆盖 Electron 产物。此版本使用 MyGo 的 Go API 和已有 Vite 工具，构建无需安装 Bun 或 MyGo CLI。
-
-默认配置、项目记录、会话和数据库位于 `%APPDATA%\AgentNexus MyGo Preview`。可将 `AGENTNEXUS_MYGO_PROFILE` 设置为独立目录的绝对路径。请勿指向现有 Electron 数据目录或常用的 `.agentnexus`。首次使用请在设置中配置模型，或使用后端已有的模型环境变量。验证版仍会对选中的真实项目目录执行操作，测试时请使用临时项目。
-
-## Windows 图形路径
-
-预览版默认向 WebView2 传入 `--disable-features=SkiaGraphite`，缓解部分机器上首次回复时出现的光栅化长帧。GPU 合成和光栅化仍由运行时按设备能力启用。该 Chromium 参数可能随 WebView2 更新而变化，本机测试观察到空闲私有驻留内存增加。已经通过 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 指定 `--enable-features` 或 `--disable-features` 时，程序保留原参数，不追加此项。
-
-要对照系统默认路径，先退出预览版，在 PowerShell 中运行以下命令。回退只对本次启动生效。
-
-```powershell
-$env:AGENTNEXUS_MYGO_SYSTEM_RENDERER = '1'
-try {
-  Start-Process -FilePath .\mygo-desktop\build\mygo-desktop.exe -Wait
-} finally {
-  Remove-Item Env:AGENTNEXUS_MYGO_SYSTEM_RENDERER
-}
-```
-
-## 连接与退出
-
-前端通过 `bridge.js` 适配已有的 `window.electronAPI` 接口。HTTP 请求发往页面同源路径，桌面进程将 `/alive`、`/health` 和 `/api/` 转发给本次启动的本地服务。桌面进程保留关闭服务的权限。WebSocket 使用后端生成的随机令牌，每次重启重新获取。WebView 的原生文件拖入事件只在聊天输入区域生效。
-
-正常退出先请求关闭服务，超时后终止进程。Windows 通过 Job Object 处理桌面进程被强制终止的情况。回到 Electron 时直接使用原入口，无需转换数据。
-
-## 验证
-
-先构建，再从仓库根目录运行以下检查。Windows 的 Go 竞态检测需要可用的 C 编译器。
-
-```powershell
+rtk npm --prefix desktop run mygo:dev
+rtk npm --prefix desktop run build
 rtk go -C mygo-desktop vet ./...
 rtk go -C mygo-desktop test -race -count=1 ./...
 rtk npm --prefix desktop test
+```
+
+安装包位于 `mygo-desktop/build/packages/`。`AGENTNEXUS_MYGO_PROFILE` 指定绝对路径时，工作区与后端均使用隔离目录，不导入 Electron 数据。不要将它指向正式目录。Windows 的真实聊天验证使用本地模型桩、临时目录和 WebView2，需串行执行。
+
+```powershell
 rtk node mygo-desktop/smoke.mjs
 rtk node mygo-desktop/smoke.mjs --crash
 ```
 
-Go 测试覆盖项目持久化、附件失效及后端生命周期。缺少同目录后端构建产物时会跳过生命周期测试。Windows 联调使用独立的临时目录和本地模型桩，通过 Playwright 连接实际 WebView2 窗口。测试自动提供文件夹与附件路径，验证真实文件检查、发消息、后端断开、从界面重启、原会话再次收发消息和退出。`--crash` 只强制终止测试自己启动的预览进程。
+## 宿主行为
 
-原生选择器交互、从资源管理器拖入文件、真实模型调用、非 Windows 系统运行、安装包和升级路径尚未验收。当前验证版不迁移 Electron 的 localStorage 或用户配置。
+宿主只允许一个实例。Go 后端在回环地址绑定动态端口，桌面页面通过同源路径访问 HTTP，WebSocket 使用每次启动随机生成的令牌。窗口退出时宿主请求服务关闭，后端也监听父进程的输入管道。Windows 额外使用 Job Object。Windows 默认保留 GPU 加速并关闭 Skia Graphite，设置 `AGENTNEXUS_MYGO_SYSTEM_RENDERER=1` 可恢复系统默认路径。已有 WebView2 特性参数时保留调用方配置。

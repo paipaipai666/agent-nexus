@@ -4,7 +4,7 @@
 
 ## Environment Setup
 
-The Go backend is the release target. The desktop app remains Electron/React.
+The desktop app uses MyGo, React and the local Go service. Desktop builds require Go 1.27.3+ and Node.js 22. See [platform requirements](../mygo-desktop/RELEASE.md).
 
 ```bash
 cd go
@@ -33,11 +33,10 @@ Desktop:
 ```bash
 cd desktop
 npm run build:backend   # current-platform Go backend -> desktop/backend
-npm run electron:dev    # build backend and start Electron in dev mode
+npm run mygo:dev
 npx tsc --noEmit
 npx vitest run
-npm run test:electron:real # real Electron + Go backend integration
-npm run build           # Go backend + Vite + electron-builder
+npm run build
 ```
 
 ## Test Directory
@@ -57,13 +56,13 @@ Go tests use `t.TempDir()` for isolated homes and `httptest` for LLM and externa
 
 ## Release Build
 
-`desktop/scripts/build-backend.mjs` cross-compiles the Go backend. `electron-builder` copies only Go binaries.
+`mygo-desktop/build.mjs` builds the host, UI and backend for the current platform. `mygo-desktop/package.mjs` writes installers to `mygo-desktop/build/packages/`. Windows uses the NSIS packaging tools from electron-builder with prebuilt MyGo files.
 
 CI pipeline:
 
 ```
 push/PR -> Go fmt/vet/test/race -> desktop typecheck/unit/e2e -> eval validate
-tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> smoke test
+tag v* -> native MyGo build and launch checks -> verify five packages -> GitHub Release
 ```
 
 ## Sync Checklist
@@ -73,7 +72,7 @@ tag v* -> cross-compile Windows/Linux/macOS Go backends -> electron-builder -> s
 | New CLI command | `docs/Commands.md` |
 | New config item | `docs/Configuration.md` |
 | New shell backend | `go/internal/tools/shell_native_*.go` and its tests |
-| New desktop resource | `desktop/electron-builder.yml` and `desktop/scripts/build-backend.mjs` |
+| New desktop resource | `mygo-desktop/package.mjs` and `mygo-desktop/build.mjs` |
 | New tool | `docs/Architecture.md` tool table |
 
 ## Known Issues

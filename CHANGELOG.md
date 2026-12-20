@@ -4,6 +4,14 @@ All notable changes to AgentNexus will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.20] - 2026-12-20
+
+### Desktop
+
+- Windows、macOS Intel 和 Apple Silicon、Linux 发布包统一使用 MyGo 和系统 WebView，沿用 React 界面与 Go 后端。
+- 首次启动导入旧版工作区、浏览器草稿、恢复记录与偏好。升级前请先阅读[数据备份和回退说明](mygo-desktop/README.md)。
+- 减少空闲动画与长会话重复渲染，修正返回聊天页时末尾定位。后端通过系统动态分配端口，随桌面进程退出。
+
 ### Bug Fixes
 
 - **重复提交、恢复后历史不一致与流式写入放大** — ① HTTP、WebSocket 与重试入口统一走一次原子受理，以已落库的回执判定是否启动，同一 `client_message_id` 跨通道、重连、重启、并发重试只调用一次模型。② 完成轮次、恢复载荷、检查点与事件在同一事务落库，恢复后模型上下文、历史接口与桌面端续传看到同一份历史；断线续传按单一游标重放，并以记录好的恢复载荷收尾。③ 流式事件改为批量写入，历史按页加载，搜索不再占用共享连接。钩子超时改为终止整棵进程树，Windows 工具调用继承当前令牌。新增 `go/integration` 下的受理、恢复、续传与分页用例。

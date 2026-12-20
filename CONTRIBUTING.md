@@ -21,7 +21,7 @@ LLM 输入的 prompt 和响应已记录在 trace 的 `input`/`output` 字段。
 
 ## 开发环境
 
-Go 后端是发布目标，桌面端使用 Electron/React。
+Go 后端是发布目标，桌面端使用 MyGo/React。
 
 ```bash
 cd go
@@ -61,7 +61,7 @@ go run ./cmd/nexus eval validate
 go run ./cmd/nexus eval ci -d 7
 ```
 
-CI 运行 Go 测试、桌面端单元测试与 Electron 联调。
+CI 运行 Go 测试、桌面端单元测试与 MyGo 联调。
 
 ### PR 描述
 
@@ -143,10 +143,10 @@ PR 标题格式：`<type>: <简短描述>`
 项目经理执行：
 
 ```bash
-# 1. 更新版本号（go/internal/cli/root.go）
+# 1. 同步 go/internal/cli/root.go、desktop/package.json 和 desktop/package-lock.json
 # 2. 更新 CHANGELOG
 # 3. git tag v0.x.x && git push origin v0.x.x
-# 4. CI 交叉编译 Go 后端，electron-builder 打包，smoke test 后发布 GitHub Release
+# 4. CI 在各平台打包和启动 MyGo，验证全部安装包后发布 GitHub Release
 ```
 
 `release.yml` 校验 tag 与 `go/internal/cli/root.go` 的 `Version` 一致。

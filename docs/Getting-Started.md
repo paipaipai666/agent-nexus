@@ -16,6 +16,8 @@
 
 ## 连接模型
 
+Windows 10/11 需要 WebView2 Runtime，macOS 需要 13 或更高版本。Linux 两种包都需要 GTK 4.14+ 和 WebKitGTK 6.0。升级前请关闭旧版并备份数据，参见[升级说明](../mygo-desktop/README.md)。
+
 打开 AgentNexus。如果聊天界面提示尚未配置模型，进入模型连接流程。准备模型服务的 **服务地址**、**模型 ID** 和服务要求的 **API 密钥**。服务地址以 `https://` 或 `http://` 开头。连接失败时按提示核对对应字段，再试一次。
 
 会话、记忆和执行日志保存在本机。模型请求会发送到你配置的服务，可能包含任务描述以及为完成任务读取的项目内容。
@@ -48,7 +50,7 @@ go -C go build -o ../nexus.exe ./cmd/nexus
 
 ## 从源码构建桌面端
 
-准备 Go 1.26 或更高版本和 Node.js 22。从仓库根目录进入 `desktop`，安装依赖并构建。
+准备 Go 1.27.3 或更高版本和 Node.js 22。从仓库根目录进入 `desktop`，安装依赖并构建。
 
 ```bash
 cd desktop
@@ -56,7 +58,7 @@ npm ci
 npm run build
 ```
 
-安装包生成在 `desktop/release/`。需要开发模式时，在 `desktop` 运行 `npm run electron:dev`。参见[开发指南](Development.md)。
+安装包生成在 `mygo-desktop/build/packages/`。在 `desktop` 运行 `npm run mygo:dev` 可启动隔离开发配置。参见[开发指南](Development.md)。
 
 ## 单独运行 API 服务
 

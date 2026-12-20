@@ -32,7 +32,7 @@ See the [first-run guide](docs/Getting-Started.en.md) for platform-specific pack
 | **Security Tests** | 62 tests in `go/security` covering path, shell, MCP, memory and server boundaries | Ad-hoc or no security testing |
 | **Observability** | Trace, token and latency stats, drift detection, alert rules, health checks and audit logs | Basic logging |
 | **Evaluation** | Built-in evaluators (agent, trajectory, hallucination, code, memory...) | Manual or none |
-| **Interface** | TUI + Desktop (Electron) + API server | Single interface |
+| **Interface** | TUI + Desktop (MyGo) + API server | Single interface |
 
 ## Features
 
@@ -72,7 +72,7 @@ nexus eval agent --days 1        # Run agent quality evaluation
 | 🧠 [Memory System](docs/Memory-System.en.md) | STM/LTM architecture, compression pyramid, score eviction |
 | 🎭 [Persona System](docs/Persona.en.md) | Agent identity, behavioral principles, mission map |
 | ⌨️ [CLI & TUI](docs/CLI-TUI-Detailed.en.md) | CLI commands, TUI interface, keybindings |
-| 🖥️ [App Runtime](docs/App-Runtime.en.md) | Desktop app runtime, Electron integration |
+| 🖥️ [App Runtime](docs/App-Runtime.en.md) | Desktop app runtime, MyGo integration |
 | ⚙️ [Configuration](docs/Configuration.en.md) | All configuration items reference |
 | ⌨️ [Commands](docs/Commands.en.md) | Command tree, flags and subcommands |
 | 📊 [Evaluation](docs/Evaluation.en.md) | Evaluators, suites and metrics |
@@ -91,7 +91,7 @@ nexus eval agent --days 1        # Run agent quality evaluation
 │                        AgentNexus                                │
 ├──────────────┬──────────────┬──────────────┬────────────────────┤
 │  CLI/TUI     │  Desktop     │  API Server  │  MCP Client        │
-│  (Cobra)     │  (Electron)  │  (net/http)   │  (stdio/HTTP)      │
+│  (Cobra)     │  (MyGo)      │  (net/http)   │  (stdio/HTTP)      │
 ├──────────────┴──────────────┴──────────────┴────────────────────┤
 │                    ReAct Agent Core                              │
 │  ┌──────────┐  ┌──────────────┐  ┌────────────────────┐        │
@@ -119,7 +119,7 @@ nexus eval agent --days 1        # Run agent quality evaluation
 
 **Backend**: Go 1.26 · OpenAI-compatible + Anthropic Messages codecs · Cobra · Bubble Tea · net/http · SQLite
 
-**Desktop**: Electron · React 19 · TypeScript · Vite · TailwindCSS · Zustand
+**Desktop**: MyGo · React 19 · TypeScript · Vite · TailwindCSS · Zustand
 
 **Testing**: Go · 574 tests across 28 packages; desktop · 249 Vitest tests and 42 Playwright tests
 
