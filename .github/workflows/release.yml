@@ -53,7 +53,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4 squashfs-tools xvfb dbus-x11
+          sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4 squashfs-tools xvfb dbus-x11 apparmor
+          if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+            sed "s|/opt/agentnexus/agentnexus-desktop|$GITHUB_WORKSPACE/mygo-desktop/build/stage-*/{unpacked/opt/agentnexus,squashfs-root}/agentnexus-desktop|;s/profile agentnexus-desktop /profile agentnexus-ci /" mygo-desktop/agentnexus.apparmor | sudo apparmor_parser -r
+          fi
       - run: npm --prefix desktop ci
       - run: go -C mygo-desktop vet ./...
       - name: Build and launch MyGo packages
@@ -61,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" = Linux ]]; then
-            dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 npm --prefix desktop run build
+            xvfb-run -a dbus-run-session -- env GTK_A11Y=none GDK_BACKEND=x11 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 npm --prefix desktop run build
           else
             npm --prefix desktop run build
           fi
@@ -93,6 +96,22 @@ jobs:
           service=$!
           trap 'kill "$service" 2>/dev/null || true' EXIT
           node scripts/probe_backend.mjs --port 18799
+      - name: Install, upgrade, launch and uninstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem mygo-desktop/build/packages/*.exe -File).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'AgentNexusTest'
+          foreach ($pass in 1..2) {
+            $proc = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Setup failed on pass $pass" }
+            if (Test-Path "$dir/resources/app.asar") { throw 'Unexpected Electron archive' }
+            node mygo-desktop/check.mjs "$dir/AgentNexus.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $uninstaller = (Get-ChildItem "$dir/Uninstall*.exe" -File).FullName
+          $proc = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path "$dir/AgentNexus.exe")) { throw 'Uninstall failed' }
       - if: runner.os == 'Windows'
         run: |
           node mygo-desktop/smoke.mjs

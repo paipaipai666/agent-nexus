@@ -81,6 +81,15 @@ if (win) {
   copyFileSync(mark, join(folder(join(rootfs, 'usr/share/pixmaps')), 'agentnexus.png'))
   symlinkSync('/opt/agentnexus/agentnexus-desktop', join(folder(join(rootfs, 'usr/bin')), 'agentnexus-desktop'))
   writeFileSync(join(folder(join(rootfs, 'DEBIAN')), 'control'), `Package: agentnexus-desktop\nVersion: ${version}\nArchitecture: amd64\nMaintainer: AgentNexus <2921839932@qq.com>\nDepends: libgtk-4-1 (>= 4.14), libwebkitgtk-6.0-4\nDescription: AgentNexus desktop client for the local Go agent\n`)
+  const policy = join(folder(join(rootfs, 'etc/apparmor.d')), 'agentnexus-desktop')
+  copyFileSync(join(root, 'agentnexus.apparmor'), policy)
+  const postinst = join(rootfs, 'DEBIAN/postinst')
+  writeFileSync(postinst, `#!/bin/sh
+set -e
+if [ -f /etc/apparmor.d/abi/4.0 ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && command -v apparmor_parser >/dev/null; then
+  apparmor_parser -r /etc/apparmor.d/agentnexus-desktop
+fi
+`, { mode: 0o755 })
   const deb = join(output, `agentnexus-desktop_${version}_amd64.deb`)
   run('dpkg-deb', ['--build', '--root-owner-group', rootfs, deb])
   const unpacked = join(workspace, 'unpacked')

@@ -1,0 +1,6 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile agentnexus-desktop /opt/agentnexus/agentnexus-desktop flags=(unconfined) {
+  userns,
+}
