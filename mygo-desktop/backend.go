@@ -103,25 +103,25 @@ func (b *Backend) start() (Connection, error) {
 	if b.closed {
 		return Connection{}, errors.New("窗口正在关闭")
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return Connection{}, err
-	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	cmd := exec.Command(b.binary, "serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port))
+	cmd := exec.Command(b.binary, "serve", "--host", "127.0.0.1", "--port", "0", "--exit-on-stdin-close")
 	cmd.Dir = b.home
 	cmd.Env = b.env
 	cmd.Stderr = os.Stderr
 	stdout, writer, err := os.Pipe()
 	if err != nil {
-		listener.Close()
+		return Connection{}, err
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		stdout.Close()
+		writer.Close()
 		return Connection{}, err
 	}
 	cmd.Stdout = writer
-	listener.Close()
 	release, err := startChild(cmd)
 	writer.Close()
 	if err != nil {
+		stdin.Close()
 		stdout.Close()
 		return Connection{}, err
 	}
@@ -131,7 +131,7 @@ func (b *Backend) start() (Connection, error) {
 		scanner := bufio.NewScanner(stdout)
 		for scanner.Scan() {
 			var c Connection
-			if json.Unmarshal(scanner.Bytes(), &c) == nil && c.Port == port && c.Token != "" {
+			if json.Unmarshal(scanner.Bytes(), &c) == nil && c.Port > 0 && c.Port <= 65535 && c.Token != "" {
 				ready <- c
 				break
 			}
@@ -144,7 +144,7 @@ func (b *Backend) start() (Connection, error) {
 		stdout.Close()
 		close(p.done)
 	}()
-	timer := time.NewTimer(30 * time.Second)
+	timer := time.NewTimer(120 * time.Second)
 	defer timer.Stop()
 	ticker := time.NewTicker(75 * time.Millisecond)
 	defer ticker.Stop()

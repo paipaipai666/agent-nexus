@@ -23,6 +23,7 @@
 
   let pending = connect('Desktop.Connect')
   window.electronAPI = {
+    legacyStorage: () => call('Desktop.LegacyStorage'),
     minimize: controls.minimize,
     maximize: controls.toggleMaximize,
     close: controls.close,

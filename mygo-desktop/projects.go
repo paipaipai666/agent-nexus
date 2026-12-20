@@ -32,6 +32,13 @@ func (p *Projects) update(change func(*Workspace) error) (Workspace, error) {
 	data, err := os.ReadFile(p.file)
 	if err == nil {
 		err = json.Unmarshal(data, &state)
+		var legacy struct {
+			Project string `json:"workspace"`
+		}
+		if err == nil && len(state.Projects) == 0 && json.Unmarshal(data, &legacy) == nil && legacy.Project != "" {
+			state.Projects = []string{legacy.Project}
+			state.LastProject = legacy.Project
+		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Workspace{}, err

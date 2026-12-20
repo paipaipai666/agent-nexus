@@ -19,6 +19,7 @@ interface FileStatResult {
 }
 
 interface ElectronAPI {
+  legacyStorage?: () => Promise<Record<string, string>>
   transport?: { httpBase: string; socketURL: (path: string) => string }
   onFileDrop?: (listener: (drop: { paths: string[]; x: number; y: number }) => void) => () => void
   minimize: () => void
