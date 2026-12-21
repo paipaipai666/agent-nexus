@@ -43,6 +43,61 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('Agent timelines', () => {
+  it('groups stream fragments across pages by run and step, preserving details and raw access', async () => {
+    const token = (id: number): TimelineEvent => ({ ...row(id, ''), run_id: 'r', event_type: 'token', payload: { content: '片段' } })
+    snapshots.mockRejectedValue(new Error('no snapshot'))
+    const rows = Array.from({ length: 40 }, (_, i) => token(i + 1))
+    const tail = [{ ...token(41), event_type: 'tool_done', payload: { name: 'web_search', error: true, result: 'offline' } }, { ...token(42), step_id: 2 }]
+    events.mockImplementation(async (_sid, after, _agent, view) => {
+      if (view === 'raw') return page([...rows, ...tail])
+      if (!after) return { ...page(rows), has_more: true }
+      return page(tail)
+    })
+    open('/chat/s1/timeline')
+    await screen.findByText('web_search')
+    expect(screen.queryAllByText('token')).toHaveLength(0)
+    expect(screen.getAllByTestId('timeline-step')).toHaveLength(2)
+    expect(screen.getByText('工具失败')).toBeVisible()
+    fireEvent.click(screen.getByText('执行详情'))
+    fireEvent.click(await screen.findByText('web_search · offline'))
+    expect(await screen.findByRole('region', { name: '工具结果' })).toHaveTextContent('offline')
+    fireEvent.click(screen.getByText('原始事件'))
+    await waitFor(() => expect(screen.getAllByText('token')).toHaveLength(41))
+  })
+
+  it('connects skills, individual calls and children to their originating model step', async () => {
+    const event = (id: number, event_type: string, payload: Record<string, unknown>): TimelineEvent => ({ ...row(id, ''), run_id: 'r', event_type, payload })
+    events.mockResolvedValue(page([
+      event(1, 'skill_auto_selected', { skill: 'default/check' }),
+      event(2, 'turn_journal', { event: 'LLM_CALL', latency_ms: 240 }),
+      event(3, 'tool_start', { name: 'subagent_start', tool_call_id: 'a' }),
+      event(4, 'tool_done', { name: 'subagent_start', tool_call_id: 'a', result: '{"subagent_id":"sub_b"}' }),
+      event(5, 'tool_done', { name: 'file_read', duration_ms: 18, result: 'returned text' }),
+    ]))
+    snapshots.mockRejectedValue(new Error('no snapshot'))
+    open('/chat/s1/timeline')
+    fireEvent.click(await screen.findByRole('button', { name: '调用关系' }))
+    const step = within(screen.getByRole('group', { name: '步骤 1 的调用关系' }))
+    expect(step.getByRole('button', { name: /default\/check/ })).toBeVisible()
+    expect(step.getByRole('link', { name: /sub_b/ })).toHaveAttribute('href', '/chat/s1/subagent/sub_b/timeline')
+    expect(step.getAllByRole('button', { name: /subagent_start/ })).toHaveLength(1)
+    fireEvent.click(step.getByRole('button', { name: /file_read.*18 ms/ }))
+    expect(await screen.findByRole('region', { name: '工具结果' })).toHaveTextContent('returned text')
+  })
+
+  it('keeps an answer-only step and flags historical unavailable tools', async () => {
+    events.mockResolvedValue(page([
+      { ...row(1, ''), event_type: 'tool_done', payload: { name: 'web_fetch', error: false, result: 'Web fetch unavailable: tavily_api_key is not configured.' } },
+      { ...row(2, ''), run_id: 'run_1', step_id: 2, event_type: 'token_summary', payload: { chunks: 297, content_chars: 1267 } },
+      { ...row(3, ''), run_id: 'run_1', step_id: 0, event_type: 'run_finished', payload: { status: 'blocked', reason: '缺少来源' } },
+    ]))
+    open('/chat/s1/timeline')
+    expect(await screen.findByText('任务受阻')).toBeVisible()
+    expect(screen.getByText('工具失败')).toBeVisible()
+    expect(screen.getAllByTestId('timeline-step')).toHaveLength(2)
+    expect(screen.getByText('生成回复')).toBeVisible()
+  })
+
   it('requests only main agent events on the main timeline', async () => {
     events.mockResolvedValue(page([row(1, 'parent tool')]))
     open('/chat/s1/timeline')

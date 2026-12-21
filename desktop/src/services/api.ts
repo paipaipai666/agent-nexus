@@ -284,9 +284,9 @@ export const api = {
   cancelSubagent: (sessionId: string, subagentId: string) =>
     request<{ accepted: boolean; subagent_id: string; subagent?: SubagentInfo | null }>(`/api/session/${sessionId}/subagents/${subagentId}/cancel`, { method: 'POST' }),
 
-  getSessionEvents: (sessionId: string, after = 0, agentId?: string, view: 'timeline' | 'trajectory' = 'timeline', runId?: string) =>
-    request<{ session_id: string; events: TimelineEvent[]; last_id: number; count: number }>(
-      `/api/session/${encodeURIComponent(sessionId)}/events?after=${after}${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}${view === 'trajectory' ? '&view=trajectory' : ''}${runId ? `&run_id=${encodeURIComponent(runId)}` : ''}`
+  getSessionEvents: (sessionId: string, after = 0, agentId?: string, view: 'timeline' | 'trajectory' | 'raw' = 'timeline', runId?: string) =>
+    request<{ session_id: string; events: TimelineEvent[]; last_id: number; count: number; has_more?: boolean }>(
+      `/api/session/${encodeURIComponent(sessionId)}/events?after=${after}${agentId ? `&agent_id=${encodeURIComponent(agentId)}` : ''}&view=${view}${runId ? `&run_id=${encodeURIComponent(runId)}` : ''}`
     ),
 
   deleteSessions: (sessionIds: string[]) =>

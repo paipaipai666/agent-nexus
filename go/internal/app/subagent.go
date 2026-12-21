@@ -173,8 +173,8 @@ func (r *Runtime) runSubagent(parentWorkspace string, parent *tools.Registry, pa
 		}
 	}
 	presets := map[string][]string{
-		"explorer": {"grep_search", "web_search", "web_fetch", "file_read", "file_list"},
-		"executor": {"shell_exec", "file_read", "file_list", "file_write", "grep_search"},
+		"explorer": {"grep_search", "web_search", "web_fetch", "file_read", "file_list", "skill_load", "skill_list"},
+		"executor": {"shell_exec", "file_read", "file_list", "file_write", "grep_search", "skill_load", "skill_list"},
 	}
 	if len(allowed) == 0 {
 		allowed = presets[role]
@@ -236,6 +236,10 @@ func (r *Runtime) runSubagent(parentWorkspace string, parent *tools.Registry, pa
 	if r.MCP != nil {
 		r.MCP.RegisterTools(childRegistry)
 	}
+	if err := registerSkillTool(childRegistry, r.Skills); err != nil {
+		finish("failed", "", err.Error())
+		return nil, err
+	}
 	childRegistry.Restrict(allowed)
 	registerChildSubagentTools(childRegistry, r, subagentID)
 	if len(childRegistry.List()) == 0 {
@@ -247,10 +251,29 @@ func (r *Runtime) runSubagent(parentWorkspace string, parent *tools.Registry, pa
 	child.Inbox = inbox
 	child.AgentID = "subagent_" + role
 	child.Hooks = r.Hooks
-	if r.Skills != nil {
-		child.SkillContext = r.Skills.Context("")
+	if childRegistry.Has("skill_load") {
+		child.SkillContext, _ = skillPrompt(r.Skills, settings, client.Caps.MaxContextTokens, task, "", nil)
 	}
+	childID := record["child_run_id"].(string)
+	journal := r.MemoryStore.NewRunJournal(sessionID, childID)
+	journal.Append(0, "run_started", 0, map[string]any{"agent_id": subagentID, "name": name, "parent_run_id": runID})
+	child.OnEvent = turnEventHandler(childID, journal, nil)
+	child.ContextRecorder = r.contextRecorder(sessionID, func() string { return childID })
 	result, err := child.Run(ctx, task)
+	status, reason := "finished", ""
+	if result != nil && result.Status != "" {
+		status, reason = result.Status, result.Reason
+	}
+	if err != nil {
+		status = "failed"
+		if ctx.Err() != nil {
+			status = "interrupted"
+		}
+	}
+	journal.Append(-3, "run_finished", 0, map[string]any{"status": status, "reason": reason, "steps": child.StepCount})
+	if journalErr := journal.Close(); journalErr != nil && err == nil {
+		err = journalErr
+	}
 	answer := ""
 	if result != nil && result.Answer != nil {
 		answer = *result.Answer
@@ -258,6 +281,10 @@ func (r *Runtime) runSubagent(parentWorkspace string, parent *tools.Registry, pa
 	if err != nil {
 		finish("failed", answer, err.Error())
 		return nil, err
+	}
+	if status != "finished" {
+		finish("failed", answer, reason)
+		return nil, fmt.Errorf("子任务未完成 %s %s", reason, answer)
 	}
 	if !finish("completed", answer, "") {
 		return nil, context.Canceled

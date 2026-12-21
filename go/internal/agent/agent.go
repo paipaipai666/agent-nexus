@@ -249,7 +249,9 @@ func (a *Agent) requestCompletion(ctx *react.Context) Completion {
 			"model": a.Client.Model, "messages_count": len(messages), "strategy": strategyName(ctx.Run.Strategy),
 		})
 	}
+	started := time.Now()
 	completion := a.Client.Think(a.context(), messages, toolsPayload, responseFormat, &thinking, a.ThinkingEffort, a.streamHandler(ctx))
+	ctx.Emit(react.EventLLMCall, map[string]any{"event": "LLM_CALL", "model": a.Client.Model, "strategy": strategyName(ctx.Run.Strategy), "latency_ms": float64(time.Since(started).Microseconds()) / 1000, "input_tokens": completion.Usage.InputTokens, "output_tokens": completion.Usage.OutputTokens, "cache_hit_tokens": completion.Usage.CacheHitTokens, "finish_reason": completion.FinishReason, "error": completion.Error != ""})
 	if a.Tracer != nil {
 		toolNames := []string{}
 		for _, call := range completion.ToolCalls {

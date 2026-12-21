@@ -12,6 +12,10 @@ func (s *Server) handleContextSnapshot(w http.ResponseWriter, r *http.Request) {
 	if stepID == 0 {
 		stepID, _ = strconv.Atoi(r.PathValue("stepID"))
 	}
+	if _, ok, err := s.Runtime.MemoryDB().TimelineRun(sessionID, r.URL.Query().Get("agent_id"), runID); err != nil || !ok {
+		writeError(w, http.StatusNotFound, "not_found", "No context snapshot for step")
+		return
+	}
 	snapshot, err := s.Runtime.MemoryDB().GetSnapshot(sessionID, runID, stepID)
 	if err != nil || snapshot == nil {
 		writeError(w, http.StatusNotFound, "not_found", "No context snapshot for step")

@@ -187,13 +187,18 @@ nexus alerts --days 7          # Alert history
 
 ## Session Timeline
 
-Per-session step-by-step observability: each tool call, thinking text, streamed tokens, and the full context sent to the LLM before each model call.
+The desktop timeline groups calls, skills, durations and context by run and step. Select a column to inspect the step. Heights represent relative model latency within the run. Older events without metrics show timestamps.
+
+`view=timeline` combines consecutive stream fragments within a run and step into `token_summary` events. Page using `last_id` and `has_more`. Detailed view retains tool events. Use `view=raw` for individual stream fragments. `agent_id` defaults to `main`. Supply the child ID for child events and snapshots.
 
 ### Event Vocabulary
 
 | Event | Content |
 | --- | --- |
 | `tool_start` / `tool_done` | Tool call and result: `name`, `arguments`, `result`, `id`, `duration_ms`, `risk_level`, `error` |
+| `skill_recommended` / `skill_auto_selected` / `skill_loaded` | Recommendation, injection and on-demand loading |
+| `turn_journal` | `LLM_CALL` metrics and `ANSWER_VETOED` reasons |
+| `run_finished` | Status, usage and reasons for incomplete work |
 | `thinking` | Model thinking text |
 | `token` / `reasoning` | Streamed answer and reasoning fragments |
 | `run_recovery` | Recovery record: status, answer, error, persistence result, failure advice |
@@ -204,13 +209,13 @@ Per-session step-by-step observability: each tool call, thinking text, streamed 
 agent.Agent (OnEvent)
   ├─ before model call → ContextRecorder(step, messages) → context_snapshots
   └─ events → Session.RunTurn persist/emit
-       ├─ persist: MemoryStore.RecordEvent → session_events
+       ├─ RunJournal → session_events
        └─ emit: WebSocket push
 ```
 
 - Storage: `memory.db` tables `session_events` (append-only, autoincrement `id` cursor) and `context_snapshots` (full messages JSON per run/step).
-- Non-blocking: write errors are ignored (`_ =`); observation failures never block the agent loop.
-- Idempotent: `INSERT OR IGNORE` keyed by `(session_id, run_id, seq)`.
+- The main run journal batches writes and reports failures through `timeline_error` in the recovery record.
+- The event key is `(session_id, run_id, seq)`. Model metrics are stored separately and excluded from WebSocket replay.
 
 ### API
 

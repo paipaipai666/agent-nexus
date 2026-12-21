@@ -27,7 +27,7 @@ function FinishedRunResult({ sessionId, runId }: { sessionId: string; runId: str
           if (cancelled) return
           if (page.session_id !== sessionId) throw new Error('执行记录属于其他会话')
           events.push(...page.events)
-          if (page.count < 2000) break
+          if (!(page.has_more ?? page.count >= 2000)) break
           if (page.last_id <= cursor) throw new Error('无法继续读取执行记录')
           cursor = page.last_id
         }

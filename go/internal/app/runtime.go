@@ -502,6 +502,10 @@ func turnEventHandler(runID string, journal *store.RunJournal, emit EventEmitter
 		if event == nil {
 			return
 		}
+		if event.Type == react.EventLLMCall {
+			journal.Append(-3-event.StepID, "model_metrics", event.StepID, event.Payload)
+			return
+		}
 		name, payload := mapAgentEvent(event)
 		if name == "" {
 			return

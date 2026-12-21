@@ -93,9 +93,9 @@ func SelectStrategy(sessionCaps *SessionCapabilityTracker, caps ModelCapabilitie
 | `EventToolsDone` | 整批工具执行完成 |
 | `EventRoundReady` | recover 决策：再来一轮模型调用 |
 | `EventAbort` | 终止 |
-| `EventAnswerVetoed` | FSM 保留的否决事件，回到 `StateAwaitModel`；当前 `agent.Agent` 不发射 |
+| `EventAnswerVetoed` | 完成检查或 `agent_stop` 要求补做时回到 `StateAwaitModel`，每轮最多两次 |
 
-`EventNone` 表示无事件自动转移。**旁路观测事件**（`Context.Emit`，不进队列）：当前实际发射 `EventToolStart`、`EventToolDone`、`EventStreamToken`、`EventStreamReasoning`、`EventAnswerThought`、`EventLoopWarning`、`EventBudgetReminder`、`EventAnswerFinalized`；`EventLLMCall`、`EventDriftSignal`、`EventCompaction`、`EventMemoryRefresh` 已在 `types.go` 定义但当前未发射。它们与队列事件共享同一个单调递增 `Seq`。
+`EventNone` 表示无事件自动转移。`Context.Emit` 直接通知观察者，覆盖工具开始与结束、流式片段、模型调用统计、回答检查、技能加载、循环与预算提醒等事件。`EventLLMCall` 在每次模型调用后记录耗时和用量。会话日志将这类指标与 WebSocket 重放序列分开保存。
 
 旧事件名（如 `EventToolsFound`、`EventAllToolsDone`、`EventLLMParamsReady`、`EventStopVetoed`、`EventNoTools`、`EventRetriesLeft`、`EventDegraded`）在 `types.go` 中保留为 **Go 常量别名**，按整数比较兼容下游代码。
 
@@ -207,7 +207,7 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 | `MaxSteps` | 最大步数限制（默认从 `Config.MaxAgentSteps` 读取） |
 | `Output` | 人类可读的流式/状态输出回调 |
 | `OnEvent` | FSM 旁路事件订阅者（TUI/WebSocket 使用） |
-| `SkillContext` | 当前 Skill 的上下文文本 |
+| `SkillContext` | 每轮重新生成的技能目录、候选提示和选中技能的说明 |
 | `MCPContext` | MCP 工具上下文，可通过 `MCPContextProvider` 实时刷新 |
 | `Todo` | SQLite 持久化的待办列表 |
 | `PlanMode` | 查询会话是否处于计划模式，人工确认由注册表发起 |
@@ -219,7 +219,7 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 2. `react.NewContext()` 初始化 `RunState`、`Strategy`、`CancelChecker`；
 3. `react.NewStateMachine(react.TransferTable)` 后执行 `RunLoop`；
 4. 若 `ctx.FatalError` 非空则返回错误（取消优先返回 `ctx.Err()`）；
-5. 成功时触发 `agent_stop` 和 `agent_end`。成功、失败和取消都会关闭本轮追踪。
+5. 提交候选答案前执行 `agent_stop`，运行正常返回时触发 `agent_end`。成功、失败和取消都会关闭本轮追踪。
 
 ## LLM 策略模块
 

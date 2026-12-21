@@ -75,17 +75,20 @@ func (s *MemoryStore) ListRunEvents(sessionID, runID string, afterID int64, limi
 func (s *MemoryStore) listEvents(sessionID, runID string, afterID int64, limit int) ([]TimelineEvent, error) {
 	query := `SELECT id, run_id, seq, ts, event_type, step_id, payload
 		FROM session_events WHERE session_id = ? AND id > ?
-		AND event_type NOT IN ('submission_received', 'run_recovery')`
+		AND event_type NOT IN ('submission_received', 'run_recovery', 'model_metrics')`
 	args := []any{sessionID, afterID}
 	if runID != "" {
 		query += " AND run_id = ?"
 		args = append(args, runID)
 	}
+	if runID == "" {
+		query += " AND run_id NOT GLOB 'child_*'"
+	}
 	return s.readEvents(query+" ORDER BY id LIMIT ?", append(args, limit)...)
 }
 func (s *MemoryStore) ResumeEvents(sessionID, runID string, after int64, limit int) ([]TimelineEvent, error) {
 	return s.readEvents(`SELECT id,run_id,seq,ts,event_type,step_id,payload FROM session_events
- WHERE session_id=? AND run_id=? AND seq>? AND event_type NOT IN ('submission_received','run_recovery') ORDER BY seq LIMIT ?`, sessionID, runID, after, limit)
+ WHERE session_id=? AND run_id=? AND seq>? AND event_type NOT IN ('submission_received','run_recovery','model_metrics') ORDER BY seq LIMIT ?`, sessionID, runID, after, limit)
 }
 
 func (s *MemoryStore) readEvents(query string, args ...any) ([]TimelineEvent, error) {
@@ -133,7 +136,7 @@ func (s *MemoryStore) GetSnapshot(sessionID, runID string, stepID int) (map[stri
 
 func (s *MemoryStore) LatestRunID(sessionID string) (string, error) {
 	var runID string
-	err := s.DB.QueryRow("SELECT run_id FROM session_events WHERE session_id = ? ORDER BY id DESC LIMIT 1", sessionID).Scan(&runID)
+	err := s.DB.QueryRow("SELECT run_id FROM session_events WHERE session_id = ? AND run_id NOT GLOB 'child_*' ORDER BY id DESC LIMIT 1", sessionID).Scan(&runID)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
@@ -279,7 +282,7 @@ func (s *MemoryStore) GetRunRecovery(runID string) map[string]any {
 
 func (s *MemoryStore) LatestRunRecovery(sessionID string) map[string]any {
 	var runID string
-	err := s.DB.QueryRow(`SELECT run_id FROM session_events WHERE session_id = ?
+	err := s.DB.QueryRow(`SELECT run_id FROM session_events WHERE session_id = ? AND run_id NOT GLOB 'child_*'
 		ORDER BY id DESC LIMIT 1`, sessionID).Scan(&runID)
 	if err != nil || runID == "" {
 		return nil
@@ -292,7 +295,7 @@ func (s *MemoryStore) LatestSnapshot(sessionID string) (map[string]any, error) {
 	var runID string
 	var stepID int
 	err := s.DB.QueryRow(`SELECT run_id, step_id FROM context_snapshots
-		WHERE session_id = ? ORDER BY ts DESC, step_id DESC LIMIT 1`, sessionID).Scan(&runID, &stepID)
+		WHERE session_id = ? AND run_id NOT GLOB 'child_*' ORDER BY ts DESC, step_id DESC LIMIT 1`, sessionID).Scan(&runID, &stepID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

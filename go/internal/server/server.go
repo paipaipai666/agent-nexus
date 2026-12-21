@@ -493,9 +493,27 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sid")
 	after := int64(intQuery(r, "after", 0))
-	limit := intQuery(r, "limit", 2000)
-	runID := r.URL.Query().Get("run_id")
-	events, err := s.Runtime.MemoryDB().ListRunEvents(sessionID, runID, after, limit)
+	limit := max(1, min(2000, intQuery(r, "limit", 2000)))
+	db := s.Runtime.MemoryDB()
+	runID, matched, err := db.TimelineRun(sessionID, r.URL.Query().Get("agent_id"), r.URL.Query().Get("run_id"))
+	if err != nil {
+		writeError(w, 500, "internal_error", err.Error())
+		return
+	}
+	if !matched {
+		writeJSON(w, http.StatusOK, map[string]any{"session_id": sessionID, "events": []any{}, "count": 0, "last_id": after})
+		return
+	}
+	if r.URL.Query().Get("view") == "timeline" {
+		events, lastID, more, err := db.TimelinePage(sessionID, runID, after, limit)
+		if err != nil {
+			writeError(w, 500, "internal_error", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"session_id": sessionID, "events": events, "last_id": lastID, "count": len(events), "has_more": more})
+		return
+	}
+	events, err := db.ListRunEvents(sessionID, runID, after, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return

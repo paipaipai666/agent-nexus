@@ -187,13 +187,18 @@ nexus alerts --days 7          # 告警历史
 
 ## 会话时间线（Session Timeline）
 
-面向单个会话的逐步可观测性：agent 每个 step 的工具调用、思考内容、流式 token，以及每次模型调用前发给 LLM 的完整上下文。
+桌面时间线按运行、步骤展示工具调用、技能、耗时与模型上下文。点击立体柱体可以核对该步骤的调用和结果，柱高按本次运行的模型耗时归一化。旧记录缺少模型指标时显示时间戳。
+
+`view=timeline` 把同一运行、同一步骤的连续流式片段合并成 `token_summary`。分页应使用 `last_id` 和 `has_more`。执行详情保留工具事件，`view=raw` 可逐条查看原始流式片段。`agent_id` 默认为 `main`，查看子代理事件和快照时传入对应的子代理 ID。
 
 ### 事件词汇
 
 | 事件 | 内容 |
 | --- | --- |
 | `tool_start` / `tool_done` | 工具调用与结果：`name`、`arguments`、`result`、`id`、`duration_ms`、`risk_level`、`error` |
+| `skill_recommended` / `skill_auto_selected` / `skill_loaded` | 技能推荐、注入、按需加载 |
+| `turn_journal` | `LLM_CALL` 模型统计和 `ANSWER_VETOED` 的原因 |
+| `run_finished` | 运行状态、用量和未完成原因 |
 | `thinking` | 模型思考文本 |
 | `token` / `reasoning` | 流式答案与推理片段 |
 | `run_recovery` | 运行恢复记录：状态、答案、错误、持久化结果、失败建议 |
@@ -204,13 +209,13 @@ nexus alerts --days 7          # 告警历史
 agent.Agent (OnEvent)
   ├─ 模型调用前 → ContextRecorder(step, messages) → context_snapshots
   └─ 事件 → Session.RunTurn 的 persist/emit
-       ├─ persist：MemoryStore.RecordEvent → session_events
+       ├─ RunJournal → session_events
        └─ emit：WebSocket 推送
 ```
 
 - 存储：`memory.db` 的 `session_events`（追加式，自增 `id` 游标）与 `context_snapshots`（按 run/step 全量 messages JSON）。
-- 非阻塞：所有写入错误被忽略（`_ =`），观测失败不阻塞 agent loop。
-- 幂等：`INSERT OR IGNORE`，事件键为 `(session_id, run_id, seq)`。
+- 主代理的运行日志会批量写入，写入失败时恢复记录携带 `timeline_error`。
+- 事件键为 `(session_id, run_id, seq)`。模型统计单独保存，不参与 WebSocket 事件重放。
 
 ### API
 
