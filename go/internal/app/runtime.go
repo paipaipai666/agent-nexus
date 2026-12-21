@@ -330,7 +330,24 @@ func (r *Runtime) initializeSession(session *Session) error {
 	}
 	instance.Hooks = r.Hooks
 	instance.PlanMode = session.PlanModeEnabled
-	instance.ContextRecorder = func(step int, messages []domain.Message) {
+	instance.ContextRecorder = r.contextRecorder(session.ID, session.CurrentRunID)
+	registerPlanModeTool(registry, session)
+	if err := registerSkillTool(registry, r.Skills); err != nil {
+		return err
+	}
+	if r.MCP != nil {
+		instance.MCPContext = mcpContext(r.MCP)
+	}
+	session.Agent = instance
+	session.Toolkit = toolkit
+	session.SkillRouter = session.prepareSkills
+	session.ctxMax = client.Caps.MaxContextTokens
+	initialized = true
+	return nil
+}
+
+func (r *Runtime) contextRecorder(sessionID string, runID func() string) func(int, []domain.Message) {
+	return func(step int, messages []domain.Message) {
 		converted := make([]map[string]any, 0, len(messages))
 		for _, message := range messages {
 			if message.Private {
@@ -343,49 +360,8 @@ func (r *Runtime) initializeSession(session *Session) error {
 				"tool_call_id": message.ToolCallID, "name": message.Name,
 			})
 		}
-		_ = r.MemoryStore.RecordSnapshot(session.ID, session.CurrentRunID(), step, converted)
+		_ = r.MemoryStore.RecordSnapshot(sessionID, runID(), step, converted)
 	}
-	registerPlanModeTool(registry, session)
-	if r.Skills != nil {
-		if session.Skill != "" {
-			if entry := r.Skills.Use(session.Skill); entry != nil {
-				instance.SkillContext = r.Skills.Context(entry.QualifiedID())
-			}
-		}
-		if instance.SkillContext == "" {
-			instance.SkillContext = r.Skills.Context("")
-		}
-	}
-	if r.MCP != nil {
-		instance.MCPContext = mcpContext(r.MCP)
-	}
-	session.Agent = instance
-	session.Toolkit = toolkit
-	session.SkillRouter = func(question string) string {
-		if !r.Settings().SkillAutoRoute || r.Skills == nil {
-			return ""
-		}
-		recommendations := r.Skills.Recommend(question, 2)
-		if len(recommendations) == 0 {
-			return ""
-		}
-		topScore := skillScore(recommendations[0]["score"])
-		if topScore < r.Settings().SkillAutoRouteMinScore {
-			return ""
-		}
-		if len(recommendations) > 1 && topScore-skillScore(recommendations[1]["score"]) < r.Settings().SkillAutoRouteMargin {
-			return ""
-		}
-		id, _ := recommendations[0]["id"].(string)
-		if id != "" && session.Agent != nil {
-			session.Agent.SkillContext = r.Skills.Context(id)
-			session.SelectedSkill = id
-		}
-		return id
-	}
-	session.ctxMax = client.Caps.MaxContextTokens
-	initialized = true
-	return nil
 }
 
 func (r *Runtime) SessionsSnapshot() []map[string]any {
@@ -501,12 +477,12 @@ func (s *Session) executeTurn(ctx context.Context, question string, admission tu
 	_ = s.Version.Store.UpdateSessionPreview(s.ID, question)
 	journal := s.Version.Store.NewRunJournal(s.ID, admission.id)
 	defer func() { journalErr = journal.Close() }()
-	if s.Skill == "" && s.SkillRouter != nil {
+	s.Agent.OnEvent = turnEventHandler(admission.id, journal, emit)
+	if s.SkillRouter != nil {
 		_ = s.SkillRouter(question)
 	}
 	s.Agent.Images = admission.images
 	s.Agent.AttachmentNote = admission.note
-	s.Agent.OnEvent = turnEventHandler(admission.id, journal, emit)
 	defer func() {
 		s.Agent.OnEvent = nil
 		s.Agent.Images = nil
@@ -844,8 +820,16 @@ func mapAgentEvent(event *react.Event) (string, map[string]any) {
 			"tool_name": stringOr(event.Payload["name"]), "arguments": event.Payload["arguments"],
 			"result": event.Payload["result"], "tool_call_id": stringOr(event.Payload["id"]),
 			"duration_ms": event.Payload["duration_ms"], "risk_level": stringOr(event.Payload["risk_level"]),
-			"error": event.Payload["error"],
+			"error": event.Payload["error"], "error_code": event.Payload["error_code"], "retryable": event.Payload["retryable"],
 		}
+	case react.EventAnswerVetoed:
+		return "turn_journal", map[string]any{"event": "ANSWER_VETOED", "reason": event.Payload["reason"]}
+	case react.EventSkillSelected:
+		return "skill_auto_selected", event.Payload
+	case react.EventSkillRecommended:
+		return "skill_recommended", event.Payload
+	case react.EventSkillLoaded:
+		return "skill_loaded", event.Payload
 	case react.EventStreamToken:
 		return "token", map[string]any{"content": stringOr(event.Payload["token"]), "tok_seq": event.Seq}
 	case react.EventStreamReasoning:

@@ -322,12 +322,12 @@ export const api = {
     ),
 
   enableSkill: (skillId: string) =>
-    request<{ status: string; skill_id: string }>(`/api/skills/${skillId}/enable`, {
+    request<{ status: string; skill_id: string }>(`/api/skills/${encodeURIComponent(skillId)}/enable`, {
       method: 'POST',
     }),
 
   disableSkill: (skillId: string) =>
-    request<{ status: string; skill_id: string }>(`/api/skills/${skillId}/disable`, {
+    request<{ status: string; skill_id: string }>(`/api/skills/${encodeURIComponent(skillId)}/disable`, {
       method: 'POST',
     }),
 

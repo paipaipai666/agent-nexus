@@ -606,8 +606,8 @@ func (s *Server) handleRuntimeStatus(w http.ResponseWriter, r *http.Request) {
 	skillID := any(nil)
 	if session != nil && session.SelectedSkill != "" {
 		skillID = session.SelectedSkill
-	} else if s.Runtime.SkillService() != nil && s.Runtime.SkillService().Current != "" {
-		skillID = s.Runtime.SkillService().Current
+	} else if s.Runtime.SkillService() != nil && s.Runtime.SkillService().CurrentID() != "" {
+		skillID = s.Runtime.SkillService().CurrentID()
 	}
 	if session != nil && session.Agent != nil {
 		if session.Agent.Client != nil && session.Agent.Client.Caps.MaxContextTokens > 0 {

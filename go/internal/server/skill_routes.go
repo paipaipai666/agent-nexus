@@ -29,9 +29,9 @@ func (s *Server) handleSkillStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"current":    s.Runtime.SkillService().Current,
+		"current":    s.Runtime.SkillService().CurrentID(),
 		"discovered": len(s.Runtime.SkillService().Registry.List()),
-		"errors":     s.Runtime.SkillService().Registry.Errors,
+		"errors":     s.Runtime.SkillService().Registry.DiscoveryErrors(),
 	})
 }
 

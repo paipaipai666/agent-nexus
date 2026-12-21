@@ -2,7 +2,7 @@
 
 # 🎯 Skill 系统
 
-Skill 是通过 `SKILL.md` 或 `workflow.yaml` 定义的可复用工作流模板。实现位于 `go/internal/skills`，技能在会话初始化时把正文注入到 agent 的 `SkillContext`。
+Skill 是通过 `SKILL.md` 或 `workflow.yaml` 定义的可复用工作流模板。实现位于 `go/internal/skills` 和 `go/internal/app/skills.go`。每轮开始时，运行时为 agent 构建 `SkillContext`。
 
 ## 发现
 
@@ -28,20 +28,16 @@ CLI 使用当前工作目录作为 workspace；`nexus serve` 使用启动时的�
 
 ## 路由
 
-`Service.Recommend(text, limit)` 对输入做小写化并按空白分词，忽略少于 2 个字符的词，统计有多少词出现在技能的 `display_name + description + aliases` 中：
-
-```
-score = 匹配词数量
-```
+`Service.Recommend(text, limit)` 在启用的技能中匹配 ID、名称、描述和别名。它按相邻汉字对和完整英文词匹配，忽略常用提问词，优先考虑明确的技能 ID、区分度较高的词和搜索意图。同分时保留注册表顺序。
 
 自动路由在会话尚未绑定技能时触发：
 
 1. 取前两名候选
 2. 最高分 < `skill_auto_route_min_score` → 不路由
 3. 最高分与第二名分差 < `skill_auto_route_margin` → 不路由
-4. 否则选中第一名，把正文写入 `SkillContext`
+4. 第一名达到门槛且分差足够时，优先注入其完整说明。每轮重新选择，手动绑定优先。
 
-当前路由是纯词匹配，没有语义模型或 LLM 回退；`skill_auto_route_llm_fallback` 只被解析和校验。`skill_context_token_ratio` 与 `skill_context_max_tokens` 同样是声明字段，正文当前整段注入。
+默认开启 `skill_auto_route_llm_fallback`。当前模型可根据系统提示中的目录调用 `skill_list` 查看启用的技能，使用 `skill_load` 按 ID 读取说明。这个过程复用当前模型请求。自动注入预算取 `skill_context_max_tokens` 和已知上下文容量乘 `skill_context_token_ratio` 的较小值。目录较长时先缩短描述，再省略部分条目。若匹配技能的正文仍放不下，系统提示会建议按需加载。手动指定的技能保留完整正文。
 
 ## SKILL.md 格式
 

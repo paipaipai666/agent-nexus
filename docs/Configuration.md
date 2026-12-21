@@ -184,9 +184,9 @@
 | `skill_auto_route` | `true` | 按用户输入自动选择技能 |
 | `skill_auto_route_min_score` | `2.0` | 自动路由最低分，范围 0.1–100 |
 | `skill_auto_route_margin` | `0.75` | 第一名与第二名的最小分差，范围 0–100 |
-| `skill_auto_route_llm_fallback` | `true` | 声明并校验；当前 Go 路由没有 LLM 回退 |
-| `skill_context_token_ratio` | `0.02` | 声明并校验，范围 0.001–0.2 |
-| `skill_context_max_tokens` | `4000` | 声明并校验，范围 200–50000 |
+| `skill_auto_route_llm_fallback` | `true` | 启用技能目录供当前模型按需选择和加载 |
+| `skill_context_token_ratio` | `0.02` | 自动技能上下文占模型容量的比例，范围 0.001–0.2 |
+| `skill_context_max_tokens` | `4000` | 自动技能上下文的估算 Token 上限，范围 200–50000 |
 | `extensions_enabled` | `true` | 由 `GET /api/config/extensions` 回报 |
 | `extensions_dirs` | `[]` | 追加到技能发现根目录 |
 | `plugins_auto_discover` | `true` | 保留字段；当前没有插件发现器 |

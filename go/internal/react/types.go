@@ -85,6 +85,9 @@ const (
 	EventCompaction
 	EventMemoryRefresh
 	EventAnswerFinalized
+	EventSkillSelected
+	EventSkillRecommended
+	EventSkillLoaded
 )
 
 const (

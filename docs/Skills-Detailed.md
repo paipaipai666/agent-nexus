@@ -171,14 +171,7 @@ type workflowDocument struct {
 
 ## 路由
 
-`Recommend` 的评分是确定性的词匹配：
-
-```text
-terms = lowercase(text) 按空白切分，忽略 rune 长度 < 2 的词
-score = terms 中出现在 display_name + description + aliases 里的数量
-```
-
-只返回 `score > 0` 的条目，按分数降序；同分顺序不保证（`sort.Slice` 不稳定）。
+`Recommend` 在启用的技能中匹配相邻汉字对和完整英文词。技能 ID、名称、描述、别名和搜索意图参与评分。只返回正分条目，按分数降序排列，同分时保留注册表顺序。
 
 自动路由由 `app.Runtime` 组装：
 
@@ -191,14 +184,14 @@ selected := recommendations[0].id
 
 仅在 `skill_auto_route: true`、技能服务存在且会话尚未绑定技能时执行。选中后写入该会话的 `Agent.SkillContext` 和 `SelectedSkill`。
 
-评分是纯词匹配，没有 LLM 回退。`skill_context_token_ratio` / `skill_context_max_tokens` 当前不参与截断。
+每轮重新构建技能上下文，手动选择优先。启用 `skill_auto_route_llm_fallback` 时，模型可以通过 `skill_list` 与 `skill_load` 按需发现和读取技能。预算、超限行为与自动选择规则见[技能系统](Skill-System.md)。
 
 ## 启停与刷新
 
 - `SetEnabled` 只修改内存中的 `Service.Enabled` 与 `Entry.Enabled`，不写配置文件
 - `POST /api/skills/{skillID}/enable|disable` 与 `bulk-toggle` 调用该逻辑
 - `POST /api/skills/refresh` 调用 `Registry.Discover()`；`Service.Current` 保留，若目标已不存在，`Context` 返回空串
-- 刷新只重建 `Registry`，不会重建 `Service.Enabled` 映射：已禁用项保持禁用，新发现项默认启用，已删除项的映射残留在内存中，不跨进程持久化
+- 刷新注册表时按完整 ID 保留仍存在的技能的禁用状态。新发现项默认启用。启停状态不跨进程持久化。
 
 ## CLI
 

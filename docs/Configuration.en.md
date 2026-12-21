@@ -184,9 +184,9 @@ Judge resolution: `judge_model` → legacy Judge fields (if any is set) → acti
 | `skill_auto_route` | `true` | Auto-select a skill from user input |
 | `skill_auto_route_min_score` | `2.0` | Minimum auto-route score, range 0.1–100 |
 | `skill_auto_route_margin` | `0.75` | Minimum top-two score gap, range 0–100 |
-| `skill_auto_route_llm_fallback` | `true` | Declared and validated; the Go router has no LLM fallback |
-| `skill_context_token_ratio` | `0.02` | Declared and validated, range 0.001–0.2 |
-| `skill_context_max_tokens` | `4000` | Declared and validated, range 200–50000 |
+| `skill_auto_route_llm_fallback` | `true` | Show a skill catalog for on-demand selection by the current model |
+| `skill_context_token_ratio` | `0.02` | Fraction of context capacity for automatic skill instructions, range 0.001–0.2 |
+| `skill_context_max_tokens` | `4000` | Estimated token budget for automatic skill context, range 200–50000 |
 | `extensions_enabled` | `true` | Reported by `GET /api/config/extensions` |
 | `extensions_dirs` | `[]` | Appended to skill discovery roots |
 | `plugins_auto_discover` | `true` | Retained field; no plugin discoverer exists |

@@ -2,12 +2,14 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"agentnexus/internal/domain"
 	"agentnexus/internal/react"
+	"agentnexus/internal/tools"
 	"agentnexus/internal/trace"
 )
 
@@ -86,9 +88,17 @@ func (a *Agent) runTool(ctx *react.Context, call domain.ToolCall) bool {
 	}
 	payload := a.toolPayload(call)
 	payload["result"] = result
+	var failure tools.ToolError
+	if errors.As(err, &failure) {
+		payload["error_code"] = string(failure.Code)
+		payload["retryable"] = failure.Retryable
+	}
 	payload["error"] = err != nil
 	payload["duration_ms"] = float64(time.Since(start).Microseconds()) / 1000
 	ctx.Emit(react.EventToolDone, payload)
+	if err == nil && call.Name == "skill_load" {
+		ctx.Emit(react.EventSkillLoaded, map[string]any{"skill": call.Arguments["id"], "source": "model"})
+	}
 	rendered := summarizeToolResult(result)
 	if a.Tracer != nil {
 		a.Tracer.EndSpan(a.TraceContext, span, map[string]any{"result_summary": truncate(rendered, 500)},

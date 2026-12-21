@@ -2,7 +2,7 @@
 
 # 🎯 Skill System
 
-Skills are reusable workflow templates defined through `SKILL.md` or `workflow.yaml`. The implementation lives in `go/internal/skills`; at session initialization the skill body is injected into the agent's `SkillContext`.
+Skills are reusable workflow templates defined through `SKILL.md` or `workflow.yaml`. `go/internal/skills` and `go/internal/app/skills.go` build the agent's `SkillContext` at the beginning of each turn.
 
 ## Discovery
 
@@ -28,20 +28,16 @@ The CLI uses the current working directory as its workspace; `nexus serve` uses 
 
 ## Routing
 
-`Service.Recommend(text, limit)` lowercases the input, splits on whitespace, ignores terms shorter than 2 characters, and counts how many terms appear in `display_name + description + aliases`:
-
-```
-score = number of matching terms
-```
+`Service.Recommend(text, limit)` matches enabled IDs, names, descriptions and aliases using adjacent Han characters and whole words. It filters common conversational terms, weights explicit IDs, distinctive terms and search intent, and preserves registry order for ties.
 
 Auto-routing runs when a session has no skill bound yet:
 
 1. Take the top two candidates
 2. Highest score < `skill_auto_route_min_score` → no route
 3. Gap between first and second < `skill_auto_route_margin` → no route
-4. Otherwise select the first and write its body into `SkillContext`
+4. Prefer the full instructions of the top match if it clears both thresholds. Recompute on every turn, giving priority to manual selections.
 
-Routing is plain term matching with no semantic model or LLM fallback; `skill_auto_route_llm_fallback` is only parsed and validated. `skill_context_token_ratio` and `skill_context_max_tokens` are likewise declarative fields — the whole body is injected today.
+With `skill_auto_route_llm_fallback` enabled, the current model sees a catalog and can use `skill_list` for enabled entries and `skill_load` to fetch instructions by ID. The automatic prompt budget uses the smaller of `skill_context_max_tokens` and the known model capacity times `skill_context_token_ratio`. Descriptions shrink before entries are omitted. If the matched instructions still do not fit, the prompt recommends loading them on demand. Manual selections retain their full instructions.
 
 ## SKILL.md Format
 

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -29,6 +31,7 @@ type Entry struct {
 func (e Entry) QualifiedID() string { return e.Namespace + "/" + e.WorkflowID }
 
 type Registry struct {
+	mu               sync.RWMutex
 	Entries          []Entry
 	DefaultNamespace string
 	Errors           []string
@@ -69,6 +72,19 @@ func FromConfig(home string, extensions []string, workspace, defaultNamespace st
 }
 
 func (r *Registry) Discover() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	disabled := map[string]bool{}
+	for _, entry := range r.Entries {
+		if !entry.Enabled {
+			disabled[entry.QualifiedID()] = true
+		}
+	}
+	defer func() {
+		for i := range r.Entries {
+			r.Entries[i].Enabled = !disabled[r.Entries[i].QualifiedID()]
+		}
+	}()
 	r.Entries = []Entry{}
 	r.Errors = []string{}
 	seenPaths := map[string]struct{}{}
@@ -226,11 +242,29 @@ func stringList(value any) []string {
 	}
 }
 
+func (r *Registry) DiscoveryErrors() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]string{}, r.Errors...)
+}
+
 func (r *Registry) List() []Entry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return append([]Entry(nil), r.Entries...)
 }
 
 func (r *Registry) Get(id string) *Entry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if e := r.lookup(id); e != nil {
+		copy := *e
+		return &copy
+	}
+	return nil
+}
+
+func (r *Registry) lookup(id string) *Entry {
 	for index := range r.Entries {
 		entry := &r.Entries[index]
 		if entry.QualifiedID() == id || entry.WorkflowID == id || entry.DisplayName == id {
@@ -269,59 +303,130 @@ func NewService(registry *Registry, current string) *Service {
 	return service
 }
 
+func (s *Service) CurrentID() string {
+	s.Registry.mu.RLock()
+	defer s.Registry.mu.RUnlock()
+	return s.Current
+}
+
 func (s *Service) Use(id string) *Entry {
-	entry := s.Registry.Get(id)
-	if entry == nil {
-		return nil
-	}
-	if enabled, exists := s.Enabled[entry.QualifiedID()]; exists && !enabled {
+	s.Registry.mu.Lock()
+	defer s.Registry.mu.Unlock()
+	entry := s.Registry.lookup(id)
+	if entry == nil || !entry.Enabled {
 		return nil
 	}
 	s.Current = entry.QualifiedID()
-	return entry
+	copy := *entry
+	return &copy
 }
 
 func (s *Service) Reset() {
+	s.Registry.mu.Lock()
+	defer s.Registry.mu.Unlock()
 	s.Current = ""
 }
 
 func (s *Service) Context(id string) string {
 	if id == "" {
-		id = s.Current
+		id = s.CurrentID()
 	}
 	entry := s.Registry.Get(id)
-	if entry == nil {
+	if entry == nil || !entry.Enabled {
 		return ""
 	}
 	return "== 技能: " + entry.DisplayName + " ==\n" + entry.Body
 }
 
+func matchTerms(text string) map[string]int {
+	terms := map[string]int{}
+	var word []rune
+	flush := func() {
+		if len(word) > 1 {
+			terms[string(word)] = 1
+		}
+		word = word[:0]
+	}
+	var prev rune
+	for _, c := range strings.ToLower(text) {
+		if unicode.Is(unicode.Han, c) {
+			flush()
+			if prev != 0 {
+				terms[string([]rune{prev, c})] = 2
+			}
+			prev = c
+			continue
+		}
+		prev = 0
+		if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '-' || c == '_' {
+			word = append(word, c)
+		} else {
+			flush()
+		}
+	}
+	flush()
+	return terms
+}
+
+var conversationalWords = regexp.MustCompile(`一下子|一下|帮我|看看|这个|那个|怎么|如何|一个|是否|我的|先去|先别|不要|请问|可以|需要|相关|问题|使用|目前|还是|主要|进行|一些|这几|几份|项目|优化|修改|内容|整理|简单|处理|分析|检查|文件|任务`)
+var searchRequest = regexp.MustCompile(`(?i)(联网搜|联网查|上网查|上网搜|网上查|网页搜索|查阅官网|市场调研|调查一下.{0,24}(市场|说法|岗位|新闻|行业)|搜索一下|查一下最新|web search|search the web)`)
+var noSearch = regexp.MustCompile(`(?:不要|不用|无需|别|禁止|不)(?:再)?(?:联网|上网|搜索|调查)`)
+
 func (s *Service) Recommend(text string, limit int) []map[string]any {
-	terms := strings.Fields(strings.ToLower(text))
+	terms := matchTerms(conversationalWords.ReplaceAllString(text, " "))
+	search := searchRequest.MatchString(text) && !noSearch.MatchString(text)
 	type scored struct {
 		entry Entry
 		score int
 	}
 	scoredEntries := []scored{}
-	for _, entry := range s.Registry.Entries {
-		if enabled, exists := s.Enabled[entry.QualifiedID()]; exists && !enabled {
+	entries := s.Registry.List()
+	frequency := map[string]int{}
+	matches := make([]map[string]int, len(entries))
+	for i, entry := range entries {
+		if !entry.Enabled {
 			continue
 		}
-		haystack := strings.ToLower(entry.DisplayName + " " + entry.Description + " " + strings.Join(entry.Aliases, " "))
+		matches[i] = matchTerms(entry.WorkflowID + " " + entry.DisplayName + " " + entry.Description + " " + strings.Join(entry.Aliases, " "))
+		for term := range matches[i] {
+			frequency[term]++
+		}
+	}
+	for index, entry := range entries {
+		if !entry.Enabled {
+			continue
+		}
 		score := 0
-		for _, term := range terms {
-			if len([]rune(term)) < 2 {
+		description := strings.ToLower(entry.Description)
+		if search {
+			switch {
+			case strings.Contains(description, "search engine"), strings.Contains(description, "搜索引擎"):
+				score += 12
+			case strings.Contains(description, "web search"), strings.Contains(description, "网页搜索"), strings.Contains(description, "联网搜索"):
+				score += 6
+			}
+		}
+		for term, weight := range terms {
+			if matches[index][term] == 0 {
 				continue
 			}
-			if strings.Contains(haystack, term) {
-				score++
+			if term == strings.ToLower(entry.WorkflowID) {
+				score += 16
+				continue
 			}
+			if frequency[term] > 1 {
+				weight = 1
+			}
+			if match := strings.Count(description, term); match > 1 && terms[term] == 2 {
+				weight += min(3, match-1)
+			}
+			score += weight
 		}
 		if score > 0 {
 			scoredEntries = append(scoredEntries, scored{entry: entry, score: score})
 		}
 	}
-	sort.Slice(scoredEntries, func(i, j int) bool { return scoredEntries[i].score > scoredEntries[j].score })
+	sort.SliceStable(scoredEntries, func(i, j int) bool { return scoredEntries[i].score > scoredEntries[j].score })
 	if limit <= 0 || limit > len(scoredEntries) {
 		limit = len(scoredEntries)
 	}
@@ -337,7 +442,9 @@ func (s *Service) Recommend(text string, limit int) []map[string]any {
 }
 
 func (s *Service) SetEnabled(id string, enabled bool) {
-	if entry := s.Registry.Get(id); entry != nil {
+	s.Registry.mu.Lock()
+	defer s.Registry.mu.Unlock()
+	if entry := s.Registry.lookup(id); entry != nil {
 		s.Enabled[entry.QualifiedID()] = enabled
 		entry.Enabled = enabled
 		if !enabled && s.Current == entry.QualifiedID() {
