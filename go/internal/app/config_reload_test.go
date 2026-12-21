@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +80,7 @@ func TestApplyConfigRebuildsSessionClient(t *testing.T) {
 	if err := replacement.Finalize(home); err != nil {
 		t.Fatalf("finalize replacement: %v", err)
 	}
+	replacement.TavilyAPIKey = t.Name()
 	if err := runtime.ApplyConfig(replacement); err != nil {
 		t.Fatalf("apply config: %v", err)
 	}
@@ -87,6 +89,15 @@ func TestApplyConfigRebuildsSessionClient(t *testing.T) {
 	}
 	if session.Agent.Client.Model != "rebuild-model-2" {
 		t.Fatalf("client model %q", session.Agent.Client.Model)
+	}
+	if session.Toolkit.Config != replacement || !strings.Contains(session.Agent.Registry.AvailableDescription("react_agent"), "web_search") {
+		t.Fatal("existing session did not enable configured tools")
+	}
+	if err := runtime.ApplyConfig(&config.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(session.Agent.Registry.AvailableDescription("react_agent"), "web_search") {
+		t.Fatal("removed credential still advertised")
 	}
 	if session.Agent.Config != runtime.Settings() {
 		t.Fatal("session agent does not observe the new config")

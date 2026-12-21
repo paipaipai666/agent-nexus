@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -48,15 +49,51 @@ func (c *webClient) set(key string, value any) {
 	c.cache[key] = cachedWeb{at: time.Now(), data: value}
 }
 
+func (t *Toolkit) webAvailability() error {
+	if strings.TrimSpace(t.Config.TavilyAPIKey) == "" {
+		return ToolError{Code: ToolUnsupported, Message: "Tavily unavailable: tavily_api_key is not configured", Suggestion: "web_search 和 web_fetch 共用 Tavily，请改用其他已配置的来源或加载相关技能"}
+	}
+	return nil
+}
+
+func requestWeb(endpoint string, payload map[string]any, timeout time.Duration, document any) (string, any, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", nil, err
+	}
+	key := fmt.Sprintf("%s:%x", endpoint, sha256.Sum256(raw))
+	if cached, ok := sharedWebClient.get(key); ok {
+		return key, cached, nil
+	}
+	client := http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := client.Post("https://api.tavily.com/"+endpoint, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		return "", nil, ToolError{Code: ToolExecutionFailed, Message: "Tavily connection failed", Retryable: true}
+	}
+	defer response.Body.Close()
+	if status := response.StatusCode; status >= 300 {
+		code := ToolExecutionFailed
+		if status == 429 {
+			code = ToolRateLimited
+		}
+		return "", nil, ToolError{Code: code, Message: fmt.Sprintf("Tavily HTTP %d", status), Retryable: status == 429 || status == 408 || status >= 500}
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
+	if err != nil || json.Unmarshal(body, document) != nil {
+		return "", nil, ToolError{Code: ToolExecutionFailed, Message: "Tavily invalid response"}
+	}
+	return key, nil, nil
+}
+
 func (t *Toolkit) WebSearch(params map[string]any) (any, error) {
 	query, _ := params["query"].(string)
 	if strings.TrimSpace(query) == "" {
 		return nil, fmt.Errorf("query is required")
 	}
-	apiKey := t.Config.TavilyAPIKey
-	if apiKey == "" {
-		return "Web search unavailable: tavily_api_key is not configured.", nil
+	if err := t.webAvailability(); err != nil {
+		return nil, err
 	}
+	apiKey := t.Config.TavilyAPIKey
 	maxResults, _ := optionalInt(params, "max_results")
 	if maxResults <= 0 {
 		maxResults = 5
@@ -80,23 +117,6 @@ func (t *Toolkit) WebSearch(params map[string]any) (any, error) {
 	if domains := stringSliceParam(params, "exclude_domains"); len(domains) > 0 {
 		payload["exclude_domains"] = domains
 	}
-	cacheKey := "search:" + query + fmt.Sprint(payload)
-	if cached, ok := sharedWebClient.get(cacheKey); ok {
-		return cached, nil
-	}
-	raw, _ := json.Marshal(payload)
-	request, _ := http.NewRequest(http.MethodPost, "https://api.tavily.com/search", bytes.NewReader(raw))
-	request.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 30 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		return "Web search failed: " + err.Error(), nil
-	}
-	defer response.Body.Close()
-	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode >= 300 {
-		return fmt.Sprintf("Web search failed: HTTP %d %s", response.StatusCode, truncateString(string(body), 300)), nil
-	}
 	var document struct {
 		Answer  string `json:"answer"`
 		Results []struct {
@@ -107,11 +127,19 @@ func (t *Toolkit) WebSearch(params map[string]any) (any, error) {
 			PublishedDate string  `json:"published_date"`
 		} `json:"results"`
 	}
-	if err := json.Unmarshal(body, &document); err != nil {
-		return "Web search failed: invalid response", nil
+	cacheKey, cached, err := requestWeb("search", payload, 30*time.Second, &document)
+	if err != nil || cached != nil {
+		return cached, err
 	}
+	valid := document.Results[:0]
+	for _, r := range document.Results {
+		if strings.TrimSpace(r.URL) != "" && strings.TrimSpace(r.Content) != "" {
+			valid = append(valid, r)
+		}
+	}
+	document.Results = valid
 	if len(document.Results) == 0 {
-		return "No web results found for: " + query, nil
+		return nil, ToolError{Code: ToolExecutionFailed, Message: "No usable web results", Suggestion: "尝试其他关键词或来源"}
 	}
 	var builder strings.Builder
 	if document.Answer != "" {
@@ -139,33 +167,16 @@ func (t *Toolkit) WebFetch(params map[string]any) (any, error) {
 	if len(urls) == 0 {
 		return nil, fmt.Errorf("urls is required")
 	}
+	if err := t.webAvailability(); err != nil {
+		return nil, err
+	}
 	apiKey := t.Config.TavilyAPIKey
-	if apiKey == "" {
-		return "Web fetch unavailable: tavily_api_key is not configured.", nil
-	}
-	cacheKey := "fetch:" + strings.Join(urls, ",")
-	if cached, ok := sharedWebClient.get(cacheKey); ok {
-		return cached, nil
-	}
 	payload := map[string]any{"api_key": apiKey, "urls": urls}
 	if depth, ok := params["extract_depth"].(string); ok && depth != "" {
 		payload["extract_depth"] = depth
 	}
 	if format, ok := params["format"].(string); ok && format != "" {
 		payload["format"] = format
-	}
-	raw, _ := json.Marshal(payload)
-	request, _ := http.NewRequest(http.MethodPost, "https://api.tavily.com/extract", bytes.NewReader(raw))
-	request.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 60 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		return "Web fetch failed: " + err.Error(), nil
-	}
-	defer response.Body.Close()
-	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode >= 300 {
-		return fmt.Sprintf("Web fetch failed: HTTP %d %s", response.StatusCode, truncateString(string(body), 300)), nil
 	}
 	var document struct {
 		Results []struct {
@@ -178,21 +189,25 @@ func (t *Toolkit) WebFetch(params map[string]any) (any, error) {
 			Error string `json:"error"`
 		} `json:"failed_results"`
 	}
-	if err := json.Unmarshal(body, &document); err != nil {
-		return "Web fetch failed: invalid response", nil
+	cacheKey, cached, err := requestWeb("extract", payload, 60*time.Second, &document)
+	if err != nil || cached != nil {
+		return cached, err
 	}
 	var builder strings.Builder
 	for index, result := range document.Results {
+		if strings.TrimSpace(result.URL) == "" || strings.TrimSpace(result.Content) == "" {
+			continue
+		}
 		builder.WriteString(fmt.Sprintf("## %d. %s\n%s\n\n", index+1, result.Title, result.URL))
 		builder.WriteString(truncateString(result.Content, 8000) + "\n\n")
+	}
+	if builder.Len() == 0 {
+		return nil, ToolError{Code: ToolExecutionFailed, Message: "No content fetched", Suggestion: "尝试其他来源"}
 	}
 	for _, failure := range document.FailedResults {
 		builder.WriteString("Failed: " + failure.URL + " — " + failure.Error + "\n")
 	}
 	output := strings.TrimSpace(builder.String())
-	if output == "" {
-		output = "No content fetched."
-	}
 	sharedWebClient.set(cacheKey, output)
 	return output, nil
 }
@@ -295,6 +310,9 @@ func RegisterWebTools(registry *Registry, toolkit *Toolkit) error {
 		},
 	}
 	for _, definition := range definitions {
+		if definition.meta.Name == "web_search" || definition.meta.Name == "web_fetch" {
+			definition.meta.Availability = toolkit.webAvailability
+		}
 		if err := registry.Register(definition.meta, definition.fn); err != nil {
 			return err
 		}

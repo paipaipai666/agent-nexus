@@ -87,7 +87,7 @@ func RegisterCoreTools(registry *Registry, toolkit *Toolkit) error {
 					"glob(文件过滤,如 '*.py' 或 '**/*.py', 默认 '*'), " +
 					"max_results(最大结果数,1-50,默认10), " +
 					"literal(字面量匹配,默认true; 设为false启用正则)。" +
-					"[不适用] 搜索网页(用web_search)。",
+					"[不适用] 搜索网页。",
 				ParamSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{

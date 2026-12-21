@@ -930,6 +930,10 @@ func (r *Runtime) ReloadClients() {
 			continue
 		}
 		session.Agent.Client = agent.NewLLMClient(cfg)
+		if session.Toolkit != nil {
+			session.Toolkit.Config = cfg
+		}
+		session.Agent.MaxSteps = cfg.MaxAgentSteps
 		session.Agent.Config = cfg
 		session.ctxMax = session.Agent.Client.Caps.MaxContextTokens
 	}

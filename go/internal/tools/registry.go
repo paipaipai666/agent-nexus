@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,6 +35,7 @@ type ToolMeta struct {
 	ConcurrencySafe bool
 	Lane            string
 	ReadOnly        bool
+	Availability    func() error
 }
 
 type AuditEntry struct {
@@ -161,13 +163,17 @@ func (r *Registry) List() []string {
 	return append([]string(nil), r.order...)
 }
 
+func (m ToolMeta) available() bool {
+	return m.Enabled && (m.Availability == nil || m.Availability() == nil)
+}
+
 func (r *Registry) AvailableDescription(caller string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	lines := []string{}
 	for _, name := range r.order {
 		entry := r.tools[name]
-		if !entry.meta.Enabled {
+		if !entry.meta.available() {
 			continue
 		}
 		if !allowedAgent(entry.meta, caller) {
@@ -194,7 +200,7 @@ func (r *Registry) ToOpenAITools(caller string) []map[string]any {
 	out := []map[string]any{}
 	for _, name := range r.order {
 		entry := r.tools[name]
-		if !entry.meta.Enabled || !allowedAgent(entry.meta, caller) {
+		if !entry.meta.available() || !allowedAgent(entry.meta, caller) {
 			continue
 		}
 		parameters := map[string]any{
@@ -271,7 +277,31 @@ func (r *Registry) InvokeContext(ctx context.Context, name string, params map[st
 	if err := checkCancellation(ctx, &audit); err != nil {
 		return nil, err
 	}
-	return entry.execute(params, &audit)
+	value, err = entry.execute(params, &audit)
+	if err == nil && meta.SourceType == "builtin" {
+		err = builtinResultError(name, value)
+	}
+	return value, err
+}
+
+func builtinResultError(name string, value any) error {
+	text, _ := value.(string)
+	switch name {
+	case "file_write":
+		if result, ok := value.(map[string]any); ok && result["status"] == "error" {
+			return ToolError{Code: ToolExecutionFailed, Message: fmt.Sprint(result["message"])}
+		}
+	case "file_read", "file_list", "grep_search", "shell_exec":
+		if strings.HasPrefix(text, "错误:") || strings.HasPrefix(text, "[blocked]") {
+			return fmt.Errorf("%s", text)
+		}
+		if name == "shell_exec" {
+			if i := strings.LastIndex(text, "\nexit_code: "); i >= 0 && strings.TrimSpace(text[i:]) != "exit_code: 0" {
+				return fmt.Errorf("%s", text)
+			}
+		}
+	}
+	return nil
 }
 
 func checkCancellation(ctx context.Context, audit *AuditEntry) error {
@@ -291,6 +321,12 @@ func (r *Registry) authorize(ctx context.Context, entry registeredTool, params m
 	if !meta.Enabled {
 		audit.Gate = "enabled"
 		return fmt.Errorf("Tool '%s' is disabled", meta.Name)
+	}
+	if meta.Availability != nil {
+		if err := meta.Availability(); err != nil {
+			audit.Gate = "availability"
+			return err
+		}
 	}
 	if len(meta.ParamSchema) > 0 {
 		if err := ValidateSchema(meta.ParamSchema, params); err != nil {
