@@ -4,6 +4,12 @@ All notable changes to AgentNexus will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.21] - 2026-12-21
+
+### Desktop
+
+- 修复 Windows 主程序、窗口与快捷方式显示默认程序图标的问题。桌面宿主嵌入 10 种尺寸的 AgentNexus 图标，并在文件属性中显示产品名称和版本。
+
 ## [0.2.20] - 2026-12-20
 
 ### Desktop

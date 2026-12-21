@@ -69,7 +69,14 @@ if (win) {
   run('hdiutil', ['verify', dmg])
   const mount = folder(join(workspace, 'mounted'))
   run('hdiutil', ['attach', dmg, '-readonly', '-nobrowse', '-mountpoint', mount])
-  try { check(join(mount, 'AgentNexus.app/Contents/MacOS/AgentNexus')) } finally { run('hdiutil', ['detach', mount]) }
+  try {
+    const mounted = join(mount, 'AgentNexus.app/Contents')
+    const icon = execFileSync('plutil', ['-extract', 'CFBundleIconFile', 'raw', '-o', '-', join(mounted, 'Info.plist')], { encoding: 'utf8' }).trim()
+    assert.equal(icon, 'AgentNexus.icns')
+    assert.deepEqual(readFileSync(join(mounted, 'Resources', icon)), readFileSync(join(resources, icon)))
+    run('iconutil', ['-c', 'iconset', join(mounted, 'Resources', icon), '-o', join(workspace, 'verified.iconset')])
+    check(join(mounted, 'MacOS/AgentNexus'))
+  } finally { run('hdiutil', ['detach', mount]) }
 } else {
   assert.equal(process.platform, 'linux')
   assert.equal(process.arch, 'x64')
@@ -94,6 +101,8 @@ fi
   run('dpkg-deb', ['--build', '--root-owner-group', rootfs, deb])
   const unpacked = join(workspace, 'unpacked')
   run('dpkg-deb', ['-x', deb, unpacked])
+  assert.equal(readFileSync(join(unpacked, 'usr/share/applications/agentnexus.desktop'), 'utf8'), entry)
+  assert.deepEqual(readFileSync(join(unpacked, 'usr/share/pixmaps/agentnexus.png')), readFileSync(mark))
   check(join(unpacked, 'opt/agentnexus/agentnexus-desktop'))
   const appdir = join(workspace, 'AppDir')
   cpSync(dir, appdir, { recursive: true })
@@ -110,5 +119,7 @@ fi
   const image = join(output, `AgentNexus-${version}.AppImage`)
   writeFileSync(image, Buffer.concat([bytes, readFileSync(squash)]), { mode: 0o755 })
   run(image, ['--appimage-extract'], { cwd: workspace })
+  assert.equal(readFileSync(join(workspace, 'squashfs-root/agentnexus.desktop'), 'utf8'), entry)
+  assert.deepEqual(readFileSync(join(workspace, 'squashfs-root/.DirIcon')), readFileSync(mark))
   check(join(workspace, 'squashfs-root/AppRun'))
 }

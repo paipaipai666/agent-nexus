@@ -109,10 +109,23 @@ jobs:
           if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne '5034738b4e9844ab7e5eaa83edaeb23c6cadf49f2e82a3c13972081d12533576') { throw 'Unexpected legacy installer' }
           $legacy = Start-Process -FilePath $previous -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
           if ($legacy.ExitCode -ne 0 -or !(Test-Path "$dir/resources/app.asar")) { throw 'Legacy installation failed' }
+          $mygo = Join-Path $env:RUNNER_TEMP 'AgentNexus.Setup.0.2.20.exe'
+          gh release download v0.2.20 --pattern 'AgentNexus.Setup.0.2.20.exe' --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -or (Get-FileHash $mygo).Hash -ne 'aac9fce9862b93403f20464b87420a6a7f036827b1ab29cf35c6bbd864ad571d') { throw 'Unexpected MyGo installer' }
+          $upgrade = Start-Process -FilePath $mygo -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($upgrade.ExitCode -ne 0 -or !(Test-Path "$dir/AgentNexus.exe") -or (Test-Path "$dir/resources/app.asar")) { throw 'MyGo upgrade failed' }
+          $shell = New-Object -ComObject WScript.Shell
           foreach ($pass in 1..2) {
             $proc = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw "Setup failed on pass $pass" }
             if (Test-Path "$dir/resources/app.asar") { throw 'Unexpected Electron archive' }
+            foreach ($folder in 'DesktopDirectory', 'Programs') {
+              $link = Join-Path ([Environment]::GetFolderPath($folder)) 'AgentNexus.lnk'
+              if (!(Test-Path $link)) { throw "Missing shortcut $link" }
+              $shortcut = $shell.CreateShortcut($link)
+              if ($shortcut.TargetPath -ne "$dir\AgentNexus.exe" -or ($shortcut.IconLocation -replace ',\s*0$', '') -ne $shortcut.TargetPath) { throw "Invalid shortcut $link targeting $($shortcut.TargetPath) with icon $($shortcut.IconLocation)" }
+              Write-Host "Verified $link with icon $($shortcut.IconLocation)"
+            }
             node mygo-desktop/check.mjs "$dir/AgentNexus.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

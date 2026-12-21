@@ -27,6 +27,8 @@ rtk go -C mygo-desktop test -race -count=1 ./...
 rtk npm --prefix desktop test
 ```
 
+三端桌面图标统一取自 `desktop/public/agentnexus-mark.png`。Windows 请使用上述构建命令，`build.mjs` 在链接前生成临时 `.syso`，将 16 至 256 像素的十种尺寸写入 MyGo 读取的图标组 1，同时嵌入 `desktop/package.json` 的版本号。单独执行 `go build` 会跳过资源生成。`check.mjs` 对打包前和安装后的主程序检查图标及版本。
+
 安装包位于 `mygo-desktop/build/packages/`。`AGENTNEXUS_MYGO_PROFILE` 指定绝对路径时，工作区与后端均使用隔离目录，不导入 Electron 数据。不要将它指向正式目录。Windows 的真实聊天验证使用本地模型桩、临时目录和 WebView2，需串行执行。
 
 ```powershell
