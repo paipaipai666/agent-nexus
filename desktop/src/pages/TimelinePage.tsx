@@ -1,148 +1,98 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import TimelineOverview from '../components/TimelineOverview'
-import { compactStreams, toolFailed, type TimelineMode } from '../services/timeline'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Brain, Wrench, MessageSquare, Flag, Play, AlertTriangle, Shield,
-  Circle, GitBranch, Clock, Database, RefreshCw, ArrowLeft, Cpu,
-  ListTodo, Workflow, Sparkles, Type, Minimize2,
+  ArrowLeft, Brain, Circle, CircleAlert, Cpu, Database, Flag, GitBranch,
+  Layers3, ListTodo, MessageSquareText, RefreshCw, Shield, Wrench, X,
 } from 'lucide-react'
+import TimelineOverview from '../components/TimelineOverview'
+import { compactStreams, toolFailed, toolName, type TimelineMode } from '../services/timeline'
 import { api, type TimelineEvent } from '../services/api'
+import { toolResultText as resultText } from '../utils/toolDisplay'
 
-const POLL_MS = 1500
-
-const NODE_STYLE: Record<string, { icon: typeof Circle; color: string; label: string }> = {
-  thinking: { icon: Brain, color: 'var(--accent)', label: 'Thought' },
-  tool_start: { icon: Wrench, color: 'var(--amber)', label: 'Tool call' },
-  tool_done: { icon: Wrench, color: 'var(--green)', label: 'Tool result' },
-  message_delta: { icon: MessageSquare, color: 'var(--blue)', label: 'Answer' },
-  run_started: { icon: Play, color: 'var(--fg-muted)', label: 'Run started' },
-  run_finished: { icon: Flag, color: 'var(--green)', label: 'Run finished' },
-  run_interrupted: { icon: Flag, color: 'var(--red)', label: 'Run interrupted' },
-  run_persisted: { icon: Flag, color: 'var(--fg-faint)', label: 'Run persisted' },
-  error: { icon: AlertTriangle, color: 'var(--red)', label: 'Error' },
-  confirm_request: { icon: Shield, color: 'var(--amber)', label: 'Confirm required' },
-  turn_journal: { icon: Brain, color: 'var(--accent)', label: 'Journal' },
-  token_summary: { icon: Type, color: 'var(--fg-faint)', label: 'Stream' },
-  todo_change: { icon: ListTodo, color: 'var(--amber)', label: 'Todo' },
-  workflow_step: { icon: Workflow, color: 'var(--cyan)', label: 'Workflow' },
-  skill_auto_selected: { icon: Sparkles, color: 'var(--cyan)', label: '技能注入' },
-  skill_recommended: { icon: Sparkles, color: 'var(--cyan)', label: '技能推荐' },
-  skill_loaded: { icon: Sparkles, color: 'var(--cyan)', label: '按需加载' },
-  subagent_retry: { icon: RefreshCw, color: 'var(--amber)', label: 'Retry' },
+const hiddenJournal = new Set(['START', 'TOOLS_DONE', 'ROUND_READY', 'ANSWER_READY', 'ABORT', ''])
+const modes = { overview: '运行概览', details: '执行详情', raw: '原始事件' }
+const names: Record<string, [typeof Circle, string]> = {
+  thinking: [Brain, '思考'], tool_start: [Wrench, '调用工具'], tool_done: [Wrench, '工具结果'],
+  message_delta: [MessageSquareText, '回复'], token_summary: [MessageSquareText, '流式摘要'],
+  run_started: [Flag, '开始运行'], run_finished: [Flag, '运行结束'], run_interrupted: [CircleAlert, '运行中断'],
+  run_persisted: [Database, '已保存'], error: [CircleAlert, '错误'], confirm_request: [Shield, '等待确认'],
+  skill_auto_selected: [Layers3, '技能注入'], skill_loaded: [Layers3, '加载技能'], skill_recommended: [Layers3, '推荐技能'],
+  subagent_retry: [RefreshCw, '子代理重试'], todo_change: [ListTodo, '待办变更'], workflow_step: [GitBranch, '工作流'],
+  LLM_CALL: [Cpu, '模型调用'], ANSWER_VETOED: [Shield, '完成检查'], ANSWER_THOUGHT: [Brain, '回答思路'],
+  TOOLS_REQUESTED: [Wrench, '请求工具'], LOOP_WARNING: [CircleAlert, '循环警告'], FAULT: [CircleAlert, '执行异常'],
+  BUDGET_REMINDER: [CircleAlert, '预算提醒'], DRIFT_SIGNAL: [CircleAlert, '偏移提醒'],
+  COMPACTION: [Database, '上下文压缩'], MEMORY_REFRESH: [Database, '记忆刷新'],
 }
 
-const RUN_STATUS_STYLE: Record<string, { color: string; label: string } | undefined> = {
-  blocked: { color: 'var(--red)', label: '任务受阻' },
-  partial: { color: 'var(--amber)', label: '部分完成' },
-  failed: { color: 'var(--red)', label: 'Run failed' },
-  interrupted: { color: 'var(--red)', label: 'Run interrupted' },
-  empty_answer: { color: 'var(--amber)', label: 'Run finished (no answer)' },
-}
-
-const HIDDEN_JOURNAL: Record<string, true> = {
-  START: true, TOOLS_DONE: true, ROUND_READY: true, ANSWER_READY: true, ABORT: true,
-}
-
-function nodeMeta(e: TimelineEvent): { icon: typeof Circle; color: string; label: string } {
-  if (toolFailed(e)) return { icon: AlertTriangle, color: 'var(--red)', label: '工具失败' }
-  if (e.event_type === 'turn_journal') {
-    const inner = String(e.payload.event || '')
-    if (inner === 'ANSWER_THOUGHT') return { icon: Brain, color: 'var(--accent)', label: 'Thought (answer)' }
-    if (inner === 'TOOLS_REQUESTED') return { icon: Brain, color: 'var(--accent)', label: 'Thought' }
-    if (inner === 'FAULT') return { icon: AlertTriangle, color: 'var(--red)', label: 'Fault' }
-    if (inner === 'LOOP_WARNING') return { icon: AlertTriangle, color: 'var(--amber)', label: 'Loop warning' }
-    if (inner === 'BUDGET_REMINDER') return { icon: AlertTriangle, color: 'var(--amber)', label: 'Budget reminder' }
-    if (inner === 'ANSWER_VETOED') return { icon: Shield, color: 'var(--amber)', label: 'Answer vetoed' }
-    if (inner === 'LLM_CALL') {
-      return e.payload.error
-        ? { icon: Cpu, color: 'var(--red)', label: 'LLM call (error)' }
-        : { icon: Cpu, color: 'var(--blue)', label: 'LLM call' }
-    }
-    if (inner === 'DRIFT_SIGNAL') {
-      return e.payload.severity === 'critical'
-        ? { icon: AlertTriangle, color: 'var(--red)', label: 'Drift (critical)' }
-        : { icon: AlertTriangle, color: 'var(--amber)', label: 'Drift' }
-    }
-    if (inner === 'COMPACTION') return { icon: Minimize2, color: 'var(--purple)', label: 'Compaction' }
-    if (inner === 'MEMORY_REFRESH') return { icon: Database, color: 'var(--fg-muted)', label: 'Memory' }
-    return { icon: Circle, color: 'var(--fg-faint)', label: inner || 'Journal' }
-  }
-  if (e.event_type === 'run_finished') {
-    const s = RUN_STATUS_STYLE[String(e.payload.status)] || { color: 'var(--green)', label: 'Run finished' }
-    return { icon: Flag, color: s.color, label: s.label }
-  }
-  return NODE_STYLE[e.event_type] || { icon: Circle, color: 'var(--fg-faint)', label: e.event_type }
-}
-
-function nodeDetail(e: TimelineEvent): string {
-  const p = e.payload
-  const join = (parts: unknown[]) => parts.filter(Boolean).join(' · ')
-  switch (e.event_type) {
-    case 'turn_journal':
-      if (p.event === 'LLM_CALL') {
-        return join([
-          p.model,
-          p.latency_ms ? `${String(p.latency_ms)}ms` : '',
-          p.input_tokens || p.output_tokens ? `in ${String(p.input_tokens || 0)}/out ${String(p.output_tokens || 0)}` : '',
-          p.cache_hit_tokens ? `cache ${String(p.cache_hit_tokens)}` : '',
-          p.strategy && p.strategy !== 'NATIVE_TOOLS' ? String(p.strategy) : '',
-          p.error,
-        ])
-      }
-      if (p.event === 'DRIFT_SIGNAL') return join([p.signal_type, p.detail])
-      if (p.event === 'COMPACTION') {
-        return join([
-          p.phase,
-          p.tokens_before !== undefined ? `${String(p.tokens_before)}→${String(p.tokens_after ?? '?')} tok` : '',
-          p.drained, p.path,
-        ])
-      }
-      if (p.event === 'MEMORY_REFRESH') return join([p.phase, p.chars !== undefined ? `${String(p.chars)} chars` : '', p.preview])
-      return join([p.thought, p.detail, p.reason,
-          p.warn_count !== undefined ? `warning #${String(p.warn_count)}` : ''])
-    case 'tool_start':
-      return `${p.name} ${JSON.stringify(p.arguments || {})}`
-    case 'tool_done':
-      return join([
-        p.name,
-        typeof p.result === 'string' ? p.result : '',
-        p.duration_ms ? `${String(p.duration_ms)}ms` : '',
-        p.risk_level ? `risk:${String(p.risk_level)}` : '',
-      ])
-    case 'message_delta':
-      return String(p.text || '').slice(0, 200)
-    case 'run_finished':
-      return join([p.status ? `status=${String(p.status)}` : '', p.error, p.reason, p.detail])
-    case 'token_summary':
-      return join([
-        p.content_chars ? `content ${String(p.content_chars)} chars` : '',
-        p.reasoning_chars ? `reasoning ${String(p.reasoning_chars)} chars` : '',
-      ])
-    case 'todo_change':
-      return join([`${p.action === 'add' ? '+' : '→'} [${String(p.status)}]`, p.description])
-    case 'workflow_step':
-      return join([p.summary, p.status && `status=${String(p.status)}`])
-    case 'skill_recommended':
-    case 'skill_loaded':
-    case 'skill_auto_selected':
-      return join([p.skill, p.source && `via ${String(p.source)}`, p.reason])
-    case 'subagent_retry':
-      return String(p.reason || '')
-    default:
-      return Object.keys(p).length ? JSON.stringify(p) : ''
+function description(event: TimelineEvent) {
+  const p = event.payload
+  const join = (...parts: unknown[]) => parts.filter(Boolean).join(' · ')
+  if (p.event === 'LLM_CALL') return join(p.model, p.latency_ms && `${p.latency_ms} ms`, p.strategy, p.error)
+  switch (event.event_type) {
+    case 'tool_start': return join(toolName(event), JSON.stringify(p.arguments ?? {}))
+    case 'tool_done': return join(toolName(event), resultText(p.result).slice(0, 140), p.duration_ms && `${p.duration_ms} ms`, p.risk_level)
+    case 'token_summary': return join(`${p.chunks} 个片段`, `正文 ${p.content_chars} 字符`, p.reasoning_chars && `推理 ${p.reasoning_chars} 字符`)
+    case 'run_finished': return join(p.status, p.reason, p.detail)
+    case 'todo_change': return join(p.action, p.description, p.status)
+    default: return join(p.skill, p.source, p.thought, p.reason, p.detail, p.summary, p.text, p.content) || JSON.stringify(p)
   }
 }
 
-function toolResultDetails(result: unknown): string {
-  if (typeof result === 'string') return result
-  if (result && typeof result === 'object') {
-    if ('patch' in result && typeof result.patch === 'string' && result.patch) return result.patch
-    if ('preview' in result && result.preview && typeof result.preview === 'object'
-      && 'text' in result.preview && typeof result.preview.text === 'string' && result.preview.text) return result.preview.text
-    if ('message' in result && typeof result.message === 'string') return result.message
-  }
-  return result == null ? '' : JSON.stringify(result, null, 2)
+function EventRow({ event, selected, select, targetRef, raw }: {
+  event: TimelineEvent; selected: boolean; select: () => void; targetRef?: React.Ref<HTMLButtonElement>; raw: boolean
+}) {
+  const kind = event.event_type === 'turn_journal' ? String(event.payload.event) : event.event_type
+  const failed = toolFailed(event)
+  const [Icon, label] = names[kind] ?? [Circle, kind]
+  const warning = failed || event.payload.error === true || ['error', 'FAULT', 'ANSWER_VETOED', 'run_interrupted'].includes(kind)
+    || (kind === 'run_finished' && event.payload.status !== 'finished')
+  return <button ref={targetRef} className={`tl-event${warning ? ' tl-warn' : ''}`} aria-pressed={selected} onClick={select}>
+    <Icon size={16} /><span>{raw ? event.event_type : failed ? '工具失败' : label}</span>
+    <span>{description(event)}</span><time>{new Date(event.ts * 1000).toLocaleTimeString('zh-CN')}</time>
+  </button>
+}
+
+function Inspector({ selected, rows, session, agent, select }: {
+  selected: TimelineEvent; rows: TimelineEvent[]; session: string; agent: string; select: (e: TimelineEvent | null) => void
+}) {
+  const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof api.getContextSnapshot>> | null>()
+  const { run_id: run, step_id: step } = selected
+  const result = selected.event_type === 'tool_done' ? resultText(selected.payload.result) : ''
+  useEffect(() => {
+    if (step <= 0) return
+    let cancelled = false
+    api.getContextSnapshot(session, run, step, agent).then(snap => {
+      if (cancelled) return
+      setSnapshot(snap?.session_id === session && snap.run_id === run && snap.step_id === step
+        && Array.isArray(snap.messages) && typeof snap.char_count === 'number' ? snap : null)
+    }).catch(() => { if (!cancelled) setSnapshot(null) })
+    return () => { cancelled = true }
+  }, [session, agent, run, step])
+  return <aside className="tl-inspector" aria-label="步骤详情">
+    <header><b>{step > 0 ? `步骤 ${step}` : '运行详情'}</b><code>{run.slice(-8)}</code>
+      <button className="btn-ghost ml-auto" aria-label="关闭详情" onClick={() => select(null)}><X size={16} /></button>
+    </header>
+    {result && <section aria-label="工具结果" className="mt-4">
+      <h2 className="font-medium mb-2">工具结果 · {toolName(selected)}</h2>
+      <pre className="whitespace-pre-wrap rounded-lg p-3 max-h-64 overflow-auto" style={{ background: 'var(--surface-2)' }}>{result}</pre>
+    </section>}
+    <details className="my-4 text-xs" key={selected.id}><summary>事件数据</summary><pre className="mt-2 whitespace-pre-wrap">{JSON.stringify(selected.payload, null, 2)}</pre></details>
+    {rows.length > 0 && <details open={rows.length <= 4} className="mb-4"><summary className="text-xs mb-2">步骤事件 · {rows.length} 条</summary>
+      {rows.map(row => <EventRow key={row.id} event={row} selected={selected.id === row.id} raw={false} select={() => select(row)} />)}
+    </details>}
+    {step > 0 && (snapshot ? <section aria-label="模型上下文">
+      <header><Database size={16} /><b>模型上下文</b><small className="ml-auto">{snapshot.messages.length} 条 · {snapshot.char_count.toLocaleString()} 字符</small></header>
+      {snapshot.messages.map((m, i) => <details key={i} open={snapshot.char_count < 1200} className="mb-2">
+        <summary className="font-mono text-xs">{m.role}</summary>
+        <pre className="my-2 whitespace-pre-wrap">{typeof m.content === 'string' && m.content || JSON.stringify(m, null, 2)}</pre>
+      </details>)}
+    </section> : <small>{snapshot === undefined ? '正在加载模型上下文…' : '未记录此步骤的模型上下文，或暂时无法读取。'}</small>)}
+  </aside>
+}
+
+function containsId(row: TimelineEvent, id: string | null) {
+  return id != null && (String(row.id) === id || (row.event_type === 'token_summary'
+    && Number(row.payload.first_id) <= Number(id) && row.id >= Number(id)))
 }
 
 export default function TimelinePage() {
@@ -151,45 +101,42 @@ export default function TimelinePage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const runFilter = searchParams.get('run')
-  const targetEventId = runFilter ? searchParams.get('event') : null
-  const targetEventRef = useRef<HTMLButtonElement>(null)
-  const [mode, setMode] = useState<TimelineMode>(targetEventId ? 'details' : 'overview')
+  const targetId = runFilter ? searchParams.get('event') : null
+  const targetRef = useRef<HTMLButtonElement>(null)
+  const [mode, setMode] = useState<TimelineMode>(targetId ? 'details' : 'overview')
   const raw = mode === 'raw'
   const [events, setEvents] = useState<TimelineEvent[]>([])
   const [selected, setSelected] = useState<TimelineEvent | null>(null)
-  const [ctx, setCtx] = useState<Awaited<ReturnType<typeof api.getContextSnapshot>> | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(false)
   const [reload, setReload] = useState(0)
-  const [contextStatus, setContextStatus] = useState<'idle' | 'loading' | 'unavailable'>('idle')
 
-  useEffect(() => { setMode(targetEventId ? 'details' : 'overview') }, [sessionId, agentId, targetEventId, runFilter])
-
+  useEffect(() => { setMode(targetId ? 'details' : 'overview') }, [sessionId, agentId, targetId, runFilter])
   useEffect(() => {
-    setEvents([]); setSelected(null); setCtx(null); setError(''); setLoading(true)
+    setEvents([]); setSelected(null); setError(false); setLoading(true)
     if (!sessionId) return
     const sid = sessionId
     let cancelled = false
     let cursor = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     async function load() {
-      let delay = POLL_MS
+      let delay = 1500
       try {
         const { events: rows, last_id, count, has_more } = await (raw
           ? api.getSessionEvents(sid, cursor, agentId, 'raw', runFilter ?? undefined)
           : runFilter ? api.getSessionEvents(sid, cursor, agentId, 'timeline', runFilter)
           : api.getSessionEvents(sid, cursor, agentId))
         if (cancelled) return
-        const scopedRows = runFilter ? rows.filter(event => event.run_id === runFilter) : rows
-        if (scopedRows.length) setEvents(prev => [...prev, ...scopedRows])
-        const target = scopedRows.find(event => String(event.id) === targetEventId || (targetEventId && event.event_type === 'token_summary' && Number(event.payload.first_id) <= Number(targetEventId) && event.id >= Number(targetEventId)))
+        const scoped = runFilter ? rows.filter(event => event.run_id === runFilter) : rows
+        if (scoped.length) setEvents(prev => [...prev, ...scoped])
+        const target = scoped.find(e => containsId(e, targetId))
         if (target) setSelected(target)
         if ((has_more ?? count === 2000) && last_id > cursor) delay = 0
         cursor = Math.max(cursor, last_id)
-        setError('')
+        setError(false)
       } catch {
         if (cancelled) return
-        setError('Unable to load timeline events. Retry with Reload.')
+        setError(true)
       }
       if (!cancelled) {
         setLoading(false)
@@ -198,231 +145,57 @@ export default function TimelinePage() {
     }
     void load()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [sessionId, agentId, runFilter, targetEventId, reload, raw])
+  }, [sessionId, agentId, runFilter, targetId, reload, raw])
 
   useEffect(() => {
-    if (selected && String(selected.id) === targetEventId) {
-      targetEventRef.current?.scrollIntoView?.({ block: 'center' })
-    }
-  }, [selected, targetEventId])
-
-  useEffect(() => {
-    setCtx(null)
-    setContextStatus('idle')
-    if (!selected || !sessionId || selected.step_id <= 0) return
-    let cancelled = false
-    setContextStatus('loading')
-    api.getContextSnapshot(sessionId, selected.run_id, selected.step_id, agentId)
-      .then(snap => {
-        if (cancelled) return
-        if (snap?.session_id !== sessionId || snap.run_id !== selected.run_id || snap.step_id !== selected.step_id
-          || !Array.isArray(snap.messages) || typeof snap.char_count !== 'number') {
-          setContextStatus('unavailable')
-          return
-        }
-        setCtx(snap)
-        setContextStatus('idle')
-      })
-      .catch(() => { if (!cancelled) setContextStatus('unavailable') })
-    return () => { cancelled = true }
-  }, [selected, sessionId, agentId])
+    if (selected && containsId(selected, targetId)) targetRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [selected, targetId])
 
   const name = events.find(e => e.event_type === 'run_started' && typeof e.payload.name === 'string')?.payload.name
-  const title = subagentId ? `${typeof name === 'string' ? name : subagentId} Timeline` : 'Timeline'
-  const selectedToolResult = selected?.event_type === 'tool_done' ? toolResultDetails(selected.payload.result) : ''
-
+  const title = subagentId ? `${typeof name === 'string' ? name : subagentId} 的执行时间线` : '执行时间线'
   const visible = useMemo(() => raw ? events : compactStreams(events.filter(e =>
-    (!runFilter || e.run_id === runFilter) && (e.event_type !== 'turn_journal'
-      || (String(e.payload.event) !== '' && !HIDDEN_JOURNAL[String(e.payload.event)]))
+    (!runFilter || e.run_id === runFilter) && (e.event_type !== 'turn_journal' || !hiddenJournal.has(String(e.payload.event)))
   )), [events, raw, runFilter])
-  const selectedRows = selected ? visible.filter(e => e.run_id === selected.run_id && e.step_id === selected.step_id) : []
   const runs = new Map<string, TimelineEvent[]>()
   for (const e of visible) {
     if (!runs.has(e.run_id)) runs.set(e.run_id, [])
     runs.get(e.run_id)!.push(e)
   }
-
-  const roleColor: Record<string, string> = {
-    system: 'var(--fg-faint)', user: 'var(--blue)',
-    assistant: 'var(--accent)', tool: 'var(--green)',
-  }
-
-  return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="px-6 py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold break-words" style={{ color: 'var(--fg)' }}>{title}</h1>
-          <nav aria-label="展示方式" className="tl-modes">
-            {(['overview', 'details', 'raw'] as const).map((id, index) => <button key={id} aria-pressed={mode === id} onClick={() => { setSelected(null); setMode(id) }}>{['运行概览', '执行详情', '原始事件'][index]}</button>)}
-          </nav>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            onClick={() => navigate(sessionId
-              ? subagentId ? `/chat/${sessionId}/subagent/${subagentId}` : `/chat/${sessionId}`
-              : '/')}
-            className="flex items-center gap-1.5 px-2 py-1.5 rounded text-xs whitespace-nowrap transition-colors hover:opacity-70"
-            style={{ color: 'var(--fg-muted)', border: '1px solid var(--border)' }}
-          >
-            <ArrowLeft size={12} />
-            {subagentId ? 'Back to Subagent' : 'Back to Chat'}
-          </button>
-          <span className="text-[10px] font-mono px-1.5 py-1 rounded" style={{ color: 'var(--fg-faint)', background: 'var(--surface-2)' }}>
-            {subagentId ?? sessionId ?? 'no session'}
-          </span>
-          {runFilter && <button className="btn-ghost text-xs" onClick={() => {
-            const next = new URLSearchParams(searchParams)
-            next.delete('run')
-            next.delete('event')
-            setSearchParams(next)
-          }}>查看全部运行</button>}
-          <button
-            onClick={() => setReload(value => value + 1)}
-            className="p-1.5 rounded hover:opacity-70"
-            style={{ color: 'var(--fg-muted)' }}
-            title="Reload"
-          >
-            <RefreshCw size={14} />
-          </button>
-        </div>
+  const select = (e: TimelineEvent) => setSelected(selected?.id === e.id ? null : e)
+  const stepRows = selected && mode === 'overview' ? visible.filter(e => e.run_id === selected.run_id && e.step_id === selected.step_id) : []
+  return <div className="tl-page" onKeyDown={e => { if (e.key === 'Escape') setSelected(null) }}>
+    <header className="tl-header">
+      <button aria-label={subagentId ? '返回子代理' : '返回聊天'} onClick={() => navigate(sessionId
+        ? subagentId ? `/chat/${sessionId}/subagent/${subagentId}` : `/chat/${sessionId}` : '/')}><ArrowLeft size={16} /></button>
+      <h1>{title}</h1>
+      <nav aria-label="展示方式" className="tl-modes">
+        {(Object.keys(modes) as TimelineMode[]).map(id => <button key={id} aria-pressed={mode === id} onClick={() => { setSelected(null); setMode(id) }}>{modes[id]}</button>)}
+      </nav>
+      {runFilter && <button className="text-xs" onClick={() => {
+        const next = new URLSearchParams(searchParams)
+        next.delete('run'); next.delete('event'); setSearchParams(next)
+      }}>查看全部运行</button>}
+      <button onClick={() => setReload(value => value + 1)} title="重新加载" aria-label="重新加载"><RefreshCw size={16} /></button>
+    </header>
+    {error && <p role="alert" className="tl-warn px-6 py-2">加载执行记录失败，请重新加载。</p>}
+    <div className="tl-content">
+      <div className="tl-scroll">
+        {sessionId && loading ? <p role="status" className="text-center py-12">正在加载执行记录…</p>
+          : !sessionId || !visible.length ? !error && <div className="text-center py-12">
+            <GitBranch className="mx-auto mb-2" size={24} />
+            {!sessionId ? '请选择会话' : runFilter ? '这次运行没有可用的执行记录。' : subagentId ? '子代理暂时没有执行记录。' : '发送一条消息后，可在这里查看执行过程。'}
+          </div> : [...runs.entries()].reverse().map(([runId, rows]) => mode === 'overview'
+            ? <TimelineOverview key={runId} session={sessionId} events={rows} selected={selected} select={select} />
+            : <section key={runId} className="tl-stream">
+              <header><GitBranch size={16} /><code>{runId.slice(-8)}</code><small>{rows.length} 条事件</small></header>
+              {rows.map((e, i) => <div key={e.id}>
+                {e.step_id > 0 && e.step_id !== rows[i - 1]?.step_id && <div className="tl-step-title">步骤 {e.step_id}</div>}
+                <EventRow event={e} raw={raw} targetRef={containsId(e, targetId) ? targetRef : undefined} selected={selected?.id === e.id} select={() => select(e)} />
+              </div>)}
+            </section>)}
       </div>
-
-      {error && <p role="alert" className="px-6 py-2 text-xs" style={{ color: 'var(--red)' }}>{error}</p>}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto px-4 py-4">
-          {!sessionId ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3">
-              <GitBranch size={32} style={{ color: 'var(--fg-faint)' }} />
-              <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>No session selected.</p>
-            </div>
-          ) : loading ? (
-            <p role="status" className="py-12 text-sm" style={{ color: 'var(--fg-muted)' }}>Loading timeline…</p>
-          ) : visible.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-3">
-              <GitBranch size={32} style={{ color: 'var(--fg-faint)' }} />
-              <p className="text-sm" style={{ color: 'var(--fg-muted)' }}>
-                {runFilter ? '这次运行没有可用的执行记录。' : subagentId ? 'No runtime events recorded for this subagent yet.' : 'No events recorded yet. Send a message in Chat first.'}
-              </p>
-            </div>
-          ) : (
-            [...runs.entries()].reverse().map(([runId, runEvents]) => mode === 'overview' ? (
-              <TimelineOverview key={runId} session={sessionId} events={runEvents} selected={selected} select={e => setSelected(selected?.id === e.id ? null : e)} />
-            ) : (
-              <div key={runId} className="mb-6">
-                <div className="flex items-center gap-2 mb-2 sticky top-0 py-1" style={{ background: 'var(--surface-1, transparent)' }}>
-                  <GitBranch size={12} style={{ color: 'var(--fg-faint)' }} />
-                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: 'var(--fg-faint)' }}>
-                    run {runId.slice(-8)}
-                  </span>
-                  <span className="text-[10px]" style={{ color: 'var(--fg-faint)' }}>{runEvents.length} events</span>
-                </div>
-                <div className="relative ml-2">
-                  <div className="absolute left-[7px] top-1 bottom-1 w-px" style={{ background: 'var(--border)' }} />
-                  {runEvents.map((e, i) => {
-                    const meta = nodeMeta(e)
-                    const Icon = meta.icon
-                    const isSel = selected?.id === e.id
-                    const prevStep = i > 0 ? runEvents[i - 1].step_id : -1
-                    return (
-                      <div key={e.id}>
-                        {e.step_id > 0 && e.step_id !== prevStep && (
-                          <div className="ml-6 mt-3 mb-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--fg-muted)' }}>
-                            Step {e.step_id}
-                          </div>
-                        )}
-                        <button
-                          ref={String(e.id) === targetEventId ? targetEventRef : undefined}
-                          aria-pressed={isSel}
-                          onClick={() => setSelected(isSel ? null : e)}
-                          className="relative flex items-start gap-3 w-full text-left py-1.5 px-1 rounded"
-                          style={isSel ? { background: 'var(--surface-3)' } : undefined}
-                        >
-                          <span
-                            className="relative z-10 mt-0.5 w-[15px] h-[15px] rounded-full flex items-center justify-center shrink-0"
-                            style={{ background: 'var(--surface-2)', border: `2px solid ${meta.color}` }}
-                          >
-                            <Icon size={8} style={{ color: meta.color }} />
-                          </span>
-                          <span className="flex-1 min-w-0">
-                            <span className="flex items-baseline gap-2">
-                              <span className="text-xs font-medium" style={{ color: meta.color }}>{meta.label}</span>
-                              <span className="text-[10px] shrink-0" style={{ color: 'var(--fg-faint)' }}>
-                                <Clock size={8} className="inline mr-0.5 -mt-0.5" />{new Date(e.ts * 1000).toLocaleTimeString()}
-                              </span>
-                            </span>
-                            {nodeDetail(e) && (
-                              <span className="block text-[11px] font-mono truncate" style={{ color: 'var(--fg-muted)' }}>
-                                {nodeDetail(e)}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {(selected || mode !== 'overview') && <div
-          className="w-full md:w-[38%] md:min-w-[280px] max-h-[45%] md:max-h-none shrink-0 overflow-y-auto px-4 py-4"
-          style={{ borderLeft: '1px solid var(--border)' }}
-        >
-          {selected && <section className="mb-4" aria-label="步骤详情">
-            <div className="flex items-center justify-between mb-2"><b className="text-sm">{selected.step_id ? `步骤 ${selected.step_id}` : '运行详情'}</b><button className="btn-ghost text-xs" onClick={() => setSelected(null)}>关闭</button></div>
-            {mode === 'overview' && selectedRows.map(row => <button className="block w-full text-left p-2 text-xs rounded-lg" key={row.id} aria-pressed={selected.id === row.id}
-              style={{ background: selected.id === row.id ? 'var(--surface-2)' : undefined }} onClick={() => setSelected(row)}>
-              <span style={{ color: nodeMeta(row).color }}>{nodeMeta(row).label}</span><span className="block truncate">{nodeDetail(row)}</span>
-            </button>)}
-            <details className="mt-2 text-xs"><summary className="cursor-pointer">事件数据</summary><pre className="whitespace-pre-wrap break-words">{JSON.stringify(selected.payload, null, 2)}</pre></details>
-          </section>}
-          {selectedToolResult && <section aria-label="工具结果" className="mb-4">
-            <h2 className="text-sm font-semibold mb-2">工具结果</h2>
-            <pre className="rounded p-2 whitespace-pre-wrap break-words text-xs" style={{ background: 'var(--surface-2)' }}>{selectedToolResult}</pre>
-          </section>}
-          {ctx ? (
-            <>
-              <div className="flex items-center gap-2 mb-1">
-                <Database size={12} style={{ color: 'var(--accent)' }} />
-                <span className="text-xs font-semibold" style={{ color: 'var(--fg)' }}>
-                  Context @ step {ctx.step_id}
-                </span>
-              </div>
-              <p className="text-[10px] mb-3 font-mono" style={{ color: 'var(--fg-faint)' }}>
-                run {ctx.run_id.slice(-8)} · {ctx.message_count} messages · {ctx.char_count.toLocaleString()} chars (~{Math.round(ctx.char_count / 4).toLocaleString()} tokens)
-              </p>
-              <div className="space-y-2">
-                {ctx.messages.map((m, i) => (
-                  <div key={i} className="p-2 rounded" style={{ background: 'var(--surface-2)' }}>
-                    <span
-                      className="text-[9px] font-semibold uppercase tracking-wider"
-                      style={{ color: roleColor[m.role] || 'var(--fg-faint)' }}
-                    >
-                      {m.role}
-                    </span>
-                    <pre className="text-[11px] whitespace-pre-wrap break-words mt-1" style={{ color: 'var(--fg)', fontFamily: 'inherit' }}>
-                      {m.content || JSON.stringify(m)}
-                    </pre>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (!selectedToolResult || contextStatus !== 'idle') && (
-            <div className="flex flex-col items-center justify-center h-full gap-2">
-              <Database size={24} style={{ color: 'var(--fg-faint)' }} />
-              <p className="text-xs text-center px-4" style={{ color: 'var(--fg-muted)' }}>
-                {contextStatus === 'loading' ? 'Loading model context…'
-                  : contextStatus === 'unavailable' ? 'No context snapshot is available for this step. Older subagent runs may not have recorded one.'
-                  : selected && selected.step_id <= 0
-                  ? 'This event has no model call attached (run-level event).'
-                  : 'Click a timeline node to see the exact context sent to the model at that step.'}
-              </p>
-            </div>
-          )}
-        </div>}
-      </div>
+      {selected && sessionId && <Inspector key={`${sessionId}:${agentId}:${selected.run_id}:${selected.step_id}`}
+        session={sessionId} agent={agentId} selected={selected} rows={stepRows} select={setSelected} />}
     </div>
-  )
+  </div>
 }

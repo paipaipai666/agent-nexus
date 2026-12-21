@@ -45,7 +45,8 @@ export function stepGroups(events: TimelineEvent[]) {
     steps.get(key)!.push(e)
   }
   return [...steps.values()].map(rows => {
-    const model = rows.find(isModel)
+    const metrics = rows.filter(isModel)
+    const model = metrics[0]
     const tools = rows.filter(e => e.event_type === 'tool_start')
     const results = rows.filter(e => e.event_type === 'tool_done')
     const failed = results.find(toolFailed)
@@ -60,7 +61,9 @@ export function stepGroups(events: TimelineEvent[]) {
     const calls = [...results, ...pending].sort((a, b) => a.id - b.id)
     const names = [...new Set(calls.map(toolName))]
     const label = names.length ? names.join(' · ') : issue ? '完成检查' : stream ? '生成回复' : model ? '模型调用' : String(rows[0].payload.skill || rows[0].event_type)
-    return { rows, model, calls, skills, stream, label, failed, issue, latency: Number(model?.payload.latency_ms ?? 0),
+    const characters = rows.filter(isStream).reduce((n, e) => n + Number(e.payload.content_chars ?? 0) + Number(e.payload.reasoning_chars ?? 0), 0)
+    const latency = metrics.reduce((n, e) => n + Number(e.payload.latency_ms ?? 0), 0)
+    return { rows, model, calls, skills, stream, characters, label, failed, issue, latency,
       target: failed ?? issue ?? results[0] ?? tools[0] ?? model ?? rows[0] }
   })
 }

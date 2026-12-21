@@ -101,7 +101,7 @@ describe('Agent timelines', () => {
   it('requests only main agent events on the main timeline', async () => {
     events.mockResolvedValue(page([row(1, 'parent tool')]))
     open('/chat/s1/timeline')
-    await screen.findByText('parent tool {}')
+    await screen.findByText('parent tool')
     expect(events).toHaveBeenCalledWith('s1', 0, 'main')
   })
 
@@ -114,7 +114,7 @@ describe('Agent timelines', () => {
     const step = await screen.findByRole('button', { name: /requested tool/ })
     expect(step).toHaveAttribute('aria-pressed', 'true')
     expect(within(await screen.findByRole('region', { name: '工具结果' })).getByText(/\+new line/)).toBeInTheDocument()
-    expect(screen.queryByText('unrelated tool {}')).not.toBeInTheDocument()
+    expect(screen.queryByText('unrelated tool')).not.toBeInTheDocument()
     expect(events).toHaveBeenCalledWith('s1', 0, 'main', 'timeline', 'run_2')
   })
 
@@ -125,11 +125,11 @@ describe('Agent timelines', () => {
       message_count: 1, char_count: 12, messages: [{ role: 'user', content: 'Child context' }],
     })
     open('/chat/s1/subagent/sub_a/timeline')
-    fireEvent.click(await screen.findByText('child tool {}'))
+    fireEvent.click(await screen.findByText('child tool'))
     await screen.findByText('Child context')
     expect(events).toHaveBeenCalledWith('s1', 0, 'sub_a')
     expect(snapshots).toHaveBeenCalledWith('s1', 'run_2', 1, 'sub_a')
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Subagent' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回子代理' }))
     await screen.findByText('Subagent conversation')
   })
 
@@ -140,10 +140,10 @@ describe('Agent timelines', () => {
       : Promise.resolve(page([row(3, 'B tool')])))
     open('/chat/s1/subagent/sub_a/timeline')
     fireEvent.click(screen.getByText('Open B'))
-    await screen.findByText('B tool {}')
+    await screen.findByText('B tool')
     await act(async () => { resolveA(page([row(2, 'A tool')])) })
-    expect(screen.queryByText('A tool {}')).not.toBeInTheDocument()
-    expect(screen.getByText('B tool {}')).toBeInTheDocument()
+    expect(screen.queryByText('A tool')).not.toBeInTheDocument()
+    expect(screen.getByText('B tool')).toBeInTheDocument()
     await waitFor(() => expect(events).toHaveBeenCalledWith('s1', 0, 'sub_b'))
   })
 
@@ -154,14 +154,30 @@ describe('Agent timelines', () => {
       .mockResolvedValueOnce(page([row(1, 'reloaded tool')]))
     open('/chat/s1/subagent/sub_a/timeline')
     await act(async () => {})
-    expect(screen.getByText('first tool {}')).toBeInTheDocument()
+    expect(screen.getByText('first tool')).toBeInTheDocument()
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    expect(screen.getByText('second tool {}')).toBeInTheDocument()
-    expect(screen.getAllByText('first tool {}')).toHaveLength(1)
-    fireEvent.click(screen.getByTitle('Reload'))
+    expect(screen.getByText('second tool')).toBeInTheDocument()
+    expect(screen.getAllByText('first tool')).toHaveLength(1)
+    fireEvent.click(screen.getByTitle('重新加载'))
     await act(async () => {})
-    expect(screen.getByText('reloaded tool {}')).toBeInTheDocument()
-    expect(screen.queryByText('second tool {}')).not.toBeInTheDocument()
+    expect(screen.getByText('reloaded tool')).toBeInTheDocument()
+    expect(screen.queryByText('second tool')).not.toBeInTheDocument()
+  })
+
+  it('compares measured model time and streamed characters on independent scales', async () => {
+    const rows = [1, 2].flatMap(step_id => [
+      { ...row(step_id * 2, ''), run_id: 'r', step_id, event_type: 'turn_journal', payload: { event: 'LLM_CALL', latency_ms: step_id === 1 ? 1000 : 3000 } },
+      { ...row(step_id * 2 + 1, ''), run_id: 'r', step_id, event_type: 'token_summary', payload: { content_chars: 10, reasoning_chars: 2, chunks: 8 } },
+    ])
+    events.mockResolvedValue(page(rows))
+    open('/chat/s1/timeline')
+    const bars = await screen.findAllByTestId('timeline-step')
+    expect(bars[1].style.getPropertyValue('--start')).toBe('25%')
+    expect(bars[1].style.getPropertyValue('--span')).toBe('75%')
+    fireEvent.click(screen.getByRole('button', { name: '输出字符' }))
+    expect(bars[1].style.getPropertyValue('--start')).toBe('50%')
+    expect(bars[1].style.getPropertyValue('--span')).toBe('50%')
+    expect(screen.getByText('24 字符')).toBeVisible()
   })
 
   it('shows a load failure and recovers on reload', async () => {
@@ -169,8 +185,8 @@ describe('Agent timelines', () => {
       .mockResolvedValueOnce(page([row(1, 'recovered tool')]))
     open('/chat/s1/subagent/sub_a/timeline')
     await screen.findByRole('alert')
-    fireEvent.click(screen.getByTitle('Reload'))
-    await screen.findByText('recovered tool {}')
+    fireEvent.click(screen.getByTitle('重新加载'))
+    await screen.findByText('recovered tool')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

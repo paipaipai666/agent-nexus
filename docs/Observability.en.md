@@ -187,7 +187,7 @@ nexus alerts --days 7          # Alert history
 
 ## Session Timeline
 
-The desktop timeline groups calls, skills, durations and context by run and step. Select a column to inspect the step. Heights represent relative model latency within the run. Older events without metrics show timestamps.
+The desktop timeline groups calls, skills, durations and context by run and step. The waterfall shows cumulative model latency or streamed character counts. Bar length represents the step’s contribution. Tool durations appear separately. Older events without either metric show timestamps. Select a step to inspect its events, output and context. Expand the tree to inspect individual calls, skills and child agents.
 
 `view=timeline` combines consecutive stream fragments within a run and step into `token_summary` events. Page using `last_id` and `has_more`. Detailed view retains tool events. Use `view=raw` for individual stream fragments. `agent_id` defaults to `main`. Supply the child ID for child events and snapshots.
 
