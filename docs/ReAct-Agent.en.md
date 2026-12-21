@@ -34,10 +34,13 @@ User question → INIT → AWAIT_MODEL (per round: call LLM + interpret)
           ├── ANSWER_READY (salvage from raw text) → ANSWER
           └── ABORT → DONE
 
-ANSWER → Save LTM → DONE
+ANSWER → Completion check → DONE
+    └── ANSWER_VETOED → AWAIT_MODEL
 ```
 
-The transition table keeps `ANSWER --ANSWER_VETOED--> AWAIT_MODEL` and `_on_vetoed`, but the current `agent.Agent` never emits `EventAnswerVetoed`; `agent_stop` runs after `RunLoop` as a notification. When the final answer is complete, the Agent emits the `EventAnswerFinalized` side-band event.
+`StateAnswer` checks tool results, sources and citations for web research, verification after file writes, current task items and the `agent_stop` decision. Missing evidence can trigger up to two vetoes per turn within the step budget. Permission denials do not trigger automatic retries. Simple questions need no extra model call.
+
+`blocked` indicates an obstacle and `partial` indicates incomplete progress. Both retain the response and reason and skip successful-task memory extraction. The checks use events and keywords. Verify that cited sources actually support the conclusion.
 
 ## LLM Strategy 3-Tier Degradation
 

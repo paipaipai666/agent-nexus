@@ -539,6 +539,12 @@ func (s *Session) turnRecovery(runID, question string, result *react.ReActResult
 		}
 	} else if answer == "" {
 		status = "empty_answer"
+	} else if result.Status != "" {
+		status = result.Status
+	}
+	reason := ""
+	if result != nil {
+		reason = result.Reason
 	}
 	failureCode := ""
 	nextAction := ""
@@ -547,7 +553,7 @@ func (s *Session) turnRecovery(runID, question string, result *react.ReActResult
 	}
 	recovery := map[string]any{
 		"run_id": runID, "session_id": s.ID, "question": question, "answer": answer,
-		"status": status, "reason": "", "detail": errorText, "journal": []string{},
+		"status": status, "reason": reason, "detail": errorText, "journal": []string{},
 		"persisted": true, "save_error": "", "started": true,
 		"execution_active": false, "failure_code": failureCode, "next_action": nextAction,
 		"input_tokens": s.Agent.TotalUsage.InputTokens, "output_tokens": s.Agent.TotalUsage.OutputTokens, "steps": s.Agent.StepCount,

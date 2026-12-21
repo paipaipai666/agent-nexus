@@ -125,14 +125,16 @@ func (a *Agent) Run(ctx context.Context, question string) (*react.ReActResult, e
 		root := a.TraceContext.Spans[0]
 		root.Output = map[string]any{"answer": answer}
 		root.Metadata["status"] = "ok"
+		if execCtx.Run.CompletionStatus != "" {
+			root.Metadata["status"] = execCtx.Run.CompletionStatus
+		}
 	}
 	if a.Hooks != nil {
-		_ = a.Hooks.Run("agent_stop", map[string]any{"answer": answer, "session_id": a.TraceID()})
 		_ = a.Hooks.Run("agent_end", map[string]any{
 			"answer": answer, "steps": a.StepCount, "agent_id": a.AgentID, "session_id": a.TraceID(),
 		})
 	}
-	return &react.ReActResult{Answer: answer, Steps: steps}, nil
+	return &react.ReActResult{Answer: answer, Steps: steps, Status: execCtx.Run.CompletionStatus, Reason: execCtx.Run.CompletionReason}, nil
 }
 
 func (a *Agent) finishTrace(ctx context.Context) {
@@ -156,7 +158,7 @@ func (a *Agent) handlers(ctx *react.Context) map[string]react.Handler {
 		"_on_round":           a.onRound,
 		"_on_round_advance":   func(*react.Context, *react.Event) []react.Event { return nil },
 		"_on_tools_requested": a.onToolsRequested,
-		"_on_answer_ready":    func(*react.Context, *react.Event) []react.Event { return nil },
+		"_on_answer_ready":    a.checkCompletion,
 		"_on_recover":         a.onRecover,
 		"_on_vetoed":          a.onVetoed,
 		"_on_error_abort":     func(*react.Context, *react.Event) []react.Event { return nil },
@@ -197,6 +199,7 @@ func (a *Agent) drainInbox(ctx *react.Context) {
 
 func (a *Agent) onRound(ctx *react.Context, _ *react.Event) []react.Event {
 	if ctx.Run.MaxSteps > 0 && ctx.Run.CurrentStep >= ctx.Run.MaxSteps {
+		ctx.Run.CompletionStatus, ctx.Run.CompletionReason = "partial", "已达到最大步数，任务尚未完成。"
 		a.Output("已达到最大步数，流程终止。")
 		if ctx.LastAnswer == nil || *ctx.LastAnswer == "" {
 			answer := fmt.Sprintf("（已达到最大步数 %d，共执行 %d 步，任务未完成。请缩小问题范围或分步提问。）",
@@ -450,9 +453,11 @@ func (a *Agent) maybeWarnLoop(ctx *react.Context) {
 
 func (a *Agent) onVetoed(ctx *react.Context, event *react.Event) []react.Event {
 	reason, _ := event.Payload["reason"].(string)
+	ctx.Emit(react.EventAnswerVetoed, event.Payload)
+	ctx.LastAnswer = nil
 	ctx.Messages = append(ctx.Messages, domain.Message{
 		Role:    "user",
-		Content: fmt.Sprintf("你的最终答案被 agent_stop 钩子拦截：%s\n请针对拦截原因修正或补充你的回答，然后重新给出最终答案。", reason),
+		Content: "[完成检查] " + reason + " 请在已有授权内推进未完成的工作。检查可用工具与技能，换用独立途径，不要重复已失败的请求或已执行的写操作。确实受阻时说明已尝试的方法、缺失的依据和所需条件。",
 	})
 	return nil
 }
@@ -469,7 +474,7 @@ func (a *Agent) onEmitAnswer(ctx *react.Context, _ *react.Event) []react.Event {
 		if answer != "" {
 			a.Memory.Append("system", "[最终答案] "+answer, nil)
 		}
-		a.Memory.Conclude(ctx.Run.Question, answer, true)
+		a.Memory.Conclude(ctx.Run.Question, answer, ctx.Run.CompletionStatus == "" && answer != "")
 	}
 	ctx.Emit(react.EventAnswerFinalized, map[string]any{"text": answer})
 	return nil
@@ -480,7 +485,9 @@ func (a *Agent) failTruncatedToolCalls(ctx *react.Context) []react.Event {
 	a.recordNativeToolCalls(ctx, thought)
 	errorText := "工具调用未执行：模型响应达到输出长度上限，工具参数可能被截断。请用更短、完整的参数重新发起调用。"
 	for _, call := range ctx.Tool.PendingToolCalls {
-		appendToolOutput(ctx, call, errorText)
+		appendToolOutput(ctx, call, errorText, true, false)
+		step := &ctx.Steps[len(ctx.Steps)-1]
+		step.ToolOutputs[len(step.ToolOutputs)-1]["not_executed"] = true
 	}
 	ctx.Tool.PendingToolCalls = nil
 	return []react.Event{{Type: react.EventRoundReady}}

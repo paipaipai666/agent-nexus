@@ -103,6 +103,17 @@ describe('Reconnect resume cursor semantics (desktop)', () => {
     expect(latest.messages.find(m => m.role === 'assistant')?.content).toBe('ABB')
   })
 
+  it('discards the vetoed draft before the next model round', async () => {
+    await act(async () => {
+      ws._receive({ type: 'run_started', run_id: 'run-1' })
+      ws._receive({ type: 'token', content: 'unverified', tok_seq: 1 })
+      ws._receive({ type: 'turn_journal', event: 'ANSWER_VETOED', reason: '缺少来源' })
+      ws._receive({ type: 'token', content: 'verified', tok_seq: 2 })
+      await sleep(30)
+    })
+    expect(latest.messages.find(m => m.role === 'assistant')?.content).toBe('verified')
+  })
+
   it('new tokens above the cursor append to the draft', async () => {
     await act(async () => {
       ws._receive({ type: 'run_started', run_id: 'run-1' })

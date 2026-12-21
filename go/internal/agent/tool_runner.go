@@ -105,10 +105,11 @@ func (a *Agent) runTool(ctx *react.Context, call domain.ToolCall) bool {
 			map[string]any{"status": map[bool]string{true: "ok", false: "error"}[err == nil]})
 	}
 	a.Output("观察: " + rendered)
-	if !skipped && a.Memory != nil {
+	if !skipped && a.Memory != nil && call.Name != "skill_load" && call.Name != "skill_list" {
 		a.Memory.Append("tool", toolMemoryContent(call.Name, rendered), nil)
 	}
-	appendToolOutput(ctx, call, rendered)
+	meta, _ := a.Registry.GetMeta(call.Name)
+	appendToolOutput(ctx, call, rendered, err != nil, meta.SourceType == "mcp")
 	return err == nil
 }
 
@@ -141,11 +142,11 @@ func (a *Agent) invokeTool(call *domain.ToolCall) (any, error) {
 	return result, err
 }
 
-func appendToolOutput(ctx *react.Context, call domain.ToolCall, output string) {
+func appendToolOutput(ctx *react.Context, call domain.ToolCall, output string, failed, external bool) {
 	ctx.Messages = append(ctx.Messages, domain.Message{Role: "tool", ToolCallID: call.ID, Content: output})
 	if len(ctx.Steps) > 0 {
 		step := &ctx.Steps[len(ctx.Steps)-1]
-		step.ToolOutputs = append(step.ToolOutputs, map[string]any{"tool": call.Name, "output": output})
+		step.ToolOutputs = append(step.ToolOutputs, map[string]any{"tool": call.Name, "output": output, "error": failed, "external": external, "path": call.Arguments["path"]})
 	}
 }
 

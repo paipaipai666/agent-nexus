@@ -160,19 +160,21 @@ func NewAgentStep(strategy CallingStrategy) AgentStep {
 }
 
 type RunState struct {
-	Question        string
-	CurrentStep     int
-	JSONRetries     int
-	Strategy        CallingStrategy
-	MaxSteps        int
-	MaxJSONRetries  int
-	LoopWarnCount   int
-	TokenBudget     *int
-	TokenReminders  int
-	StopVetoes      int
-	ThinkingEnabled bool
-	CancelChecker   func() bool
-	PartialAnswer   string
+	Question         string
+	CurrentStep      int
+	JSONRetries      int
+	Strategy         CallingStrategy
+	MaxSteps         int
+	MaxJSONRetries   int
+	LoopWarnCount    int
+	TokenBudget      *int
+	TokenReminders   int
+	StopVetoes       int
+	CompletionStatus string
+	CompletionReason string
+	ThinkingEnabled  bool
+	CancelChecker    func() bool
+	PartialAnswer    string
 }
 
 type MemoryState struct {
@@ -235,6 +237,8 @@ func (c *Context) Emit(eventType EventType, payload map[string]any) {
 }
 
 type ReActResult struct {
+	Status string
+	Reason string
 	Answer *string
 	Steps  []AgentStep
 }

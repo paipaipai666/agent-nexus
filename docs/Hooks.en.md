@@ -50,7 +50,7 @@ Config validation accepts the events below. **The current Go agent actually fire
 | --- | --- | --- |
 | `user_prompt_submit` | `question`, `session_id` | Blocking aborts the run before it starts |
 | `agent_start` | `question`, `session_id` | Blocking result ignored |
-| `agent_stop` | `answer`, `session_id` | Blocking result ignored; cannot veto the answer |
+| `agent_stop` | `answer`, `session_id` | Runs before finalization. A block requests a revision, up to two vetoes. A persistent block replaces the rejected text and sets `blocked`. |
 | `agent_end` | `answer`, `steps`, `agent_id`, `session_id` | Blocking result ignored |
 | `before_tool_call` | `name`, `arguments`, `session_id` | Blocking skips the tool; `payload.arguments` may replace arguments |
 | `after_tool_call` | `name`, `arguments`, `result`, `session_id`, `error` | Observe only |

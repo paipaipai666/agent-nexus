@@ -102,7 +102,7 @@ func TestToolCallingRoundTrip(t *testing.T) {
 	}
 }
 
-func TestToolFailureRecoversWithAnswer(t *testing.T) {
+func TestToolFailurePreservesAnswerWithoutClaimingCompletion(t *testing.T) {
 	mock := newMockLLM(t, func(index int, _ capturedRequest) (int, string) {
 		if index == 0 {
 			return http.StatusOK, sseEvents(toolCallChunk("call_missing", "nonexistent_tool", `{}`))
@@ -116,7 +116,7 @@ func TestToolFailureRecoversWithAnswer(t *testing.T) {
 	result := session.RunTurn(context.Background(), "read missing.txt", "", "", nil, func(eventType string, payload map[string]any) {
 		events = append(events, capturedEvent{Type: eventType, Payload: payload})
 	})
-	if result.Status != "finished" || result.Answer == "" {
+	if result.Status != "blocked" || result.Answer != "I could not read the file" || result.Steps != 3 || !result.Persist {
 		t.Fatalf("turn result: %+v", result)
 	}
 	failed := false

@@ -12,7 +12,7 @@ export interface RunRecovery {
   run_id: string
   session_id: string
   question: string
-  status: 'running' | 'finished' | 'failed' | 'interrupted' | 'empty_answer'
+  status: 'running' | 'finished' | 'blocked' | 'partial' | 'failed' | 'interrupted' | 'empty_answer'
   answer: string
   reason: string
   detail: string
@@ -35,7 +35,7 @@ export function parseRecovery(value: unknown): RunRecovery {
     || typeof value.question !== 'string' || typeof value.answer !== 'string'
     || typeof value.persisted !== 'boolean') throw new Error('任务恢复信息不完整，请重试查询')
   const status = value.status
-  if (status !== 'running' && status !== 'finished' && status !== 'failed' && status !== 'interrupted' && status !== 'empty_answer') {
+  if (status !== 'running' && status !== 'finished' && status !== 'partial' && status !== 'blocked' && status !== 'failed' && status !== 'interrupted' && status !== 'empty_answer') {
     throw new Error('任务状态无效，请重试查询')
   }
   return {

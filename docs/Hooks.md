@@ -50,7 +50,7 @@ hooks:
 | --- | --- | --- |
 | `user_prompt_submit` | `question`, `session_id` | 阻断则不启动本轮 run |
 | `agent_start` | `question`, `session_id` | 忽略阻断结果 |
-| `agent_stop` | `answer`, `session_id` | 忽略阻断结果，不能否决答案 |
+| `agent_stop` | `answer`, `session_id` | 提交答案前执行。阻断时要求模型修正，最多驳回两次。仍被拦截时标记 `blocked` 并替换被拒绝的正文。 |
 | `agent_end` | `answer`, `steps`, `agent_id`, `session_id` | 忽略阻断结果 |
 | `before_tool_call` | `name`, `arguments`, `session_id` | 阻断则该工具不执行；可用 `payload.arguments` 改写参数 |
 | `after_tool_call` | `name`, `arguments`, `result`, `session_id`, `error` | 仅观测 |

@@ -52,7 +52,7 @@ export default function RecoveryPanel() {
         {pendingSubmission.attachments.map(file => <p key={file.path}>{file.name} · {file.path}</p>)}</details>
     </>}
     {needsRecovery && <>
-      <p role="status">{recovery.status === 'finished' ? '任务已完成，结果尚未保存' : reasons[recovery.reason] || recovery.reason || (recovery.status === 'empty_answer' ? '任务没有产生最终答案' : recovery.status === 'interrupted' ? '任务已中断' : '任务执行失败')}</p>
+      <p role="status">{recovery.status === 'blocked' ? `任务受阻　${recovery.reason}` : recovery.status === 'partial' ? `部分完成　${recovery.reason}` : recovery.status === 'finished' ? '任务已完成，结果尚未保存' : reasons[recovery.reason] || recovery.reason || (recovery.status === 'empty_answer' ? '任务没有产生最终答案' : recovery.status === 'interrupted' ? '任务已中断' : '任务执行失败')}</p>
       <p>{recovery.persisted ? '会话结果已保存。' : '结果尚未保存，请保留副本。'}{recovery.journal.length ? ` 本轮记录了 ${recovery.journal.length} 项活动。` : ''}</p>
       {recovery.next_action && <p>{recovery.next_action}</p>}
       {(recovery.status === 'interrupted' || recovery.status === 'failed') && recovery.started && <p>继续前请核对本次执行记录。会话撤销只恢复对话上下文，已完成的文件修改和外部操作仍然有效。</p>}

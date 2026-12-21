@@ -116,6 +116,11 @@ function subscribeProgress({ sid, update, nextId }: SessionChannel) {
 
 function subscribeOutput({ sid, update, streams, nextId, recovery }: SessionChannel) {
   return [
+    wsPool.on(sid, 'turn_journal', data => {
+      if (data.event !== 'ANSWER_VETOED') return
+      streams.reset(sid)
+      update(sid, prev => prev.step ? { ...prev, step: { ...prev.step, answer: null } } : prev)
+    }),
     wsPool.on(sid, 'thinking', data => streams.thought(sid, (data.content || '').trim(), false)),
     wsPool.on(sid, 'reasoning', data => streams.thought(sid, data.content, true)),
     wsPool.on(sid, 'token', data => {

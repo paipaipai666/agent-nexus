@@ -34,10 +34,13 @@ Agent 的执行循环由一个 **6 状态 × 14 规则** 的 FSM 驱动，而非
           ├── ANSWER_READY（从原始文本兜底提取）→ ANSWER
           └── ABORT → DONE
 
-ANSWER → 保存 LTM → DONE
+ANSWER → 完成检查 → DONE
+    └── ANSWER_VETOED → AWAIT_MODEL
 ```
 
-转移表保留了 `ANSWER --ANSWER_VETOED--> AWAIT_MODEL` 与 `_on_vetoed`，但当前 `agent.Agent` 不会发射 `EventAnswerVetoed`；`agent_stop` 在 `RunLoop` 结束后触发，仅作通知。最终答案完成时 Agent 发布 `EventAnswerFinalized` 旁路事件。
+`StateAnswer` 检查本轮工具结果、联网调研来源与引用、文件写入后的验证、本轮待办项及 `agent_stop` 的拦截结果。缺少依据时，Agent 补充具体原因并继续执行。每轮任务最多驳回两次，受最大步数限制。权限拒绝不会触发自动重试。普通问答不额外请求模型。
+
+未完成时，`blocked` 表示执行受阻，`partial` 表示部分完成。两者都保留答复和原因，并跳过成功任务的长期记忆提取。检查基于可观察事件和关键词，仍需核对来源是否支持结论。
 
 ## LLM 策略三级降级
 
