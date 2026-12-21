@@ -15,7 +15,7 @@ export const useUIStore = create<UIState>((set) => ({
   toggleSidebar: () =>
     set((s) => {
       const next = !s.sidebarCollapsed
-      localStorage.setItem('agentnexus-sidebar', next ? 'collapsed' : 'expanded')
+      if (window.innerWidth >= 640) localStorage.setItem('agentnexus-sidebar', next ? 'collapsed' : 'expanded')
       return { sidebarCollapsed: next }
     }),
   paletteOpen: false,

@@ -738,7 +738,7 @@ export default function ChatPage() {
   })
 
   return (
-    <div className="flex-1 flex overflow-hidden relative" style={{ background: 'var(--surface-0)' }}>
+    <div className="flex-1 flex overflow-hidden relative max-xl:pt-12" style={{ background: 'var(--surface-0)' }}>
       {}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
       {}

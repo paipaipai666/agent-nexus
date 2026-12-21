@@ -1,4 +1,26 @@
 
+const actions: Record<string, string> = {
+  file_read: '读取', read_file: '读取', file_read_text: '读取', file_list: '浏览目录',
+  file_write: '写入', write_file: '写入', file_edit: '编辑', edit_file: '编辑', apply_patch: '应用补丁',
+  web_search: '搜索网页', web_fetch: '访问网页', grep_search: '搜索代码', history_search: '搜索历史',
+  shell_exec: '运行', bash: '运行', run_command: '运行', python_execute: '运行 Python',
+  skill_load: '加载技能', skill_list: '查看技能', subagent_run: '委派任务', subagent_start: '启动子代理',
+  subagent_wait: '等待子代理', todo_add: '添加待办', todo_list: '查看待办', todo_update: '更新待办',
+}
+
+export function toolAction(name = '') {
+  return Object.prototype.hasOwnProperty.call(actions, name) ? actions[name] : name || '工具调用'
+}
+
+export function toolSubject(msg: { toolName?: string; toolArgs?: Record<string, unknown> }) {
+  const args = msg.toolArgs
+  if (!args) return ''
+  if (msg.toolName === 'grep_search' && typeof args.pattern === 'string') return args.pattern
+  if (msg.toolName === 'web_fetch' && Array.isArray(args.urls)) return args.urls.join(' · ')
+  if (msg.toolName === 'skill_load' && typeof args.id === 'string') return args.id
+  return toolPathArg(args) || shellCommandFromArgs(args) || toolArgSummary(msg)
+}
+
 const ARG_SUMMARY_KEYS = [
   'file_path', 'filepath', 'path', 'file', 'filename',
   'query', 'q', 'pattern', 'search', 'regex',

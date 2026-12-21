@@ -200,7 +200,12 @@ function Execution({ events }: { events: SubagentEvent[] }) {
   return <div className="space-y-2">{events.map((event, index) => {
     if (event.kind === 'tool_call') {
       const result = events.slice(index + 1).find(e => e.kind === 'tool_result' && e.toolCallId === event.toolCallId && e.childRunId === event.childRunId)
-      return <div key={event.key} className="rounded-lg border" style={{ borderColor: 'var(--border)' }}><ToolCard msg={{ id: event.key, role: 'tool', content: event.args, toolName: event.toolName, toolCallId: event.toolCallId, toolStatus: result ? 'done' : 'running', toolResult: result?.kind === 'tool_result' ? result.result : '', toolDurationMs: result?.kind === 'tool_result' ? result.duration : 0, timestamp: new Date(event.ts * 1000) }} /></div>
+      const output = result?.kind === 'tool_result' ? result : undefined
+      return <ToolCard key={event.key} msg={{
+        id: event.key, role: 'tool', content: '', toolArgs: event.args, toolName: event.toolName,
+        toolCallId: event.toolCallId, toolStatus: !output ? 'running' : output.error ? 'error' : 'done',
+        toolResult: output?.result, toolDurationMs: output?.duration, timestamp: new Date(event.ts * 1000),
+      }} />
     }
     if (event.kind === 'thinking' || event.kind === 'retry') return event.content ? <div key={event.key} className="text-sm rounded-lg p-3" style={{ background: 'var(--surface-2)' }}>{event.kind === 'retry' ? '重试：' : ''}{event.content}</div> : null
     if (event.kind === 'reasoning') return <details key={event.key} className="text-sm rounded-lg p-3" style={{ background: 'var(--surface-2)' }}><summary className="cursor-pointer">推理片段 · 第 {event.step} 步</summary><div className="mt-3 whitespace-pre-wrap">{event.content}</div></details>

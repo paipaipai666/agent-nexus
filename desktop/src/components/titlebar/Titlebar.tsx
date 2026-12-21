@@ -24,7 +24,7 @@ export default function Titlebar() {
       } as React.CSSProperties}
     >
       {}
-      <div className="w-[232px] shrink-0 px-3 flex items-center gap-2">
+      <div className="w-14 sm:w-[232px] shrink-0 px-3 flex items-center gap-2">
         <button
           type="button"
           onClick={toggleSidebar}
@@ -41,7 +41,7 @@ export default function Titlebar() {
 
       {}
       <div
-        className="absolute left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-[13px]"
+        className="absolute left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-1.5 text-[13px]"
         style={{ color: 'var(--fg-muted)' }}
       >
         <span>{current?.label ?? '聊天'}</span>
@@ -68,19 +68,19 @@ export default function Titlebar() {
       <div className="flex items-center h-full ml-auto" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         <button
           onClick={() => setPaletteOpen(true)}
-          className="flex items-center gap-2 h-[30px] px-2.5 mr-2 rounded-full transition-colors font-mono text-[13px]"
+          aria-label="搜索"
+          className="flex items-center gap-2 h-[30px] px-2.5 mr-2 rounded-full transition-colors font-mono text-[13px] sm:min-w-[190px]"
           style={{
             background: 'var(--surface-2)',
             border: '1px solid var(--border-subtle)',
             color: 'var(--fg-muted)',
-            minWidth: 190,
           }}
           onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.color = 'var(--fg-secondary)' }}
           onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border-subtle)'; e.currentTarget.style.color = 'var(--fg-muted)' }}
         >
           <Search size={13} />
-          <span>搜索</span>
-          <span className="ml-auto" style={{ color: 'var(--fg-faint)' }}>Ctrl K</span>
+          <span className="hidden sm:inline">搜索</span>
+          <span className="ml-auto hidden sm:inline" style={{ color: 'var(--fg-faint)' }}>Ctrl K</span>
         </button>
         <button
           onClick={toggleTheme}

@@ -111,8 +111,8 @@ interface EventIdentity {
 export type SubagentEvent = EventIdentity & (
   | { kind: 'started'; task: string; role: string }
   | { kind: 'thinking' | 'reasoning' | 'token' | 'retry'; content: string }
-  | { kind: 'tool_call'; toolCallId: string; toolName: string; args: string }
-  | { kind: 'tool_result'; toolCallId: string; toolName: string; result: string; duration: number }
+  | { kind: 'tool_call'; toolCallId: string; toolName: string; args: Record<string, unknown> }
+  | { kind: 'tool_result'; toolCallId: string; toolName: string; result: string; duration?: number; error: boolean }
   | { kind: 'finished'; summary: string; error: string; steps: number }
   | { kind: 'communication'; messages: Communication[] }
   | { kind: 'state' }
@@ -137,8 +137,8 @@ export function parseSubagentEvent(value: unknown): SubagentEvent {
   switch (kind) {
     case 'started': return { ...identity, kind, task: text(data.task), role: text(data.role) }
     case 'thinking': case 'reasoning': case 'token': case 'retry': return { ...identity, kind, content: text(kind === 'retry' ? data.reason : data.content) }
-    case 'tool_call': return { ...identity, kind, toolCallId: text(data.tool_call_id), toolName: text(data.tool_name), args: JSON.stringify(data.arguments ?? {}) }
-    case 'tool_result': return { ...identity, kind, toolCallId: text(data.tool_call_id), toolName: text(data.tool_name), result: typeof data.result === 'string' ? data.result : JSON.stringify(data.result ?? ''), duration: typeof data.duration_ms === 'number' ? data.duration_ms : 0 }
+    case 'tool_call': return { ...identity, kind, toolCallId: text(data.tool_call_id), toolName: text(data.tool_name), args: data.arguments && typeof data.arguments === 'object' && !Array.isArray(data.arguments) ? record(data.arguments) : {} }
+    case 'tool_result': return { ...identity, kind, toolCallId: text(data.tool_call_id), toolName: text(data.tool_name), result: typeof data.result === 'string' ? data.result : JSON.stringify(data.result ?? ''), duration: typeof data.duration_ms === 'number' ? data.duration_ms : undefined, error: Boolean(data.error) }
     case 'finished': return { ...identity, kind, summary: text(data.summary), error: text(data.error), steps: typeof data.steps_used === 'number' ? data.steps_used : 0 }
     case 'communication':
       if (!Array.isArray(data.messages)) throw new Error('协作消息列表无效')

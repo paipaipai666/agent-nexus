@@ -23,6 +23,16 @@ export default function AppShell({ children }: AppShellProps) {
   const showSidebar = (isChat || isSettings) && !sidebarCollapsed
 
   useEffect(() => {
+    const compact = window.matchMedia('(max-width: 639px)')
+    const resize = () => useUIStore.setState({
+      sidebarCollapsed: compact.matches || localStorage.getItem('agentnexus-sidebar') === 'collapsed',
+    })
+    resize()
+    compact.addEventListener('change', resize)
+    return () => compact.removeEventListener('change', resize)
+  }, [])
+
+  useEffect(() => {
     if (isChat) lastChatLocation.current = { pathname, search, hash }
   }, [isChat, pathname, search, hash])
 
@@ -31,22 +41,22 @@ export default function AppShell({ children }: AppShellProps) {
       <Titlebar />
       <BackendRecoveryBanner />
       <PendingWork />
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
         <div
           id="navigation-sidebar"
           aria-hidden={!showSidebar}
           inert={!showSidebar}
-          className="shrink-0 overflow-hidden"
+          className="shrink-0 overflow-hidden max-sm:absolute max-sm:inset-y-0 max-sm:left-0 max-sm:z-30 sm:motion-safe:transition-[width]"
           style={{
             width: showSidebar ? 232 : 0,
             background: 'var(--surface-1)',
             borderRight: showSidebar ? '1px solid var(--border-subtle)' : 'none',
-            transition: 'width 0.25s var(--ease)',
           }}
         >
           {isChat && <Sidebar />}
           {isSettings && <SettingsNav returnTo={lastChatLocation.current} />}
         </div>
+        {showSidebar && <button type="button" aria-label="收起导航" onClick={useUIStore.getState().toggleSidebar} className="absolute inset-0 z-[25] bg-black/30 sm:hidden" />}
         <main className="flex-1 flex flex-col overflow-hidden">
           {children}
         </main>

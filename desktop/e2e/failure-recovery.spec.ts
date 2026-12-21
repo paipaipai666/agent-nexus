@@ -124,6 +124,37 @@ test('本次任务的文件写入可打开对应执行记录和改动', async ({
   await expect(page.getByRole('region', { name: '工具结果' })).toContainText('+new note')
 })
 
+test('工具组在执行、检查结果和失败时保留必要信息', async ({ page }, info) => {
+  await start(page)
+  await emit(page, { type: 'run_started', run_id: outcome.run_id, seq: 0 })
+  let seq = 0
+  const call = async (name: string, args: Record<string, string>, result: string, duration: number, error = false) => {
+    const identity = { run_id: outcome.run_id, tool_name: name, tool_call_id: `call_${seq}` }
+    await emit(page, { ...identity, type: 'tool_call', arguments: args, seq: ++seq })
+    await emit(page, { ...identity, type: 'tool_result', result, duration_ms: duration, error, seq: ++seq })
+  }
+  await call('file_read', { path: 'src/pages/TimelinePage.tsx' }, 'export default function TimelinePage() {}', 36)
+  await call('file_read', { path: 'src/components/TimelineOverview.tsx' }, 'export default function TimelineOverview() {}', 41)
+  await call('grep_search', { pattern: 'toolStatus', path: 'src/' }, '3 matches', 123)
+  const header = page.getByRole('button', { name: /读取 2 个文件/ })
+  await expect(header).toHaveAttribute('aria-expanded', 'false')
+  await call('shell_exec', { command: 'npm run test -- timeline' }, 'Missing script: test', 1291, true)
+  await expect(header).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('button', { name: /运行.*npm run test/ }).click()
+  await expect(page.getByText('Missing script: test')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('tools.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByText('Missing script: test')).toBeVisible()
+  await expect(page.getByRole('button', { name: '显示侧栏' })).toBeVisible()
+  await expect.poll(() => header.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(300)
+  await expect(page.locator('#navigation-sidebar')).toHaveCSS('width', '0px')
+  await page.screenshot({ path: info.outputPath('tools-narrow.png') })
+  await header.click()
+  await expect(page.getByText('1 次失败')).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(page.getByRole('button', { name: '隐藏侧栏' })).toBeVisible()
+})
+
 test('审批等待回执，过期审批不能再执行', async ({ page }) => {
   await start(page)
   await emit(page, { type: 'run_started', run_id: 'approval-run', seq: 0 })
