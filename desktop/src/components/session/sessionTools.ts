@@ -1,3 +1,4 @@
+import { toolResultText } from '../../utils/toolDisplay'
 import { commitStep, type Message, type SessionState } from './sessionState'
 
 interface ToolCall {
@@ -10,7 +11,7 @@ interface ToolCall {
 
 interface ToolResult extends ToolCall {
   error?: boolean
-  result?: string
+  result?: unknown
   duration_ms?: number
   risk_level?: string
 }
@@ -40,7 +41,7 @@ export function finishTool(state: SessionState, result: ToolResult): SessionStat
   const index = pendingIndex(state, result)
   if (index < 0) return state
   const messages = [...state.messages]
-  const content = result.result || ''
+  const content = toolResultText(result.result)
   messages[index] = {
     ...messages[index], content, toolResult: content,
     toolStatus: result.error ? 'error' : 'done',

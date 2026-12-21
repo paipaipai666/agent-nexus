@@ -545,11 +545,6 @@ html.theme-anim * {
   animation: empty-fade-in 0.45s var(--ease) both;
 }
 
-@keyframes tool-dot-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
 @layer components {
   .surface-card {
     background: var(--surface-2);

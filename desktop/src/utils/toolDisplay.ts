@@ -128,6 +128,17 @@ export function shellCommandFromArgs(args?: Record<string, unknown>): string {
   return ''
 }
 
+export function toolResultText(result: unknown): string {
+  if (typeof result === 'string') return result
+  if (result && typeof result === 'object') {
+    if ('patch' in result && typeof result.patch === 'string' && result.patch) return result.patch
+    if ('preview' in result && result.preview && typeof result.preview === 'object'
+      && 'text' in result.preview && typeof result.preview.text === 'string' && result.preview.text) return result.preview.text
+    if ('message' in result && typeof result.message === 'string') return result.message
+  }
+  return result == null ? '' : JSON.stringify(result, null, 2)
+}
+
 export function toolBodyText(msg: { toolResult?: string; content?: string }): string {
   return (msg.toolResult ?? msg.content ?? '').trim()
 }

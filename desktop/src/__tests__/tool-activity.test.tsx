@@ -13,6 +13,7 @@ it('preserves subagent arguments and errors without inventing a duration', () =>
   const event = { subagent_id: 'child', tool_name: 'file_read', tool_call_id: 'a' }
   expect(parseSubagentEvent({ ...event, kind: 'tool_call', arguments: { path: 'src/a.ts' } })).toMatchObject({ args: { path: 'src/a.ts' } })
   expect(parseSubagentEvent({ ...event, kind: 'tool_result', error: true })).toMatchObject({ error: true, duration: undefined })
+  expect(parseSubagentEvent({ ...event, kind: 'tool_result', result: { patch: '+new' } })).toMatchObject({ result: '+new' })
 })
 
 afterEach(cleanup)
